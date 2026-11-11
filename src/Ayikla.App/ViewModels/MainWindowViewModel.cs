@@ -15,18 +15,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     private readonly IFileDiscoveryService _discovery;
     private readonly IThumbnailService _thumbnails;
-    private readonly AnalysisPipeline _analysis;
+    private readonly AnalysisSession _analysis;
     private CancellationTokenSource? _scanCts;
-    private CancellationTokenSource? _analysisCts;
     private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
     private string _discoverySummary = string.Empty;
     private int _analysisRun;
 
-    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails, AnalysisPipeline analysis)
+    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails, IAnalysisPipeline analysis)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
-        _analysis = analysis;
+        _analysis = new AnalysisSession(analysis);
     }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
@@ -78,7 +77,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(IsAnalyzing))]
-    private void StopAnalysis() => _analysisCts?.Cancel();
+    private void StopAnalysis() => _analysis.Stop();
 
     /// <summary>
     /// Bırakılan yolları tarar ve listeyi yeniler, ardından analizi başlatır. Devam eden tarama ve analiz iptal edilir.
@@ -145,9 +144,6 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private async Task RunAnalysisAsync(IReadOnlyList<PhotoItem> items)
     {
-        _analysisCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _analysisCts = cts;
         var run = ++_analysisRun;
 
         AnalysisCompleted = 0;
@@ -157,11 +153,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            await Task.Run(() => _analysis.RunAsync(items, batch => Dispatcher.UIThread.Post(() => Apply(run, batch)), cts.Token), cts.Token);
-        }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested)
-        {
-            if (run == _analysisRun)
+            var outcome = await Task.Run(() => _analysis.RunAsync(items, batch => Dispatcher.UIThread.Post(() => Apply(run, batch))));
+            if (outcome == AnalysisRunOutcome.Cancelled && run == _analysisRun)
             {
                 StatusText = $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted:N0}/{items.Count:N0})";
             }
@@ -179,8 +172,6 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 IsAnalyzing = false;
             }
-
-            cts.Dispose();
         }
     }
 

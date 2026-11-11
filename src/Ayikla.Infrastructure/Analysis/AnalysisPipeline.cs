@@ -26,7 +26,7 @@ public sealed class AnalysisPipeline(
     IAnalysisCache analysisCache,
     IThumbnailStore thumbnails,
     IAppLog log,
-    AnalysisPipelineOptions? options = null)
+    AnalysisPipelineOptions? options = null) : IAnalysisPipeline
 {
     private static readonly TimeSpan RateWindow = TimeSpan.FromSeconds(5);
 
