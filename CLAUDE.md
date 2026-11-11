@@ -32,7 +32,7 @@ Tespit edilen kareler sağ panelde, **neden elendikleri ve skorlarıyla** birlik
 
 | Katman | Seçim | Not |
 |---|---|---|
-| Dil / çatı | C# / .NET 8 | |
+| Dil / çatı | C# / .NET 10 (LTS) | .NET 8 desteği 10 Kasım 2026'da bitti, 2026-11-11'de .NET 10'a geçildi |
 | Arayüz | **Avalonia UI 11** | Windows ve macOS'ta çalışır, modern ve özelleştirilebilir görünüm |
 | MVVM | CommunityToolkit.Mvvm | |
 | Görüntü işleme | **OpenCvSharp4** | Yalnızca klasik fonksiyonlar (`imgproc`, `core`). DNN ve cascade yasak |
@@ -58,7 +58,8 @@ Ayikla.sln
 │   └── Ayikla.Infrastructure/ # Dosya işlemleri, XMP, çöp kutusu, SQLite önbellek, içe aktarma
 └── tests/
     ├── Ayikla.Core.Tests/
-    └── Ayikla.Imaging.Tests/  # Sentetik test görselleriyle metrik testleri
+    ├── Ayikla.Imaging.Tests/  # Sentetik test görselleriyle metrik testleri
+    └── Ayikla.Infrastructure.Tests/ # Dosya keşfi ve dosya güvenliği testleri (geçici klasörde)
 ```
 
 Temel arayüzler (Core içinde):
