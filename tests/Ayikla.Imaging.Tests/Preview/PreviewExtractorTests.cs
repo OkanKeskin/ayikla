@@ -1,0 +1,183 @@
+using Ayikla.Core.Imaging;
+using Ayikla.Imaging.Preview;
+using Ayikla.Imaging.Tests.Samples;
+
+namespace Ayikla.Imaging.Tests.Preview;
+
+public sealed class PreviewExtractorTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ayikla-preview-" + Guid.NewGuid().ToString("N"));
+    private readonly RecordingLog _log = new();
+
+    public PreviewExtractorTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true); // yalnızca testin geçici klasörü
+
+    public static TheoryData<string> AllRaw => SampleFiles.AllRaw;
+
+    private LibRawPreviewExtractor LibRaw(int minLongEdge = 1000) => new(_log, minLongEdge);
+
+    private static void AssertValidJpeg(PreviewImage preview)
+    {
+        Assert.Equal(0xFF, preview.JpegData[0]);
+        Assert.Equal(0xD8, preview.JpegData[1]);
+        Assert.True(JpegInfo.TryReadSize(preview.JpegData, out var w, out var h));
+        Assert.Equal((w, h), (preview.Width, preview.Height));
+    }
+
+    [SampleTheory]
+    [MemberData(nameof(AllRaw))]
+    public async Task LibRaw_extracts_largest_embedded_jpeg(string file)
+    {
+        var preview = await LibRaw().ExtractAsync(SampleFiles.Path(file), CancellationToken.None);
+
+        Assert.Equal(PreviewSource.EmbeddedJpeg, preview.Source);
+        AssertValidJpeg(preview);
+        Assert.True(preview.LongEdge >= 1000, $"{file}: {preview.Width}x{preview.Height}");
+    }
+
+    [SampleFact]
+    public async Task LibRaw_picks_full_size_preview_in_cr3()
+    {
+        // CR3'te tam boy önizleme 0x0 boyutlu görünür; piksel yerine bayta göre seçilmezse 1620 px'lik alınır.
+        var preview = await LibRaw().ExtractAsync(SampleFiles.Path("canon_r6.CR3"), CancellationToken.None);
+
+        Assert.True(preview.LongEdge > 1620, $"{preview.Width}x{preview.Height}");
+    }
+
+    [SampleFact]
+    public async Task LibRaw_falls_back_to_half_size_when_preview_is_small()
+    {
+        var preview = await LibRaw(minLongEdge: 100_000).ExtractAsync(SampleFiles.Path("olympus_em1m2.ORF"), CancellationToken.None);
+
+        Assert.Equal(PreviewSource.RawHalfSize, preview.Source);
+        AssertValidJpeg(preview);
+        Assert.InRange(preview.LongEdge, 2000, 3000);
+        Assert.Contains(_log.Infos, m => m.Contains("yarım boyut", StringComparison.Ordinal));
+    }
+
+    [ExifToolFact]
+    public async Task Works_with_turkish_characters_in_path()
+    {
+        var folder = Path.Combine(_dir, "Düğün ıİşğ");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "IMG ç.CR3");
+        File.Copy(SampleFiles.Path("canon_r6.CR3"), path);
+
+        var fromLibRaw = await LibRaw().ExtractAsync(path, CancellationToken.None);
+        var fromExifTool = await new ExifToolPreviewExtractor(SampleFiles.ExifToolPath!).ExtractAsync(path, CancellationToken.None);
+
+        AssertValidJpeg(fromLibRaw);
+        AssertValidJpeg(fromExifTool);
+    }
+
+    [SampleFact]
+    public async Task Opens_source_read_only()
+    {
+        var path = Path.Combine(_dir, "kilitli.NEF");
+        File.Copy(SampleFiles.Path("nikon_z6.NEF"), path);
+
+        // Dosyayı başka biri yalnızca okumaya izin vererek açık tutuyor: yazma izni isteyen her açma başarısız olur.
+        using var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        AssertValidJpeg(await LibRaw().ExtractAsync(path, CancellationToken.None));
+    }
+
+    [SampleFact]
+    public async Task Corrupt_files_throw_preview_extraction_exception()
+    {
+        var empty = Path.Combine(_dir, "bos.CR2");
+        File.WriteAllBytes(empty, []);
+        var truncated = Path.Combine(_dir, "yarim.CR2");
+        File.WriteAllBytes(truncated, File.ReadAllBytes(SampleFiles.Path("canon_5d4.CR2")).AsSpan(0, 64 * 1024).ToArray());
+
+        await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(empty, CancellationToken.None));
+        await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(truncated, CancellationToken.None));
+        await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(Path.Combine(_dir, "yok.CR2"), CancellationToken.None));
+    }
+
+    [ExifToolFact]
+    public async Task ExifTool_extracts_jpg_from_raw()
+    {
+        var preview = await new ExifToolPreviewExtractor(SampleFiles.ExifToolPath!).ExtractAsync(SampleFiles.Path("nikon_z6.NEF"), CancellationToken.None);
+
+        Assert.Equal(PreviewSource.ExifTool, preview.Source);
+        AssertValidJpeg(preview);
+        Assert.Equal(6048, preview.LongEdge);
+    }
+
+    [ExifToolFact]
+    public async Task ExifTool_throws_preview_extraction_exception_for_corrupt_file()
+    {
+        var empty = Path.Combine(_dir, "bos.NEF");
+        File.WriteAllBytes(empty, []);
+
+        await Assert.ThrowsAsync<PreviewExtractionException>(
+            () => new ExifToolPreviewExtractor(SampleFiles.ExifToolPath!).ExtractAsync(empty, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Jpeg_file_extractor_reads_bytes_and_size()
+    {
+        var path = Path.Combine(_dir, "foto.JPG");
+        File.WriteAllBytes(path, TestImages.Jpeg(800, 600));
+
+        var preview = await new JpegFilePreviewExtractor().ExtractAsync(path, CancellationToken.None);
+
+        Assert.Equal(PreviewSource.JpegFile, preview.Source);
+        Assert.Equal((800, 600), (preview.Width, preview.Height));
+    }
+
+    [Fact]
+    public async Task Jpeg_file_extractor_rejects_non_jpeg_content()
+    {
+        var path = Path.Combine(_dir, "sahte.jpg");
+        File.WriteAllText(path, "jpeg değil");
+
+        await Assert.ThrowsAsync<PreviewExtractionException>(() => new JpegFilePreviewExtractor().ExtractAsync(path, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Composite_uses_fallback_when_primary_fails()
+    {
+        var expected = new PreviewImage([0xFF, 0xD8], 10, 10, PreviewSource.ExifTool);
+        var composite = new CompositePreviewExtractor(new FakeExtractor(), new FakeExtractor(fail: true), new FakeExtractor(result: expected), _log);
+
+        Assert.Same(expected, await composite.ExtractAsync(@"C:\a\IMG_1.CR2", CancellationToken.None));
+        Assert.Single(_log.Warnings);
+    }
+
+    [Fact]
+    public async Task Composite_routes_jpeg_files_to_jpeg_extractor()
+    {
+        var jpeg = new FakeExtractor();
+        var raw = new FakeExtractor();
+        var composite = new CompositePreviewExtractor(jpeg, raw, null, _log);
+
+        await composite.ExtractAsync(@"C:\a\IMG_1.JPG", CancellationToken.None);
+
+        Assert.Equal(1, jpeg.Calls);
+        Assert.Equal(0, raw.Calls);
+    }
+
+    [Fact]
+    public async Task Composite_rethrows_when_all_fail()
+    {
+        var composite = new CompositePreviewExtractor(new FakeExtractor(), new FakeExtractor(fail: true), new FakeExtractor(fail: true), _log);
+
+        await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(@"C:\a\IMG_1.NEF", CancellationToken.None));
+    }
+
+    private sealed class FakeExtractor(bool fail = false, PreviewImage? result = null) : IPreviewExtractor
+    {
+        public int Calls { get; private set; }
+
+        public Task<PreviewImage> ExtractAsync(string path, CancellationToken ct)
+        {
+            Calls++;
+            return fail
+                ? Task.FromException<PreviewImage>(new PreviewExtractionException("sahte hata"))
+                : Task.FromResult(result ?? new PreviewImage([0xFF, 0xD8], 1, 1, PreviewSource.JpegFile));
+        }
+    }
+}

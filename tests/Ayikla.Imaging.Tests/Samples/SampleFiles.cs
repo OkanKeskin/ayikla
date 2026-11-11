@@ -58,6 +58,22 @@ public sealed class SampleFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Örnek dosyalar veya paketli ExifTool yoksa atlanan test.</summary>
+public sealed class ExifToolFactAttribute : FactAttribute
+{
+    public ExifToolFactAttribute()
+    {
+        if (!SampleFiles.Available)
+        {
+            Skip = SampleFiles.SkipReason;
+        }
+        else if (SampleFiles.ExifToolPath is null)
+        {
+            Skip = "ExifTool yok: tools/get-exiftool.ps1 çalıştırın.";
+        }
+    }
+}
+
 /// <summary>Örnek dosyalar yoksa atlanan veri odaklı test.</summary>
 public sealed class SampleTheoryAttribute : TheoryAttribute
 {
