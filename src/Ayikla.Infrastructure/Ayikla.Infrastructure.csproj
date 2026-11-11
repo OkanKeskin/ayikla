@@ -6,4 +6,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ayikla.Infrastructure.Tests" />
+  </ItemGroup>
 </Project>

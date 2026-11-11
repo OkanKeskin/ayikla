@@ -109,6 +109,14 @@ public sealed class ThumbnailServiceTests : CacheTestBase
         var queued = new[] { Photo("A.CR2"), Photo("B.CR2"), Photo("C.CR2") }
             .Select(p => service.GetAsync(p, CancellationToken.None))
             .ToList();
+
+        // İstekler havuzda kuyruğa farklı sırayla varabilir; öncelik çağrı sırasına göre olmalı.
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (service.PendingCount < 3 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
         gate.SetResult();
         await Task.WhenAll([running, .. queued]);
 
@@ -174,6 +182,38 @@ public sealed class ThumbnailServiceTests : CacheTestBase
 
         Assert.Null(result.Error);
         Assert.True(File.Exists(result.ThumbnailPath));
+    }
+
+    [Fact]
+    public async Task GetAsync_returns_to_caller_before_touching_disk_or_database()
+    {
+        // Arayüz iş parçacığı GetAsync'i çağırır (Bölüm 7.2): yavaş bir diskte (SD kart, NAS) önbellek
+        // sorgusu ve dosya damgası okunurken çağıran asla beklememeli.
+        using var release = new ManualResetEventSlim();
+        var service = new ThumbnailService(_extractor, new FakeMetadataReader(), new FakeRenderer(),
+            new BlockingCache(release), _store, NullAppLog.Instance);
+        var photo = Photo("A.CR2");
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var pending = service.GetAsync(photo, CancellationToken.None);
+        watch.Stop();
+
+        Assert.True(watch.ElapsedMilliseconds < 500, $"GetAsync çağıranı {watch.ElapsedMilliseconds} ms bekletti");
+        Assert.False(pending.IsCompleted);
+        release.Set();
+        await pending.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>Senkron çalışan (Microsoft.Data.Sqlite gibi) ve yavaş bir diskteki önbellek.</summary>
+    private sealed class BlockingCache(ManualResetEventSlim release) : Ayikla.Core.Caching.IPhotoCache
+    {
+        public Task<Ayikla.Core.Caching.CachedPhoto?> TryGetAsync(Ayikla.Core.Caching.FileStamp stamp, CancellationToken ct)
+        {
+            release.Wait(TimeSpan.FromSeconds(10));
+            return Task.FromResult<Ayikla.Core.Caching.CachedPhoto?>(null);
+        }
+
+        public Task UpsertAsync(Ayikla.Core.Caching.CachedPhoto photo, CancellationToken ct) => Task.CompletedTask;
     }
 
     [Fact]
