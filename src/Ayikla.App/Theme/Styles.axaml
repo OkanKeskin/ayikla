@@ -58,22 +58,15 @@
     <Setter Property="Foreground" Value="#5A5A5A" />
   </Style>
 
-  <!-- Liste -->
-  <Style Selector="ListBox">
-    <Setter Property="Background" Value="Transparent" />
-  </Style>
-  <Style Selector="ListBoxItem">
-    <Setter Property="Padding" Value="12,6" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Margin" Value="0,1" />
-  </Style>
-  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <!-- Izgara hücresi -->
+  <Style Selector="Border.tile">
     <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+    <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-  </Style>
-  <Style Selector="ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Border.tile:pointerover">
     <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
   </Style>
 

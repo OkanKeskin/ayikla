@@ -13,3 +13,6 @@ tests/samples/
 
 # Superpowers çalışma alanı
 .superpowers/
+
+# ExifTool (tools/get-exiftool.ps1 ile indirilir)
+tools/exiftool/

@@ -1,3 +1,4 @@
+using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,18 +7,27 @@ namespace Ayikla.App.ViewModels;
 
 public partial class MainWindowViewModel : ObservableObject
 {
+    public const double MinTileSize = 120;
+    public const double MaxTileSize = 320;
+
     private readonly IFileDiscoveryService _discovery;
+    private readonly IThumbnailService _thumbnails;
     private CancellationTokenSource? _scanCts;
 
-    public MainWindowViewModel(IFileDiscoveryService discovery)
+    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails)
     {
         _discovery = discovery;
+        _thumbnails = thumbnails;
     }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasItems), nameof(ShowDropOverlay))]
-    private IReadOnlyList<PhotoItem> _items = [];
+    private IReadOnlyList<PhotoTileViewModel> _tiles = [];
+
+    /// <summary>Izgara hücresinin küçük resim alanı (px), kaydırıcıdan gelir.</summary>
+    [ObservableProperty]
+    private double _tileSize = 180;
 
     [ObservableProperty]
     private bool _isScanning;
@@ -29,7 +39,7 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _statusText = "Hazır";
 
-    public bool HasItems => Items.Count > 0;
+    public bool HasItems => Tiles.Count > 0;
 
     /// <summary>Liste görünürken sürükleme yapılıyorsa "bırakın" katmanı gösterilir.</summary>
     public bool ShowDropOverlay => IsDragOver && HasItems;
@@ -76,7 +86,12 @@ public partial class MainWindowViewModel : ObservableObject
 
             if (result.Items.Count > 0)
             {
-                Items = result.Items;
+                var previous = Tiles;
+                Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
+                foreach (var tile in previous)
+                {
+                    tile.Release(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
+                }
             }
 
             StatusText = DiscoverySummary.Format(result);
