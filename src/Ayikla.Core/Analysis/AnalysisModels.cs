@@ -15,8 +15,8 @@ public enum BlurKind
 
 /// <param name="Score">Kare skoru: en keskin 3 hücrenin Laplacian varyansı ortalaması (yüz varsa ağırlıklı).</param>
 /// <param name="CellScores">6×6 ızgaranın satır öncelikli hücre skorları (odak haritası).</param>
-/// <param name="Directionality">Gradyan yön histogramında tepe ±15° penceresindeki kütle oranı (0–1).</param>
-/// <param name="MotionAngleDegrees">Tahmini hareket yönü (0–180°), baskın gradyana dik.</param>
+/// <param name="Directionality">Yön başına ince/kaba ölçek enerji oranının yöne göre değişimi: 1 − min/max (0–1).</param>
+/// <param name="MotionAngleDegrees">Tahmini hareket yönü (0–180°, y aşağı). Bilgi amaçlı: gerçek fotoğrafta ±25° sapabilir.</param>
 public sealed record SharpnessResult(
     double Score,
     IReadOnlyList<double> CellScores,
