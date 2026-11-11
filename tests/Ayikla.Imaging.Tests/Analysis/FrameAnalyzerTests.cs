@@ -41,6 +41,20 @@ public class FrameAnalyzerTests
         Assert.Equal((240, 320), (tw, th));
     }
 
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(1, 1)]
+    [InlineData(3, 200)]
+    public void Tiny_or_extreme_aspect_preview_is_analyzed(int width, int height)
+    {
+        var jpeg = TestImages.Jpeg(width, height);
+        Assert.True(JpegInfo.TryReadSize(jpeg, out var w, out var h));
+
+        var result = _analyzer.Analyze(new PreviewImage(jpeg, w, h, PreviewSource.JpegFile), ExifOrientation.Normal);
+
+        Assert.Equal((width, height), (result.Analysis.Width, result.Analysis.Height));
+    }
+
     [Fact]
     public void Undecodable_preview_throws_preview_extraction_exception()
     {

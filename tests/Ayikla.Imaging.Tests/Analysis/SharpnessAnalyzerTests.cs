@@ -163,6 +163,23 @@ public class SharpnessAnalyzerTests
         Assert.Equal(BlurKind.Motion, Analyze(shaken).Kind);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(4, 4)]
+    [InlineData(5, 5)]
+    [InlineData(3, 200)]
+    [InlineData(200, 3)]
+    public void Frames_smaller_than_the_grid_do_not_throw(int width, int height)
+    {
+        // 6×6 ızgarada boş hücre oluşur; OpenCV boş bölgede istisna fırlatıyordu.
+        using var tiny = Texture(Math.Max(width, 1), Math.Max(height, 1));
+
+        var result = Analyze(tiny);
+
+        Assert.Equal(36, result.CellScores.Count);
+        Assert.True(double.IsFinite(result.Score));
+    }
+
     [Fact]
     public void Sharp_texture_is_not_directional()
     {

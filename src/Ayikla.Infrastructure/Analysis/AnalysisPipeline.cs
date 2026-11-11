@@ -184,15 +184,25 @@ public sealed class AnalysisPipeline(
     private async Task ExtractAsync(Work work, ChannelWriter<Extracted> next, ChannelWriter<Outcome> failures, CancellationToken ct)
     {
         var metadata = metadataReader.Read(work.Stamp.Path);
+        PreviewImage preview;
         try
         {
-            var preview = await extractor.ExtractAsync(work.Stamp.Path, ct).ConfigureAwait(false);
-            await next.WriteAsync(new Extracted(work, metadata, preview), ct).ConfigureAwait(false);
+            preview = await extractor.ExtractAsync(work.Stamp.Path, ct).ConfigureAwait(false);
         }
         catch (PreviewExtractionException ex)
         {
             await failures.WriteAsync(new Outcome(work, metadata, null, null, ex), ct).ConfigureAwait(false);
+            return;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Tek bir dosya hattı durdurmaz. Nedeni bilinmediği için geçici sayılır: önbelleğe yazılmaz, sonra yeniden denenir.
+            var error = new PreviewExtractionException($"Beklenmeyen hata: {ex.Message}", ex, isTransient: true);
+            await failures.WriteAsync(new Outcome(work, metadata, null, null, error), ct).ConfigureAwait(false);
+            return;
+        }
+
+        await next.WriteAsync(new Extracted(work, metadata, preview), ct).ConfigureAwait(false);
     }
 
     private Outcome Analyze(Extracted extracted)
@@ -205,6 +215,13 @@ public sealed class AnalysisPipeline(
         catch (PreviewExtractionException ex)
         {
             return new Outcome(extracted.Work, extracted.Metadata, extracted.Preview, null, ex);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Ör. OpenCV çok küçük karede hata verir. Tek kare hattı durdurmamalı; aynı önizleme her seferinde aynı
+            // hatayı vereceği için kalıcı sayılır (dosya değişene kadar yeniden denenmez).
+            var error = new PreviewExtractionException($"Analiz başarısız: {ex.Message}", ex);
+            return new Outcome(extracted.Work, extracted.Metadata, extracted.Preview, null, error);
         }
     }
 

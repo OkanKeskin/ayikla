@@ -98,6 +98,11 @@ public sealed class SharpnessAnalyzer : ISharpnessAnalyzer
 
     private static double Variance(Mat source, Rect region)
     {
+        if (region.Width <= 0 || region.Height <= 0)
+        {
+            return 0; // ızgaradan küçük karede boş hücre (ör. 4×4 JPEG): ayrıntı yok
+        }
+
         using var roi = new Mat(source, region);
         Cv2.MeanStdDev(roi, out _, out var stdDev);
         return stdDev.Val0 * stdDev.Val0;

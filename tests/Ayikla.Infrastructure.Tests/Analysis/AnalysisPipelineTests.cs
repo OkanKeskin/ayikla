@@ -115,6 +115,37 @@ public sealed class AnalysisPipelineTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Unexpected_analyzer_exception_fails_only_that_item()
+    {
+        // Ör. OpenCV 6 px'ten küçük karede istisna fırlatıyordu; tüm hat duruyor, klasör hiç bitmiyordu.
+        var items = Photos(40);
+        _analyzer.ThrowFor.Add(items[7].PrimaryPath);
+
+        var batches = await Run(Pipeline(), items);
+
+        var results = batches.SelectMany(b => b.Results).ToList();
+        Assert.Equal(40, results.Count);
+        Assert.Equal(1, batches[^1].Progress.Failed);
+        Assert.NotNull(results.Single(r => r.Item.PrimaryPath == items[7].PrimaryPath).Error);
+
+        _extractor.Calls.Clear();
+        await Run(Pipeline(), items);
+        Assert.Empty(_extractor.Calls); // bozuk kare kalıcı hata olarak önbellekte, diğerleri de önbellekte
+    }
+
+    [Fact]
+    public async Task Unexpected_extractor_exception_fails_only_that_item()
+    {
+        var items = Photos(20);
+        _extractor.ThrowUnexpectedFor.Add(items[3].PrimaryPath);
+
+        var batches = await Run(Pipeline(), items);
+
+        Assert.Equal(20, batches.SelectMany(b => b.Results).Count());
+        Assert.Equal(1, batches[^1].Progress.Failed);
+    }
+
+    [Fact]
     public async Task Respects_extract_parallelism()
     {
         _extractor.Delay = TimeSpan.FromMilliseconds(20);
@@ -198,6 +229,8 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
         public HashSet<string> TransientFailFor { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        public HashSet<string> ThrowUnexpectedFor { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public TimeSpan Delay { get; set; }
 
         public int MaxConcurrent { get; private set; }
@@ -218,6 +251,11 @@ public sealed class AnalysisPipelineTests : CacheTestBase
                     await Task.Delay(Delay, ct);
                 }
 
+                if (ThrowUnexpectedFor.Contains(path))
+                {
+                    throw new InvalidOperationException("beklenmeyen");
+                }
+
                 if (TransientFailFor.Contains(path))
                 {
                     throw new PreviewExtractionException("geçici", isTransient: true);
@@ -225,7 +263,7 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
                 return FailFor.Contains(path)
                     ? throw new PreviewExtractionException("bozuk")
-                    : new PreviewImage([0xFF, 0xD8, 0xFF, 0xD9], 4000, 3000, PreviewSource.EmbeddedJpeg);
+                    : new PreviewImage([0xFF, 0xD8, .. System.Text.Encoding.UTF8.GetBytes(path)], 4000, 3000, PreviewSource.EmbeddedJpeg); // yol, sahte analizör için
             }
             finally
             {
@@ -243,10 +281,18 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
         public TaskCompletionSource? Gate { get; set; }
 
+        public HashSet<string> ThrowFor { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+
         public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
         {
             Interlocked.Increment(ref _calls);
             Gate?.Task.Wait();
+            if (ThrowFor.Contains(System.Text.Encoding.UTF8.GetString(preview.JpegData, 2, preview.JpegData.Length - 2)))
+            {
+                throw new InvalidOperationException("!_src.empty()"); // OpenCV benzeri beklenmeyen hata
+            }
+
             var frame = new FrameAnalysis(
                 new SharpnessResult(Score, new double[36], 6, null, 0.1, 0, BlurKind.Defocus),
                 new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
