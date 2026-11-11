@@ -15,6 +15,9 @@ public sealed class LibRawPreviewExtractor(IAppLog log, int minLongEdge = 1000) 
 {
     private const int EncodeQuality = 95;
 
+    /// <summary>Dosyanın belleğe eşlenip eşlenmeyeceğine karar verir; null ise sürücü türüne göre (testler zorlayabilir).</summary>
+    internal Func<string, bool>? MemoryMapPolicy { get; init; }
+
     public Task<PreviewImage> ExtractAsync(string path, CancellationToken ct) =>
         Task.Run(() => Extract(path, ct), ct);
 
@@ -22,7 +25,7 @@ public sealed class LibRawPreviewExtractor(IAppLog log, int minLongEdge = 1000) 
     {
         try
         {
-            using var file = new ReadOnlyMappedFile(path);
+            using var file = ReadOnlyFileBuffer.Open(path, MemoryMapPolicy);
             using var context = Open(file);
             ct.ThrowIfCancellationRequested();
 
@@ -46,7 +49,7 @@ public sealed class LibRawPreviewExtractor(IAppLog log, int minLongEdge = 1000) 
         }
     }
 
-    private static RawContext Open(ReadOnlyMappedFile file)
+    private static RawContext Open(ReadOnlyFileBuffer file)
     {
         var handle = LibRawNative.Initialize(LibRawInitFlags.None);
         if (handle == IntPtr.Zero)

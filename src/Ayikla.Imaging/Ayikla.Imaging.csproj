@@ -12,4 +12,7 @@
     <PackageReference Include="Sdcb.LibRaw.runtime.win64" />
     <PackageReference Include="MetadataExtractor" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ayikla.Imaging.Tests" />
+  </ItemGroup>
 </Project>
