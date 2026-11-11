@@ -23,7 +23,7 @@ internal sealed unsafe class ReadOnlyMappedFile : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new PreviewExtractionException($"Dosya açılamadı: {ex.Message}", ex);
+            throw new PreviewExtractionException($"Dosya açılamadı: {ex.Message}", ex, isTransient: true);
         }
 
         if (stream.Length == 0)

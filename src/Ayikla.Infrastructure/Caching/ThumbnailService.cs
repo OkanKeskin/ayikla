@@ -188,7 +188,10 @@ public sealed class ThumbnailService(
 
     private async Task<ThumbnailResult> ProduceAsync(FileStamp stamp, CancellationToken ct)
     {
-        var metadata = metadataReader.Read(stamp.Path);
+        // null: dosya o an okunamadı. Küçük resim yine üretilir ama satır önbelleğe yazılmaz, boş meta veri
+        // (çekim zamanı, yön) kalıcı olmasın; bir sonraki istekte yeniden okunur.
+        var readMetadata = metadataReader.Read(stamp.Path);
+        var metadata = readMetadata ?? PhotoMetadata.Empty;
         ct.ThrowIfCancellationRequested();
 
         PreviewImage preview;
@@ -201,13 +204,21 @@ public sealed class ThumbnailService(
         }
         catch (PreviewExtractionException ex)
         {
-            log.Warn($"{Path.GetFileName(stamp.Path)}: {ex.Message}", ex);
-            await cache.UpsertAsync(new CachedPhoto(stamp, metadata, 0, 0, null, PreviewFailedMessage), CancellationToken.None).ConfigureAwait(false);
+            log.Warn($"{Path.GetFileName(stamp.Path)}: {ex.Message}{(ex.IsTransient ? " (geçici, sonra yeniden denenecek)" : string.Empty)}", ex);
+            if (!ex.IsTransient && readMetadata is not null)
+            {
+                await cache.UpsertAsync(new CachedPhoto(stamp, metadata, 0, 0, null, PreviewFailedMessage), CancellationToken.None).ConfigureAwait(false);
+            }
+
             return new ThumbnailResult(null, metadata, PreviewFailedMessage);
         }
 
         await store.WriteAsync(stamp.Path, thumbnail, CancellationToken.None).ConfigureAwait(false);
-        await cache.UpsertAsync(new CachedPhoto(stamp, metadata, preview.Width, preview.Height, preview.Source, null), CancellationToken.None).ConfigureAwait(false);
+        if (readMetadata is not null)
+        {
+            await cache.UpsertAsync(new CachedPhoto(stamp, metadata, preview.Width, preview.Height, preview.Source, null), CancellationToken.None).ConfigureAwait(false);
+        }
+
         return new ThumbnailResult(store.GetPath(stamp.Path), metadata, null);
     }
 

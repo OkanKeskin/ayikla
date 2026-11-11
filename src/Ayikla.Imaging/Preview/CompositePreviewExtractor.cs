@@ -22,10 +22,18 @@ public sealed class CompositePreviewExtractor(
         {
             return await primaryRaw.ExtractAsync(path, ct).ConfigureAwait(false);
         }
-        catch (PreviewExtractionException ex) when (fallbackRaw is not null)
+        catch (PreviewExtractionException primaryError) when (fallbackRaw is not null)
         {
-            log.Warn($"{Path.GetFileName(path)}: {ex.Message} ExifTool yedeği deneniyor.", ex);
-            return await fallbackRaw.ExtractAsync(path, ct).ConfigureAwait(false);
+            log.Warn($"{Path.GetFileName(path)}: {primaryError.Message} ExifTool yedeği deneniyor.", primaryError);
+            try
+            {
+                return await fallbackRaw.ExtractAsync(path, ct).ConfigureAwait(false);
+            }
+            catch (PreviewExtractionException fallbackError) when (primaryError.IsTransient && !fallbackError.IsTransient)
+            {
+                // Dosya kilitliyse yedek de okuyamaz ve "önizleme yok" der; asıl neden geçici, öyle kalmalı.
+                throw new PreviewExtractionException(fallbackError.Message, fallbackError, isTransient: true);
+            }
         }
     }
 }

@@ -96,6 +96,55 @@ public sealed class PreviewExtractorTests : IDisposable
         await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(Path.Combine(_dir, "yok.CR2"), CancellationToken.None));
     }
 
+    [SampleFact]
+    public async Task Corrupt_files_are_permanent_failures()
+    {
+        var empty = Path.Combine(_dir, "bos.CR2");
+        File.WriteAllBytes(empty, []);
+        var truncated = Path.Combine(_dir, "yarim.CR2");
+        File.WriteAllBytes(truncated, File.ReadAllBytes(SampleFiles.Path("canon_5d4.CR2")).AsSpan(0, 64 * 1024).ToArray());
+
+        var emptyError = await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(empty, CancellationToken.None));
+        var truncatedError = await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(truncated, CancellationToken.None));
+
+        Assert.False(emptyError.IsTransient);
+        Assert.False(truncatedError.IsTransient);
+    }
+
+    [SampleFact]
+    public async Task Locked_file_is_a_transient_failure()
+    {
+        // Başka bir program dosyayı paylaşımsız açmış (ör. kopyalama sürüyor): sonra tekrar denenmeli.
+        var path = Path.Combine(_dir, "kilitli.NEF");
+        File.Copy(SampleFiles.Path("nikon_z6.NEF"), path);
+        using var exclusive = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var libRaw = await Assert.ThrowsAsync<PreviewExtractionException>(() => LibRaw().ExtractAsync(path, CancellationToken.None));
+        Assert.True(libRaw.IsTransient);
+    }
+
+    [Fact]
+    public async Task Locked_jpeg_is_a_transient_failure()
+    {
+        var path = Path.Combine(_dir, "kilitli.jpg");
+        File.WriteAllBytes(path, TestImages.Jpeg(400, 300));
+        using var exclusive = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(() => new JpegFilePreviewExtractor().ExtractAsync(path, CancellationToken.None));
+        Assert.True(error.IsTransient);
+    }
+
+    [Fact]
+    public async Task ExifTool_that_cannot_start_is_a_transient_failure()
+    {
+        var path = Path.Combine(_dir, "foto.NEF");
+        File.WriteAllBytes(path, [1, 2, 3]);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(
+            () => new ExifToolPreviewExtractor(Path.Combine(_dir, "yok", "exiftool.exe")).ExtractAsync(path, CancellationToken.None));
+        Assert.True(error.IsTransient);
+    }
+
     [ExifToolFact]
     public async Task ExifTool_extracts_jpg_from_raw()
     {
@@ -168,7 +217,19 @@ public sealed class PreviewExtractorTests : IDisposable
         await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(@"C:\a\IMG_1.NEF", CancellationToken.None));
     }
 
-    private sealed class FakeExtractor(bool fail = false, PreviewImage? result = null) : IPreviewExtractor
+    [Fact]
+    public async Task Composite_failure_is_transient_if_any_attempt_was_transient()
+    {
+        // Kilitli dosya: LibRaw açamaz (geçici), ExifTool da okuyamaz ve "önizleme yok" der.
+        // Kalıcı sayılırsa dosya kilit kalkınca bile bir daha denenmez.
+        var composite = new CompositePreviewExtractor(new FakeExtractor(), new FakeExtractor(fail: true, transient: true), new FakeExtractor(fail: true), _log);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(@"C:\a\IMG_1.NEF", CancellationToken.None));
+
+        Assert.True(error.IsTransient);
+    }
+
+    private sealed class FakeExtractor(bool fail = false, PreviewImage? result = null, bool transient = false) : IPreviewExtractor
     {
         public int Calls { get; private set; }
 
@@ -176,7 +237,7 @@ public sealed class PreviewExtractorTests : IDisposable
         {
             Calls++;
             return fail
-                ? Task.FromException<PreviewImage>(new PreviewExtractionException("sahte hata"))
+                ? Task.FromException<PreviewImage>(new PreviewExtractionException("sahte hata", isTransient: transient))
                 : Task.FromResult(result ?? new PreviewImage([0xFF, 0xD8], 1, 1, PreviewSource.JpegFile));
         }
     }

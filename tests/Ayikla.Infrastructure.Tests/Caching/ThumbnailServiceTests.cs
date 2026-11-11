@@ -98,6 +98,40 @@ public sealed class ThumbnailServiceTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Does_not_cache_transient_failures()
+    {
+        var service = Service();
+        var photo = Photo("kilitli.CR2");
+        _extractor.TransientFailFor.Add(photo.PrimaryPath);
+
+        var first = await service.GetAsync(photo, CancellationToken.None);
+        var second = await service.GetAsync(photo, CancellationToken.None);
+
+        Assert.NotNull(first.Error);
+        Assert.NotNull(second.Error);
+        Assert.Equal(2, _extractor.CallCount(photo));
+    }
+
+    [Fact]
+    public async Task Does_not_cache_row_when_metadata_could_not_be_read()
+    {
+        // Meta veri geçici olarak okunamadı: küçük resim gösterilir ama boş meta veri kalıcı olmamalı
+        // (çekim zamanı Aşama 4-5'te segmentleme ve seri gruplama için gerekiyor).
+        var reader = new FakeMetadataReader { Unreadable = true };
+        var service = new ThumbnailService(_extractor, reader, new FakeRenderer(), _cache, _store, NullAppLog.Instance);
+        var photo = Photo("A.CR2");
+
+        var first = await service.GetAsync(photo, CancellationToken.None);
+        reader.Unreadable = false;
+        var second = await service.GetAsync(photo, CancellationToken.None);
+
+        Assert.True(File.Exists(first.ThumbnailPath));
+        Assert.Equal(PhotoMetadata.Empty, first.Metadata);
+        Assert.Equal("Test Kamera", second.Metadata.CameraModel);
+        Assert.Equal(2, _extractor.CallCount(photo));
+    }
+
+    [Fact]
     public async Task Processes_most_recent_request_first()
     {
         var service = Service(maxParallel: 1);
@@ -234,6 +268,8 @@ public sealed class ThumbnailServiceTests : CacheTestBase
 
         public HashSet<string> FailFor { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        public HashSet<string> TransientFailFor { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         public int CallCount(PhotoItem photo) => Order.Count(p => string.Equals(p, photo.PrimaryPath, StringComparison.OrdinalIgnoreCase));
 
         private readonly HashSet<string> _ignoresCancellation = new(StringComparer.OrdinalIgnoreCase);
@@ -260,6 +296,11 @@ public sealed class ThumbnailServiceTests : CacheTestBase
                 await (_ignoresCancellation.Contains(path) ? gate.Task : gate.Task.WaitAsync(ct));
             }
 
+            if (TransientFailFor.Contains(path))
+            {
+                throw new PreviewExtractionException("sahte geçici hata", isTransient: true);
+            }
+
             return FailFor.Contains(path)
                 ? throw new PreviewExtractionException("sahte hata")
                 : new PreviewImage([0xFF, 0xD8, 0xFF, 0xD9], 4000, 3000, PreviewSource.EmbeddedJpeg);
@@ -271,7 +312,9 @@ public sealed class ThumbnailServiceTests : CacheTestBase
 
     private sealed class FakeMetadataReader : IMetadataReader
     {
-        public PhotoMetadata Read(string path) => PhotoMetadata.Empty with { CameraModel = "Test Kamera" };
+        public bool Unreadable { get; set; }
+
+        public PhotoMetadata? Read(string path) => Unreadable ? null : PhotoMetadata.Empty with { CameraModel = "Test Kamera" };
     }
 
     private sealed class FakeRenderer : IThumbnailRenderer

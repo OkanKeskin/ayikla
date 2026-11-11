@@ -15,11 +15,18 @@ public sealed class MetadataReaderTests : IDisposable
 
     public static TheoryData<string> AllRaw => SampleFiles.AllRaw;
 
+    private PhotoMetadata ReadOk(string path)
+    {
+        var metadata = _reader.Read(path);
+        Assert.NotNull(metadata);
+        return metadata;
+    }
+
     [SampleTheory]
     [MemberData(nameof(AllRaw))]
     public void Reads_capture_time_and_camera_from_every_raw_format(string file)
     {
-        var meta = _reader.Read(SampleFiles.Path(file));
+        var meta = ReadOk(SampleFiles.Path(file));
 
         Assert.NotNull(meta.CaptureTime);
         Assert.False(string.IsNullOrWhiteSpace(meta.CameraModel));
@@ -29,7 +36,7 @@ public sealed class MetadataReaderTests : IDisposable
     [SampleFact]
     public void Finds_exif_values_outside_first_sub_ifd()
     {
-        var meta = _reader.Read(SampleFiles.Path("nikon_z6.NEF"));
+        var meta = ReadOk(SampleFiles.Path("nikon_z6.NEF"));
 
         Assert.Equal(new DateTime(2019, 11, 29, 17, 13, 55).AddMilliseconds(990), meta.CaptureTime);
         Assert.Equal("NIKON Z 6", meta.CameraModel);
@@ -42,7 +49,7 @@ public sealed class MetadataReaderTests : IDisposable
     [SampleFact]
     public void Trims_padded_camera_model()
     {
-        Assert.Equal("E-M1MarkII", _reader.Read(SampleFiles.Path("olympus_em1m2.ORF")).CameraModel);
+        Assert.Equal("E-M1MarkII", ReadOk(SampleFiles.Path("olympus_em1m2.ORF")).CameraModel);
     }
 
     [Fact]
@@ -51,17 +58,29 @@ public sealed class MetadataReaderTests : IDisposable
         var path = Path.Combine(_dir, "dikey.jpg");
         File.WriteAllBytes(path, TestImages.Jpeg(400, 300, ExifOrientation.Rotate90));
 
-        Assert.Equal(ExifOrientation.Rotate90, _reader.Read(path).Orientation);
+        Assert.Equal(ExifOrientation.Rotate90, ReadOk(path).Orientation);
     }
 
     [Fact]
-    public void Returns_empty_for_unreadable_file()
+    public void Returns_empty_for_file_without_metadata()
     {
+        // Dosya okundu ama içinden EXIF çıkmadı: kalıcı sonuç, önbelleğe yazılabilir.
         var path = Path.Combine(_dir, "bos.CR2");
         File.WriteAllBytes(path, []);
 
         Assert.Equal(PhotoMetadata.Empty, _reader.Read(path));
-        Assert.Equal(PhotoMetadata.Empty, _reader.Read(Path.Combine(_dir, "yok.CR2")));
+    }
+
+    [Fact]
+    public void Returns_null_when_file_cannot_be_read()
+    {
+        // Dosya yok ya da başka program kilitlemiş: geçici, önbelleğe yazılmamalı.
+        var locked = Path.Combine(_dir, "kilitli.jpg");
+        File.WriteAllBytes(locked, TestImages.Jpeg(400, 300, ExifOrientation.Rotate90));
+        using var exclusive = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.Null(_reader.Read(locked));
+        Assert.Null(_reader.Read(Path.Combine(_dir, "yok.CR2")));
     }
 
     [Fact]
@@ -73,6 +92,6 @@ public sealed class MetadataReaderTests : IDisposable
         // Başka bir süreç dosyayı yalnızca okumaya izin vererek açık tutuyor (ör. kart okuyucu yazılımı).
         using var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
-        Assert.Equal(ExifOrientation.Rotate180, _reader.Read(path).Orientation);
+        Assert.Equal(ExifOrientation.Rotate180, ReadOk(path).Orientation);
     }
 }

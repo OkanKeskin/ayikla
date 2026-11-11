@@ -18,7 +18,7 @@ public sealed class ExifToolPreviewExtractor(string exifToolPath) : IPreviewExtr
     {
         if (!File.Exists(path))
         {
-            throw new PreviewExtractionException("Dosya bulunamadı.");
+            throw new PreviewExtractionException("Dosya bulunamadı.", isTransient: true);
         }
 
         foreach (var tag in Tags)
@@ -56,7 +56,7 @@ public sealed class ExifToolPreviewExtractor(string exifToolPath) : IPreviewExtr
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            throw new PreviewExtractionException($"ExifTool başlatılamadı: {ex.Message}", ex);
+            throw new PreviewExtractionException($"ExifTool başlatılamadı: {ex.Message}", ex, isTransient: true);
         }
 
         try
@@ -73,7 +73,7 @@ public sealed class ExifToolPreviewExtractor(string exifToolPath) : IPreviewExtr
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new PreviewExtractionException("ExifTool zaman aşımına uğradı.");
+            throw new PreviewExtractionException("ExifTool zaman aşımına uğradı.", isTransient: true);
         }
         finally
         {

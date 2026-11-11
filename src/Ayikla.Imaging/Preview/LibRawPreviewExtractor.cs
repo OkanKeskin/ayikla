@@ -41,7 +41,8 @@ public sealed class LibRawPreviewExtractor(IAppLog log, int minLongEdge = 1000) 
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or PreviewExtractionException))
         {
-            throw new PreviewExtractionException($"LibRaw önizleme çıkaramadı: {ex.Message}", ex);
+            throw new PreviewExtractionException($"LibRaw önizleme çıkaramadı: {ex.Message}", ex,
+                isTransient: ex is IOException or UnauthorizedAccessException);
         }
     }
 

@@ -26,4 +26,13 @@ public sealed record PreviewImage(byte[] JpegData, int Width, int Height, Previe
 }
 
 /// <summary>Bir dosyadan önizleme alınamadığında fırlatılır.</summary>
-public sealed class PreviewExtractionException(string message, Exception? inner = null) : Exception(message, inner);
+/// <param name="isTransient">
+/// Geçici hata (dosya kilitli, kart çıkarıldı, ağ koptu, ExifTool başlatılamadı/zaman aşımı): önbelleğe
+/// yazılmaz, sonra yeniden denenir. Kalıcı hata (boş, bozuk, desteklenmeyen dosya) dosya değişene kadar
+/// yeniden denenmez.
+/// </param>
+public sealed class PreviewExtractionException(string message, Exception? inner = null, bool isTransient = false)
+    : Exception(message, inner)
+{
+    public bool IsTransient { get; } = isTransient;
+}

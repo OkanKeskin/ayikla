@@ -13,13 +13,17 @@ public sealed class MetadataReader : IMetadataReader
 {
     private const string ExifDateFormat = "yyyy:MM:dd HH:mm:ss";
 
-    public PhotoMetadata Read(string path)
+    public PhotoMetadata? Read(string path)
     {
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var directories = ImageMetadataReader.ReadMetadata(stream);
             return Extract(directories);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null; // dosya o an okunamadı (kilitli, yok, kart çıkarıldı): geçici
         }
         catch (Exception)
         {

@@ -7,10 +7,14 @@ public interface IPreviewExtractor
     Task<PreviewImage> ExtractAsync(string path, CancellationToken ct);
 }
 
-/// <summary>EXIF özetini okur. Hiç istisna fırlatmaz; okunamazsa <see cref="PhotoMetadata.Empty"/> döner.</summary>
+/// <summary>EXIF özetini okur. Hiç istisna fırlatmaz.</summary>
 public interface IMetadataReader
 {
-    PhotoMetadata Read(string path);
+    /// <returns>
+    /// Dosya okunduysa meta veri (EXIF yoksa <see cref="PhotoMetadata.Empty"/>); dosya o an okunamadıysa
+    /// (kilitli, yok, G/Ç hatası) <c>null</c> — geçicidir, önbelleğe yazılmamalı.
+    /// </returns>
+    PhotoMetadata? Read(string path);
 }
 
 /// <summary>Önizlemeden yönü düzeltilmiş küçük resim JPEG'i üretir.</summary>

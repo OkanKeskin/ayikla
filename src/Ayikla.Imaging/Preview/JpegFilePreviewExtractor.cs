@@ -16,7 +16,7 @@ public sealed class JpegFilePreviewExtractor : IPreviewExtractor
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new PreviewExtractionException($"Dosya okunamadı: {ex.Message}", ex);
+            throw new PreviewExtractionException($"Dosya okunamadı: {ex.Message}", ex, isTransient: true);
         }
 
         return JpegInfo.TryReadSize(bytes, out var width, out var height)
