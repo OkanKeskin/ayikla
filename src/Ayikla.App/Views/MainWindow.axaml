@@ -13,6 +13,7 @@
 
   <Window.KeyBindings>
     <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding StopAnalysisCommand}" />
   </Window.KeyBindings>
 
   <Grid RowDefinitions="48,*,28">
@@ -29,14 +30,33 @@
                    FontWeight="SemiBold"
                    VerticalAlignment="Center" />
 
-        <ProgressBar Grid.Column="1"
-                     Width="120"
-                     MinWidth="120"
-                     IsIndeterminate="True"
-                     IsVisible="{Binding IsScanning}"
-                     HorizontalAlignment="Right"
-                     VerticalAlignment="Center"
-                     Margin="0,0,16,0" />
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Margin="0,0,16,0">
+          <ProgressBar Width="120"
+                       MinWidth="120"
+                       IsIndeterminate="True"
+                       IsVisible="{Binding IsScanning}"
+                       VerticalAlignment="Center" />
+          <!-- Analiz durumu (Bölüm 9.2): belirli ilerleme ve durdurma -->
+          <ProgressBar Width="160"
+                       MinWidth="160"
+                       Minimum="0"
+                       Maximum="{Binding AnalysisTotal}"
+                       Value="{Binding AnalysisCompleted}"
+                       IsVisible="{Binding IsAnalyzing}"
+                       ToolTip.Tip="Analiz"
+                       VerticalAlignment="Center" />
+          <Button Classes="icon"
+                  Command="{Binding StopAnalysisCommand}"
+                  IsVisible="{Binding IsAnalyzing}"
+                  ToolTip.Tip="Analizi durdur (Esc)">
+            <c:LucideIcon Data="{StaticResource IconStop}" Width="16" Height="16" />
+          </Button>
+        </StackPanel>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Slider Width="120"

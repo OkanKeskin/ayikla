@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia.Media.Imaging;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
@@ -31,6 +32,11 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     [ObservableProperty]
     private string _toolTip;
+
+    [ObservableProperty]
+    private PhotoAnalysis? _analysis;
+
+    private PhotoMetadata? _metadata;
 
     public PhotoTileViewModel(PhotoItem item, IThumbnailService thumbnails)
     {
@@ -91,7 +97,8 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
             Thumbnail = bitmap;
             Error = result.Error;
-            ToolTip = BuildToolTip(result.Metadata);
+            _metadata = result.Metadata;
+            ToolTip = BuildToolTip();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -132,8 +139,22 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         return new Bitmap(stream);
     }
 
-    private string BuildToolTip(PhotoMetadata metadata)
+    /// <summary>Analiz hattından gelen sonuç (arayüz iş parçacığında çağrılır).</summary>
+    public void ApplyAnalysis(PhotoAnalysis? analysis, PhotoMetadata metadata, string? error)
     {
+        Analysis = analysis;
+        _metadata = metadata;
+        if (error is not null && Thumbnail is null)
+        {
+            Error = error;
+        }
+
+        ToolTip = BuildToolTip();
+    }
+
+    private string BuildToolTip()
+    {
+        var metadata = _metadata ?? PhotoMetadata.Empty;
         var lines = new List<string> { Title };
 
         var exposure = PhotoMetadataFormatter.Format(metadata);
@@ -150,6 +171,17 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         if (metadata.CameraModel is { } camera)
         {
             lines.Add(camera);
+        }
+
+        if (Analysis?.Frame is { } frame)
+        {
+            var line = $"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}";
+            if (frame.Sharpness.Kind == BlurKind.Motion)
+            {
+                line += " · hareket yönlü";
+            }
+
+            lines.Add(line);
         }
 
         return string.Join(Environment.NewLine, lines);

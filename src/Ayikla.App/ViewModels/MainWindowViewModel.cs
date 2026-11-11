@@ -1,5 +1,8 @@
+using Avalonia.Threading;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
+using Ayikla.Infrastructure.Analysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -12,12 +15,18 @@ public partial class MainWindowViewModel : ObservableObject
 
     private readonly IFileDiscoveryService _discovery;
     private readonly IThumbnailService _thumbnails;
+    private readonly AnalysisPipeline _analysis;
     private CancellationTokenSource? _scanCts;
+    private CancellationTokenSource? _analysisCts;
+    private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
+    private string _discoverySummary = string.Empty;
+    private int _analysisRun;
 
-    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails)
+    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails, AnalysisPipeline analysis)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
+        _analysis = analysis;
     }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
@@ -31,6 +40,16 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isScanning;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StopAnalysisCommand))]
+    private bool _isAnalyzing;
+
+    [ObservableProperty]
+    private int _analysisCompleted;
+
+    [ObservableProperty]
+    private int _analysisTotal = 1;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowDropOverlay))]
@@ -58,8 +77,11 @@ public partial class MainWindowViewModel : ObservableObject
         await LoadPathsAsync(await PickFolders());
     }
 
+    [RelayCommand(CanExecute = nameof(IsAnalyzing))]
+    private void StopAnalysis() => _analysisCts?.Cancel();
+
     /// <summary>
-    /// Bırakılan yolları tarar ve listeyi yeniler. Devam eden bir tarama varsa iptal edilir.
+    /// Bırakılan yolları tarar ve listeyi yeniler, ardından analizi başlatır. Devam eden tarama ve analiz iptal edilir.
     /// Hiç fotoğraf bulunamazsa mevcut liste korunur, yalnızca durum metni güncellenir.
     /// </summary>
     public async Task LoadPathsAsync(IReadOnlyList<string> paths)
@@ -84,17 +106,21 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
+            _discoverySummary = DiscoverySummary.Format(result);
+            StatusText = _discoverySummary;
+
             if (result.Items.Count > 0)
             {
                 var previous = Tiles;
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
+                _tilesByPath = Tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
                 foreach (var tile in previous)
                 {
                     tile.Release(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
                 }
-            }
 
-            StatusText = DiscoverySummary.Format(result);
+                _ = RunAnalysisAsync(result.Items);
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -111,5 +137,71 @@ public partial class MainWindowViewModel : ObservableObject
                 IsScanning = false;
             }
         }
+    }
+
+    /// <summary>
+    /// Analiz hattını çalıştırır. Bildirimler arka plandan gelir ve arayüz iş parçacığına aktarılır; yeni bir
+    /// bırakma eski çalıştırmayı iptal eder, eskiye ait geç kalmış bildirimler (sürüm sayacıyla) yok sayılır.
+    /// </summary>
+    private async Task RunAnalysisAsync(IReadOnlyList<PhotoItem> items)
+    {
+        _analysisCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _analysisCts = cts;
+        var run = ++_analysisRun;
+
+        AnalysisCompleted = 0;
+        AnalysisTotal = Math.Max(1, items.Count);
+        IsAnalyzing = true;
+        StatusText = $"{_discoverySummary} · Analiz başlıyor…";
+
+        try
+        {
+            await Task.Run(() => _analysis.RunAsync(items, batch => Dispatcher.UIThread.Post(() => Apply(run, batch)), cts.Token), cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (run == _analysisRun)
+            {
+                StatusText = $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted:N0}/{items.Count:N0})";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (run == _analysisRun)
+            {
+                StatusText = $"{_discoverySummary} · Analiz başarısız: {ex.Message}";
+            }
+        }
+        finally
+        {
+            if (run == _analysisRun)
+            {
+                IsAnalyzing = false;
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void Apply(int run, AnalysisBatch batch)
+    {
+        if (run != _analysisRun)
+        {
+            return; // yerini yeni bir analiz aldı
+        }
+
+        foreach (var result in batch.Results)
+        {
+            if (_tilesByPath.TryGetValue(result.Item.PrimaryPath, out var tile))
+            {
+                tile.ApplyAnalysis(result.Analysis, result.Metadata, result.Error);
+            }
+        }
+
+        AnalysisCompleted = batch.Progress.Completed;
+        StatusText = batch.IsFinal
+            ? $"{_discoverySummary} · {AnalysisProgressFormatter.Format(batch.Progress)}"
+            : AnalysisProgressFormatter.Format(batch.Progress);
     }
 }

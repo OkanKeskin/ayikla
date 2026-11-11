@@ -6,10 +6,13 @@ using Ayikla.App.ViewModels;
 using Ayikla.App.Views;
 using Ayikla.Core;
 using Ayikla.Core.Imaging;
+using Ayikla.Imaging.Analysis;
 using Ayikla.Imaging.Metadata;
 using Ayikla.Imaging.Preview;
+using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Caching;
 using Ayikla.Infrastructure.Files;
+using OpenCvSharp;
 
 namespace Ayikla.App;
 
@@ -21,18 +24,19 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Paralellik analiz hattının işçilerinden gelir; OpenCV'nin kendi iş parçacıkları aşırı abonelik yaratır.
+            Cv2.SetNumThreads(1);
+
             var paths = AppDataPaths.Default;
             var log = new FileAppLog(paths.LogDirectory);
             var cache = new SqlitePhotoCache(paths.CacheDatabase);
-            var thumbnails = new ThumbnailService(
-                CreatePreviewExtractor(log),
-                new MetadataReader(),
-                new ThumbnailRenderer(),
-                cache,
-                new FileThumbnailStore(paths.ThumbnailDirectory),
-                log);
+            var store = new FileThumbnailStore(paths.ThumbnailDirectory);
+            var extractor = CreatePreviewExtractor(log);
+            var metadata = new MetadataReader();
+            var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
+            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(), cache, cache, store, log);
 
-            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails);
+            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) => cache.Dispose();
 
