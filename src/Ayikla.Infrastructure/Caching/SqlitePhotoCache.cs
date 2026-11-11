@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Imaging;
 using Microsoft.Data.Sqlite;
@@ -9,9 +11,9 @@ namespace Ayikla.Infrastructure.Caching;
 /// Anahtar yoldur; boyut veya değiştirilme zamanı farklıysa kayıt bayat sayılır.
 /// Şema sürümü <c>PRAGMA user_version</c> ile izlenir; sonraki aşamalar buradan ileri taşır.
 /// </summary>
-public sealed class SqlitePhotoCache : IPhotoCache, IDisposable
+public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -109,6 +111,92 @@ public sealed class SqlitePhotoCache : IPhotoCache, IDisposable
         }
     }
 
+    public async Task<PhotoAnalysis?> TryGetAnalysisAsync(FileStamp stamp, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT width, height, sharpness, cells, face_score, directionality, motion_angle, blur_kind,
+                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash
+            FROM analysis WHERE path = $path AND size = $size AND mtime_ticks = $mtime AND version = $version
+            """;
+        command.Parameters.AddWithValue("$path", stamp.Path);
+        command.Parameters.AddWithValue("$size", stamp.Size);
+        command.Parameters.AddWithValue("$mtime", stamp.LastWriteUtcTicks);
+        command.Parameters.AddWithValue("$version", AnalysisVersion.Current);
+
+        await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var sharpness = new SharpnessResult(
+            Score: r.GetDouble(2),
+            CellScores: MemoryMarshal.Cast<byte, double>((byte[])r.GetValue(3)).ToArray(),
+            GridSize: (int)Math.Round(Math.Sqrt(((byte[])r.GetValue(3)).Length / sizeof(double))),
+            FaceScore: r.IsDBNull(4) ? null : r.GetDouble(4),
+            Directionality: r.GetDouble(5),
+            MotionAngleDegrees: r.GetDouble(6),
+            Kind: (BlurKind)r.GetInt32(7));
+        var exposure = new ExposureResult(
+            MeanLuma: r.GetDouble(8),
+            ClippedRatio: r.GetDouble(9),
+            DarkRatio: r.GetDouble(10),
+            ClippedRed: r.GetDouble(11),
+            ClippedGreen: r.GetDouble(12),
+            ClippedBlue: r.GetDouble(13),
+            Histogram: MemoryMarshal.Cast<byte, int>((byte[])r.GetValue(14)).ToArray(),
+            Flag: (ExposureFlag)r.GetInt32(15));
+
+        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1)));
+    }
+
+    public async Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct)
+    {
+        var (frame, s, e) = (analysis.Frame, analysis.Frame.Sharpness, analysis.Frame.Exposure);
+
+        await _writeLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT OR REPLACE INTO analysis (path, size, mtime_ticks, version, width, height, sharpness, cells, face_score,
+                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash)
+                VALUES ($path, $size, $mtime, $version, $width, $height, $sharpness, $cells, $face, $dir, $angle, $kind,
+                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash)
+                """;
+            var p = command.Parameters;
+            p.AddWithValue("$path", analysis.Stamp.Path);
+            p.AddWithValue("$size", analysis.Stamp.Size);
+            p.AddWithValue("$mtime", analysis.Stamp.LastWriteUtcTicks);
+            p.AddWithValue("$version", AnalysisVersion.Current);
+            p.AddWithValue("$width", frame.Width);
+            p.AddWithValue("$height", frame.Height);
+            p.AddWithValue("$sharpness", s.Score);
+            p.AddWithValue("$cells", MemoryMarshal.AsBytes(s.CellScores.ToArray().AsSpan()).ToArray());
+            p.AddWithValue("$face", (object?)s.FaceScore ?? DBNull.Value);
+            p.AddWithValue("$dir", s.Directionality);
+            p.AddWithValue("$angle", s.MotionAngleDegrees);
+            p.AddWithValue("$kind", (int)s.Kind);
+            p.AddWithValue("$mean", e.MeanLuma);
+            p.AddWithValue("$clipped", e.ClippedRatio);
+            p.AddWithValue("$dark", e.DarkRatio);
+            p.AddWithValue("$r", e.ClippedRed);
+            p.AddWithValue("$g", e.ClippedGreen);
+            p.AddWithValue("$b", e.ClippedBlue);
+            p.AddWithValue("$histogram", MemoryMarshal.AsBytes(e.Histogram.ToArray().AsSpan()).ToArray());
+            p.AddWithValue("$flag", (int)e.Flag);
+            p.AddWithValue("$dhash", unchecked((long)frame.DHash)); // SQLite INTEGER işaretli 64 bit
+            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
     public void Dispose()
     {
         _writeLock.Dispose();
@@ -142,11 +230,22 @@ public sealed class SqlitePhotoCache : IPhotoCache, IDisposable
         }
 
         using var transaction = connection.BeginTransaction();
-        using (var create = connection.CreateCommand())
+        foreach (var (target, sql) in Migrations.Where(m => m.Version > current))
         {
-            create.Transaction = transaction;
-            create.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS photos (
+            using var step = connection.CreateCommand();
+            step.Transaction = transaction;
+            step.CommandText = $"{sql}\nPRAGMA user_version = {target};";
+            step.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    /// <summary>Sıralı şema adımları; var olan veritabanı yalnızca eksik adımları uygular (veri korunur).</summary>
+    private static readonly (int Version, string Sql)[] Migrations =
+    [
+        (1, """
+            CREATE TABLE IF NOT EXISTS photos (
                     path TEXT PRIMARY KEY,
                     size INTEGER NOT NULL,
                     mtime_ticks INTEGER NOT NULL,
@@ -162,11 +261,31 @@ public sealed class SqlitePhotoCache : IPhotoCache, IDisposable
                     preview_source INTEGER NULL,
                     error TEXT NULL
                 );
-                PRAGMA user_version = {SchemaVersion};
-                """;
-            create.ExecuteNonQuery();
-        }
-
-        transaction.Commit();
-    }
+            """),
+        (2, """
+            CREATE TABLE IF NOT EXISTS analysis (
+                path TEXT PRIMARY KEY,
+                size INTEGER NOT NULL,
+                mtime_ticks INTEGER NOT NULL,
+                version INTEGER NOT NULL,
+                width INTEGER NOT NULL,
+                height INTEGER NOT NULL,
+                sharpness REAL NOT NULL,
+                cells BLOB NOT NULL,
+                face_score REAL NULL,
+                directionality REAL NOT NULL,
+                motion_angle REAL NOT NULL,
+                blur_kind INTEGER NOT NULL,
+                mean_luma REAL NOT NULL,
+                clipped REAL NOT NULL,
+                dark REAL NOT NULL,
+                clip_r REAL NOT NULL,
+                clip_g REAL NOT NULL,
+                clip_b REAL NOT NULL,
+                histogram BLOB NOT NULL,
+                flag INTEGER NOT NULL,
+                dhash INTEGER NOT NULL
+            );
+            """),
+    ];
 }
