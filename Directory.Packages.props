@@ -1,0 +1,29 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup Label="Arayüz">
+    <PackageVersion Include="Avalonia" Version="11.3.23" />
+    <PackageVersion Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+    <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.23" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+  <ItemGroup Label="Görüntü işleme">
+    <PackageVersion Include="OpenCvSharp4" Version="4.13.0.20260627" />
+    <PackageVersion Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <PackageVersion Include="Sdcb.LibRaw" Version="0.21.1.7" />
+    <PackageVersion Include="Sdcb.LibRaw.runtime.win64" Version="0.21.1" />
+    <PackageVersion Include="MetadataExtractor" Version="2.9.3" />
+  </ItemGroup>
+  <ItemGroup Label="Altyapı">
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Label="Test">
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+  </ItemGroup>
+</Project>

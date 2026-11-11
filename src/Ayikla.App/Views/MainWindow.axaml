@@ -1,0 +1,148 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Ayikla.App.Controls"
+        xmlns:vm="using:Ayikla.App.ViewModels"
+        xmlns:files="using:Ayikla.Core.Files"
+        x:Class="Ayikla.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Ayıkla"
+        Width="1280" Height="800"
+        MinWidth="960" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
+  </Window.KeyBindings>
+
+  <Grid RowDefinitions="48,*,28">
+
+    <!-- Üst çubuk: proje adı · içe aktar · analiz durumu · ayarlar -->
+    <Border Grid.Row="0"
+            Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,8,0">
+        <TextBlock Grid.Column="0"
+                   Text="Ayıkla"
+                   FontSize="15"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center" />
+
+        <ProgressBar Grid.Column="1"
+                     Width="120"
+                     MinWidth="120"
+                     IsIndeterminate="True"
+                     IsVisible="{Binding IsScanning}"
+                     HorizontalAlignment="Right"
+                     VerticalAlignment="Center"
+                     Margin="0,0,16,0" />
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button Command="{Binding ImportCommand}" ToolTip.Tip="Klasör seç (Ctrl+O)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:LucideIcon Data="{StaticResource IconImport}" />
+              <TextBlock Text="İçe aktar" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="icon" IsEnabled="False" ToolTip.Tip="Ayarlar (yakında)">
+            <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="1">
+
+      <!-- Boş durum ekranı -->
+      <Panel x:Name="DropZone"
+             Width="560" Height="320"
+             IsVisible="{Binding !HasItems}"
+             Classes.dragover="{Binding IsDragOver}">
+        <Rectangle x:Name="DropZoneFrame"
+                   RadiusX="8" RadiusY="8"
+                   StrokeThickness="2"
+                   StrokeDashArray="6,4" />
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+          <c:LucideIcon x:Name="DropZoneIcon"
+                        Data="{StaticResource IconFolderOpen}"
+                        Width="48" Height="48"
+                        HorizontalAlignment="Center"
+                        Foreground="{StaticResource SecondaryTextBrush}" />
+          <TextBlock Classes="title"
+                     Text="SD kart klasörünü veya fotoğrafları buraya sürükle"
+                     HorizontalAlignment="Center" />
+          <TextBlock Classes="secondary"
+                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF) ve JPEG desteklenir"
+                     HorizontalAlignment="Center" />
+          <Button Classes="accent"
+                  Content="Klasör seç…"
+                  Command="{Binding ImportCommand}"
+                  HorizontalAlignment="Center"
+                  Margin="0,8,0,0" />
+        </StackPanel>
+      </Panel>
+
+      <!-- Dosya listesi (Aşama 2'de sanallaştırılmış küçük resim ızgarasıyla değişecek) -->
+      <ListBox x:Name="PhotoList"
+               IsVisible="{Binding HasItems}"
+               ItemsSource="{Binding Items}"
+               Background="Transparent"
+               Margin="8">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="files:PhotoItem">
+            <Grid ColumnDefinitions="240,Auto,*" Height="28">
+              <TextBlock Grid.Column="0"
+                         Text="{Binding BaseName}"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <Border Grid.Column="1"
+                      Classes="badge"
+                      Classes.pair="{Binding Kind, Converter={x:Static c:PhotoKindConverters.IsPair}}"
+                      VerticalAlignment="Center"
+                      Margin="12,0">
+                <TextBlock Text="{Binding FormatLabel}" />
+              </Border>
+              <TextBlock Grid.Column="2"
+                         Text="{Binding DirectoryPath}"
+                         Classes="secondary"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Liste görünürken sürükleme katmanı -->
+      <Border IsVisible="{Binding ShowDropOverlay}"
+              Background="{StaticResource DropOverlayBrush}"
+              BorderBrush="{StaticResource AccentBrush}"
+              BorderThickness="2"
+              CornerRadius="{StaticResource ControlCornerRadius}"
+              Margin="8"
+              IsHitTestVisible="False">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+          <c:LucideIcon Data="{StaticResource IconFolderOpen}"
+                        Width="40" Height="40"
+                        HorizontalAlignment="Center"
+                        Foreground="{StaticResource AccentBrush}" />
+          <TextBlock Classes="title"
+                     Text="Yeni klasörü bırakın, mevcut liste yenilenecek"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Panel>
+
+    <!-- Durum çubuğu -->
+    <Border Grid.Row="2"
+            Background="{StaticResource PanelBrush}"
+            BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="0,1,0,0">
+      <TextBlock Text="{Binding StatusText}"
+                 Classes="secondary"
+                 FontSize="12"
+                 Margin="16,0"
+                 VerticalAlignment="Center" />
+    </Border>
+  </Grid>
+</Window>

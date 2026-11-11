@@ -1,0 +1,85 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using Ayikla.App.ViewModels;
+
+namespace Ayikla.App.Views;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        AddHandler(DragDrop.DragEnterEvent, OnDragOver);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        if (ViewModel is { } vm)
+        {
+            vm.PickFolders = PickFoldersAsync;
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> PickFoldersAsync()
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            AllowMultiple = true,
+            Title = "Fotoğraf klasörü seç",
+        });
+
+        return LocalPaths(folders);
+    }
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var hasFiles = e.DataTransfer.Contains(DataFormat.File);
+        e.DragEffects = hasFiles ? DragDropEffects.Copy : DragDropEffects.None;
+
+        if (ViewModel is { } vm)
+        {
+            vm.IsDragOver = hasFiles;
+        }
+    }
+
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        if (ViewModel is { } vm)
+        {
+            vm.IsDragOver = false;
+        }
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        vm.IsDragOver = false;
+
+        var items = e.DataTransfer.TryGetFiles();
+        if (items is null)
+        {
+            return;
+        }
+
+        // LoadPathsAsync kendi hatalarını durum metnine yazar; async void içinden istisna sızmaz.
+        await vm.LoadPathsAsync(LocalPaths(items));
+    }
+
+    private static IReadOnlyList<string> LocalPaths(IEnumerable<IStorageItem> items) =>
+        items.Select(item => item.TryGetLocalPath())
+            .OfType<string>()
+            .ToList();
+}
