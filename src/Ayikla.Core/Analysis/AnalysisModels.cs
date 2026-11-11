@@ -3,7 +3,11 @@ using Ayikla.Core.Caching;
 
 namespace Ayikla.Core.Analysis;
 
-/// <summary>Bulanıklık türü; yalnızca keskinlik düşük olarak değerlendirildiğinde anlam taşır (Bölüm 5.2).</summary>
+/// <summary>
+/// Bulanıklık türü; yalnızca keskinlik düşük olarak değerlendirildiğinde anlam taşır (Bölüm 5.2). Bilgi amaçlıdır:
+/// gerçek fotoğraflarda hareket vakalarının yaklaşık %95'i ve güçlü odak dışının tamamı doğru etiketlenir; hafif odak
+/// dışı (σ 1–2) yapılı sahnelerde "Motion" okunabilir (bkz. SharpnessAnalyzerTests.Motion_label_accuracy_floor_on_real_photos).
+/// </summary>
 public enum BlurKind
 {
     /// <summary>Odak dışı: gradyanlar her yönde benzer şekilde zayıflamış.</summary>

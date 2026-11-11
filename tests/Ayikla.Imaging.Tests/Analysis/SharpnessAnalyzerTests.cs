@@ -163,6 +163,46 @@ public class SharpnessAnalyzerTests
         Assert.Equal(BlurKind.Motion, Analyze(shaken).Kind);
     }
 
+    /// <summary>
+    /// Gerçek fotoğraflarda hareket / odak dışı ayrımının dürüst doğruluk tabanı: 9 örnek × uzunluk (7, 15, 31) ×
+    /// açı (0–150°, 30° adım) = 162 hareket vakasının en az %90'ı "Motion"; güçlü odak dışı (σ = 4) %100 "Defocus".
+    /// Bilinen sınırlamalar (bağımsız inceleme ölçümü): Canon 5D4 sahnesinde 30°/150° ve uzun hareketin 60°/120°
+    /// açıları 0,09–0,15 okunur (8 hata); hafif odak dışı (σ 1–2) Pentax / Olympus sahnelerinde 0,19–0,22 okunup
+    /// "Motion" sayılabilir. Etiket bilgi amaçlıdır, tek başına eleme sebebi değildir (Bölüm 5.2).
+    /// </summary>
+    [SampleFact]
+    public async Task Motion_label_accuracy_floor_on_real_photos()
+    {
+        var motionCorrect = 0;
+        var motionTotal = 0;
+        var defocusWrong = new List<string>();
+        foreach (var file in SampleFiles.RawFileNames)
+        {
+            using var frame = await RealFrame(file);
+            foreach (var length in new[] { 7, 15, 31 })
+            {
+                foreach (var angle in new[] { 0, 30, 60, 90, 120, 150 })
+                {
+                    using var moved = MotionBlurred(frame, length, angle);
+                    motionTotal++;
+                    if (Analyze(moved).Kind == BlurKind.Motion)
+                    {
+                        motionCorrect++;
+                    }
+                }
+            }
+
+            using var defocused = GaussianBlurred(frame, 4);
+            if (Analyze(defocused).Kind != BlurKind.Defocus)
+            {
+                defocusWrong.Add(file);
+            }
+        }
+
+        Assert.True(motionCorrect >= 0.9 * motionTotal, $"hareket doğruluğu {motionCorrect}/{motionTotal}");
+        Assert.Empty(defocusWrong);
+    }
+
     [Theory]
     [InlineData(1, 1)]
     [InlineData(4, 4)]
