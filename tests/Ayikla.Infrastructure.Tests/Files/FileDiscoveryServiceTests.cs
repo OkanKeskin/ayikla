@@ -12,8 +12,28 @@ public sealed class FileDiscoveryServiceTests : IDisposable
 
     public void Dispose()
     {
-        // Yalnızca testin kendi geçici klasörü temizlenir; gizli/sistem öznitelikleri silmeyi engellemesin.
-        foreach (var entry in Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        // Yalnızca testin kendi geçici klasörü temizlenir. Önce bağlantılar (junction) kaldırılır ki hedefleri
+        // izlenmesin; sonra gizli/sistem öznitelikleri silmeyi engellemesin diye temizlenir.
+        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(_root)]);
+        var links = new List<DirectoryInfo>();
+        while (pending.Count > 0)
+        {
+            foreach (var directory in pending.Pop().EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = 0 }))
+            {
+                if (directory.LinkTarget is not null)
+                {
+                    links.Add(directory);
+                }
+                else
+                {
+                    pending.Push(directory);
+                }
+            }
+        }
+
+        links.ForEach(link => link.Delete()); // Özyinelemesiz: yalnızca bağlantının kendisi kaldırılır, hedefi değil.
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
         {
             File.SetAttributes(entry, File.GetAttributes(entry) & ~(FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly));
         }
@@ -111,6 +131,39 @@ public sealed class FileDiscoveryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Does_not_follow_folder_links_that_loop_back()
+    {
+        Touch("shoot", "IMG_1.CR2");
+        CreateJunction(Dir("shoot", "a"), Dir("shoot"));
+        CreateJunction(Dir("shoot", "b"), Dir("shoot"));
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await _service.DiscoverAsync([Dir("shoot")], cts.Token);
+
+        Assert.Equal("IMG_1", Assert.Single(result.Items).BaseName);
+    }
+
+    private static void CreateJunction(string link, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // Junction oluşturmak yönetici yetkisi istemez (sembolik bağlantının aksine).
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+            })!;
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+    }
+
+    [Fact]
     public async Task Reports_missing_paths()
     {
         Touch("IMG_1.CR2");
@@ -146,7 +199,7 @@ public sealed class FileDiscoveryServiceTests : IDisposable
     }
 
     private List<string> Snapshot() =>
-        Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+        Directory.EnumerateFileSystemEntries(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
             .Order(StringComparer.Ordinal)
             .Select(p => $"{p}|{File.GetLastWriteTimeUtc(p):O}|{(File.Exists(p) ? new FileInfo(p).Length : -1)}")
             .ToList();

@@ -9,7 +9,7 @@ namespace Ayikla.Infrastructure.Files;
 /// </summary>
 public sealed class FileDiscoveryService : IFileDiscoveryService
 {
-    /// <summary>Sembolik bağlantı döngülerinde sonsuz taramayı önler.</summary>
+    /// <summary>Aşırı derin klasör ağaçlarına karşı güvenlik sınırı (bağlantılar zaten izlenmez).</summary>
     private const int MaxDepth = 32;
 
     private const string AppleDoublePrefix = "._";
@@ -110,11 +110,11 @@ public sealed class FileDiscoveryService : IFileDiscoveryService
                         continue;
                     }
 
-                    foreach (var subdirectory in Directory.EnumerateDirectories(directory, "*", ShallowOptions))
+                    foreach (var subdirectory in new DirectoryInfo(directory).EnumerateDirectories("*", ShallowOptions))
                     {
-                        if (!IsPruned(Path.GetFileName(subdirectory)))
+                        if (!IsPruned(subdirectory.Name) && !IsLink(subdirectory))
                         {
-                            pending.Push((subdirectory, depth + 1));
+                            pending.Push((subdirectory.FullName, depth + 1));
                         }
                     }
                 }
@@ -124,6 +124,14 @@ public sealed class FileDiscoveryService : IFileDiscoveryService
                 }
             }
         }
+
+        /// <summary>
+        /// Junction ve sembolik bağlantılar izlenmez: kendi üst klasörüne dönen bir bağlantı aynı fotoğrafı
+        /// defalarca listeler veya taramayı hiç bitirmez. OneDrive "isteğe bağlı" klasörleri de yeniden ayrıştırma
+        /// noktasıdır ama bağlantı hedefi yoktur (LinkTarget null), bu yüzden taranmaya devam eder.
+        /// </summary>
+        private static bool IsLink(DirectoryInfo directory) =>
+            directory.Attributes.HasFlag(FileAttributes.ReparsePoint) && directory.LinkTarget is not null;
 
         private static bool IsPruned(string name) =>
             name.StartsWith('.') || string.Equals(name, AppConstants.RejectFolderName, StringComparison.OrdinalIgnoreCase);
