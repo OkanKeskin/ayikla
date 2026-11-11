@@ -171,8 +171,8 @@ public sealed class AnalysisPipeline(
             return;
         }
 
-        if (photo is not null && File.Exists(thumbnails.GetPath(stamp.Path))
-            && await analysisCache.TryGetAnalysisAsync(stamp, ct).ConfigureAwait(false) is { } cached)
+        // Küçük resim dosyası şart değil: eksikse görünür olunca ThumbnailService üretir; analiz yeniden yapılmaz.
+        if (photo is not null && await analysisCache.TryGetAnalysisAsync(stamp, ct).ConfigureAwait(false) is { } cached)
         {
             progress.Add(new PhotoAnalysisResult(item, cached, photo.Metadata, null));
             return;
@@ -246,17 +246,25 @@ public sealed class AnalysisPipeline(
         var analysis = new PhotoAnalysis(work.Stamp, frame.Analysis);
         try
         {
-            await thumbnails.WriteAsync(work.Stamp.Path, frame.ThumbnailJpeg, ct).ConfigureAwait(false);
-            if (metadata is not null) // meta veri o an okunamadıysa satır yazılmaz, sonra yeniden analiz edilir
+            // ThumbnailService bu dosya için küçük resmi zaten yazdıysa üzerine yazılmaz: ızgara onu o an
+            // okuyor olabilir ve iki yazıcı aynı dosyada çakışır.
+            var existing = await photoCache.TryGetAsync(work.Stamp, ct).ConfigureAwait(false);
+            if (existing is not { Error: null } || !File.Exists(thumbnails.GetPath(work.Stamp.Path)))
             {
-                var preview = outcome.Preview!;
-                await photoCache.UpsertAsync(new CachedPhoto(work.Stamp, metadata, preview.Width, preview.Height, preview.Source, null), ct).ConfigureAwait(false);
-                await analysisCache.UpsertAnalysisAsync(analysis, ct).ConfigureAwait(false);
+                await thumbnails.WriteAsync(work.Stamp.Path, frame.ThumbnailJpeg, ct).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            log.Warn($"{Path.GetFileName(work.Stamp.Path)}: analiz sonucu yazılamadı", ex);
+            // Küçük resim yazılamadı: analiz yine önbelleğe yazılır, küçük resmi gerekince ThumbnailService üretir.
+            log.Warn($"{Path.GetFileName(work.Stamp.Path)}: küçük resim yazılamadı", ex);
+        }
+
+        if (metadata is not null) // meta veri o an okunamadıysa satır yazılmaz, sonra yeniden analiz edilir
+        {
+            var preview = outcome.Preview!;
+            await photoCache.UpsertAsync(new CachedPhoto(work.Stamp, metadata, preview.Width, preview.Height, preview.Source, null), ct).ConfigureAwait(false);
+            await analysisCache.UpsertAnalysisAsync(analysis, ct).ConfigureAwait(false);
         }
 
         progress.Add(new PhotoAnalysisResult(work.Item, analysis, shownMetadata, null));

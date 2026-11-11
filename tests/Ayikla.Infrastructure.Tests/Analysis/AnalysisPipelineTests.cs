@@ -146,6 +146,68 @@ public sealed class AnalysisPipelineTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Analysis_is_cached_even_when_thumbnail_write_fails()
+    {
+        var items = Photos(10);
+        var failingStore = new FailingStore();
+        var pipeline = new AnalysisPipeline(_extractor, new FakeMetadataReader(), _analyzer, _cache, _cache, failingStore, NullAppLog.Instance,
+            new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(20)));
+
+        var first = await Run(pipeline, items);
+        Assert.All(first.SelectMany(b => b.Results), r => Assert.NotNull(r.Analysis));
+
+        _extractor.Calls.Clear();
+        await Run(pipeline, items);
+        Assert.Empty(_extractor.Calls); // analiz önbellekte; küçük resmi gerekince ThumbnailService üretir
+    }
+
+    [Fact]
+    public async Task Does_not_rewrite_thumbnail_already_made_for_the_same_file()
+    {
+        // ThumbnailService görünen hücre için küçük resmi az önce yazdı; ızgara onu okuyor olabilir.
+        var items = Photos(5);
+        var thumbnails = new ThumbnailService(_extractor, new FakeMetadataReader(), new FakeRenderer(), _cache, _store, NullAppLog.Instance);
+        foreach (var item in items)
+        {
+            await thumbnails.GetAsync(item, CancellationToken.None);
+        }
+
+        var counting = new CountingStore(_store);
+        var pipeline = new AnalysisPipeline(_extractor, new FakeMetadataReader(), _analyzer, _cache, _cache, counting, NullAppLog.Instance,
+            new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(20)));
+
+        await Run(pipeline, items);
+
+        Assert.Equal(0, counting.Writes);
+    }
+
+    private sealed class FailingStore : Ayikla.Core.Caching.IThumbnailStore
+    {
+        public string GetPath(string photoPath) => Path.Combine(Path.GetTempPath(), "ayikla-yok", Path.GetFileName(photoPath) + ".jpg");
+
+        public Task WriteAsync(string photoPath, byte[] jpeg, CancellationToken ct) =>
+            Task.FromException(new UnauthorizedAccessException("ızgara okuyor"));
+    }
+
+    private sealed class CountingStore(Ayikla.Core.Caching.IThumbnailStore inner) : Ayikla.Core.Caching.IThumbnailStore
+    {
+        public int Writes { get; private set; }
+
+        public string GetPath(string photoPath) => inner.GetPath(photoPath);
+
+        public Task WriteAsync(string photoPath, byte[] jpeg, CancellationToken ct)
+        {
+            Writes++;
+            return inner.WriteAsync(photoPath, jpeg, ct);
+        }
+    }
+
+    private sealed class FakeRenderer : IThumbnailRenderer
+    {
+        public byte[] Render(PreviewImage preview, ExifOrientation orientation, int longEdge) => [0xFF, 0xD8, 0x01, 0xFF, 0xD9];
+    }
+
+    [Fact]
     public async Task Respects_extract_parallelism()
     {
         _extractor.Delay = TimeSpan.FromMilliseconds(20);

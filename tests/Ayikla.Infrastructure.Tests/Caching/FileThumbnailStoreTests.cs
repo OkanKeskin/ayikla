@@ -21,6 +21,29 @@ public sealed class FileThumbnailStoreTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Waits_while_the_grid_is_reading_the_thumbnail()
+    {
+        // Izgara dosyayı FileShare.Read ile açık tutarken File.Move UnauthorizedAccessException fırlatıyordu;
+        // yeniden deneme yalnızca IOException'da olduğu için yazma başarısız oluyor, .tmp dosyası kalıyordu.
+        var store = new FileThumbnailStore(StoreDirectory);
+        const string photo = @"C:\Fotoğraflar\IMG_0001.CR2";
+        await store.WriteAsync(photo, [1, 2, 3], CancellationToken.None);
+
+        var reader = new FileStream(store.GetPath(photo), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(40);
+            await reader.DisposeAsync();
+        });
+
+        await store.WriteAsync(photo, [4, 5], CancellationToken.None);
+        await release;
+
+        Assert.Equal([4, 5], await File.ReadAllBytesAsync(store.GetPath(photo)));
+        Assert.Single(Directory.GetFiles(StoreDirectory)); // .tmp kalmadı
+    }
+
+    [Fact]
     public async Task Creates_directory_and_overwrites_same_file()
     {
         var store = new FileThumbnailStore(StoreDirectory);
