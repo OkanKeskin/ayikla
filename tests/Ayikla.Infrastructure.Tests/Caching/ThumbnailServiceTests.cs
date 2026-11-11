@@ -154,6 +154,29 @@ public sealed class ThumbnailServiceTests : CacheTestBase
     }
 
     [Fact]
+    public async Task New_request_does_not_join_a_job_that_is_being_cancelled()
+    {
+        // Izgara hücreyi kaldırıp hemen geri getirdiğinde: ilk istek vazgeçti, çalışan iş iptal ediliyor.
+        // İkinci istek o işe bağlanırsa iptalle birlikte sonuçsuz kalır (hücre boş görünür).
+        var service = Service();
+        var photo = Photo("A.CR2");
+        var gate = _extractor.Block(photo, ignoreCancellation: true);
+
+        using var first = new CancellationTokenSource();
+        var abandoned = service.GetAsync(photo, first.Token);
+        await _extractor.WaitUntilStarted(photo);
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+
+        var second = service.GetAsync(photo, CancellationToken.None);
+        gate.SetResult();
+        var result = await second.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(result.Error);
+        Assert.True(File.Exists(result.ThumbnailPath));
+    }
+
+    [Fact]
     public async Task Missing_file_returns_error_without_throwing()
     {
         var result = await Service().GetAsync(new PhotoItem(Path.Combine(Root, "yok.CR2"), null), CancellationToken.None);
@@ -173,8 +196,18 @@ public sealed class ThumbnailServiceTests : CacheTestBase
 
         public int CallCount(PhotoItem photo) => Order.Count(p => string.Equals(p, photo.PrimaryPath, StringComparison.OrdinalIgnoreCase));
 
-        public TaskCompletionSource Block(PhotoItem photo) =>
-            _gates.GetOrAdd(photo.PrimaryPath, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        private readonly HashSet<string> _ignoresCancellation = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <param name="ignoreCancellation">Gerçek LibRaw gibi: iptal istense de kapı açılana kadar sürer.</param>
+        public TaskCompletionSource Block(PhotoItem photo, bool ignoreCancellation = false)
+        {
+            if (ignoreCancellation)
+            {
+                _ignoresCancellation.Add(photo.PrimaryPath);
+            }
+
+            return _gates.GetOrAdd(photo.PrimaryPath, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        }
 
         public Task WaitUntilStarted(PhotoItem photo) => Started(photo.PrimaryPath).Task.WaitAsync(TimeSpan.FromSeconds(10));
 
@@ -184,7 +217,7 @@ public sealed class ThumbnailServiceTests : CacheTestBase
             Started(path).TrySetResult();
             if (_gates.TryGetValue(path, out var gate))
             {
-                await gate.Task.WaitAsync(ct);
+                await (_ignoresCancellation.Contains(path) ? gate.Task : gate.Task.WaitAsync(ct));
             }
 
             return FailFor.Contains(path)

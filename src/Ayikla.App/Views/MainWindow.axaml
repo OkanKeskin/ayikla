@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:Ayikla.App.Controls"
         xmlns:vm="using:Ayikla.App.ViewModels"
-        xmlns:files="using:Ayikla.Core.Files"
+        xmlns:views="using:Ayikla.App.Views"
         x:Class="Ayikla.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Ayıkla"
@@ -39,6 +39,14 @@
                      Margin="0,0,16,0" />
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Slider Width="120"
+                  Minimum="{x:Static vm:MainWindowViewModel.MinTileSize}"
+                  Maximum="{x:Static vm:MainWindowViewModel.MaxTileSize}"
+                  Value="{Binding TileSize}"
+                  IsVisible="{Binding HasItems}"
+                  ToolTip.Tip="Küçük resim boyutu"
+                  VerticalAlignment="Center"
+                  Margin="0,0,12,0" />
           <Button Command="{Binding ImportCommand}" ToolTip.Tip="Klasör seç (Ctrl+O)">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconImport}" />
@@ -83,35 +91,8 @@
         </StackPanel>
       </Panel>
 
-      <!-- Dosya listesi (Aşama 2'de sanallaştırılmış küçük resim ızgarasıyla değişecek) -->
-      <ListBox x:Name="PhotoList"
-               IsVisible="{Binding HasItems}"
-               ItemsSource="{Binding Items}"
-               Background="Transparent"
-               Margin="8">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="files:PhotoItem">
-            <Grid ColumnDefinitions="240,Auto,*" Height="28">
-              <TextBlock Grid.Column="0"
-                         Text="{Binding BaseName}"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis" />
-              <Border Grid.Column="1"
-                      Classes="badge"
-                      Classes.pair="{Binding Kind, Converter={x:Static c:PhotoKindConverters.IsPair}}"
-                      VerticalAlignment="Center"
-                      Margin="12,0">
-                <TextBlock Text="{Binding FormatLabel}" />
-              </Border>
-              <TextBlock Grid.Column="2"
-                         Text="{Binding DirectoryPath}"
-                         Classes="secondary"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis" />
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+      <!-- Sanallaştırılmış küçük resim ızgarası -->
+      <views:PhotoGrid IsVisible="{Binding HasItems}" />
 
       <!-- Liste görünürken sürükleme katmanı -->
       <Border IsVisible="{Binding ShowDropOverlay}"

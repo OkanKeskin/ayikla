@@ -77,7 +77,9 @@ public sealed class ThumbnailService(
     {
         lock (_gate)
         {
-            if (_active.TryGetValue(stamp.Path, out var existing) && existing.Stamp == stamp)
+            // İptal edilmekte olan işe bağlanılmaz: iptalle birlikte yeni istek de sonuçsuz kalırdı.
+            if (_active.TryGetValue(stamp.Path, out var existing) && existing.Stamp == stamp
+                && !existing.Cancellation.IsCancellationRequested)
             {
                 existing.Waiters++;
                 return existing;

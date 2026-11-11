@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.PhotoGrid"
+             x:DataType="vm:MainWindowViewModel">
+
+  <!-- Sanallaştırılmış ızgara (Bölüm 7.4): yalnızca görünen hücreler oluşturulur. -->
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <ItemsRepeater x:Name="Repeater" ItemsSource="{Binding Tiles}" Margin="12">
+      <ItemsRepeater.Layout>
+        <UniformGridLayout MinColumnSpacing="8"
+                           MinRowSpacing="8"
+                           ItemsStretch="Uniform" />
+      </ItemsRepeater.Layout>
+      <ItemsRepeater.ItemTemplate>
+        <DataTemplate x:DataType="vm:PhotoTileViewModel">
+          <Border Classes="tile" ToolTip.Tip="{Binding ToolTip}">
+            <Grid RowDefinitions="*,26">
+              <Panel Margin="6,6,6,0">
+                <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                <StackPanel IsVisible="{Binding HasError}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="6">
+                  <c:LucideIcon Data="{StaticResource IconImageOff}"
+                                Width="24" Height="24"
+                                HorizontalAlignment="Center"
+                                Foreground="{StaticResource SecondaryTextBrush}" />
+                  <TextBlock Text="{Binding Error}"
+                             FontSize="11"
+                             Foreground="{StaticResource SecondaryTextBrush}"
+                             HorizontalAlignment="Center" />
+                </StackPanel>
+              </Panel>
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="8,0,6,0">
+                <TextBlock Text="{Binding Item.BaseName}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="1"
+                        Classes="badge"
+                        Classes.pair="{Binding Item.Kind, Converter={x:Static c:PhotoKindConverters.IsPair}}"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Item.FormatLabel}" />
+                </Border>
+              </Grid>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsRepeater.ItemTemplate>
+    </ItemsRepeater>
+  </ScrollViewer>
+</UserControl>
