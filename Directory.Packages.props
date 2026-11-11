@@ -9,6 +9,7 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="11.3.23" />
     <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.23" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Avalonia.Controls.ItemsRepeater" Version="11.1.5" />
   </ItemGroup>
   <ItemGroup Label="Görüntü işleme">
     <PackageVersion Include="OpenCvSharp4" Version="4.13.0.20260627" />

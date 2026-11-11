@@ -18,6 +18,11 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Avalonia.Controls.ItemsRepeater" />
     <PackageReference Include="Avalonia.Diagnostics" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+  <!-- ExifTool yedeği (tools/get-exiftool.ps1 ile indirilir): varsa çıktıya exiftool/ altında kopyalanır -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\tools\exiftool\exiftool.exe')">
+    <None Include="..\..\tools\exiftool\**\*" LinkBase="exiftool" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>
