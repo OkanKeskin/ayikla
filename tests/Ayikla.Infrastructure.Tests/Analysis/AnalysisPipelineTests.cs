@@ -1,0 +1,264 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Ayikla.Core;
+using Ayikla.Core.Analysis;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+using Ayikla.Infrastructure.Analysis;
+using Ayikla.Infrastructure.Caching;
+using Ayikla.Infrastructure.Tests.Caching;
+
+namespace Ayikla.Infrastructure.Tests.Analysis;
+
+public sealed class AnalysisPipelineTests : CacheTestBase
+{
+    private readonly FakeExtractor _extractor = new();
+    private readonly FakeFrameAnalyzer _analyzer = new();
+    private readonly SqlitePhotoCache _cache;
+    private readonly FileThumbnailStore _store;
+
+    public AnalysisPipelineTests()
+    {
+        _cache = new SqlitePhotoCache(Path.Combine(Root, "cache.db"));
+        _store = new FileThumbnailStore(Path.Combine(Root, "thumbs"));
+    }
+
+    public override void Dispose()
+    {
+        _cache.Dispose();
+        base.Dispose();
+    }
+
+    private AnalysisPipeline Pipeline(AnalysisPipelineOptions? options = null) =>
+        new(_extractor, new FakeMetadataReader(), _analyzer, _cache, _cache, _store, NullAppLog.Instance,
+            options ?? new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(20)));
+
+    private List<PhotoItem> Photos(int count)
+    {
+        var folder = Path.Combine(Root, "foto");
+        Directory.CreateDirectory(folder);
+        return Enumerable.Range(0, count).Select(i =>
+        {
+            var path = Path.Combine(folder, $"IMG_{i:0000}.CR2");
+            if (!File.Exists(path))
+            {
+                File.WriteAllBytes(path, [1, 2, 3]);
+            }
+
+            return new PhotoItem(path, null);
+        }).ToList();
+    }
+
+    private static async Task<List<AnalysisBatch>> Run(AnalysisPipeline pipeline, IReadOnlyList<PhotoItem> items, CancellationToken ct = default)
+    {
+        var batches = new ConcurrentQueue<AnalysisBatch>();
+        await pipeline.RunAsync(items, batches.Enqueue, ct);
+        return [.. batches];
+    }
+
+    [Fact]
+    public async Task Analyzes_every_item_once()
+    {
+        var items = Photos(20);
+
+        var batches = await Run(Pipeline(), items);
+
+        var results = batches.SelectMany(b => b.Results).ToList();
+        Assert.Equal(20, results.Count);
+        Assert.Equal(items.Select(i => i.PrimaryPath).Order(), results.Select(r => r.Item.PrimaryPath).Order());
+        Assert.All(results, r => Assert.NotNull(r.Analysis));
+        Assert.Equal(20, _extractor.Calls.Count);
+        var last = batches[^1];
+        Assert.True(last.IsFinal);
+        Assert.Equal((20, 20, 0), (last.Progress.Completed, last.Progress.Total, last.Progress.Failed));
+        Assert.All(results, r => Assert.True(File.Exists(_store.GetPath(r.Item.PrimaryPath))));
+    }
+
+    [Fact]
+    public async Task Reopening_uses_cache_without_decoding()
+    {
+        var items = Photos(20);
+        await Run(Pipeline(), items);
+        _extractor.Calls.Clear();
+        var analyzedBefore = _analyzer.Calls;
+
+        var batches = await Run(Pipeline(), items);
+
+        Assert.Empty(_extractor.Calls);
+        Assert.Equal(analyzedBefore, _analyzer.Calls);
+        var results = batches.SelectMany(b => b.Results).ToList();
+        Assert.Equal(20, results.Count);
+        Assert.All(results, r => Assert.Equal(FakeFrameAnalyzer.Score, r.Analysis!.Frame.Sharpness.Score));
+        Assert.All(results, r => Assert.Equal("Test Kamera", r.Metadata.CameraModel));
+    }
+
+    [Fact]
+    public async Task Failures_do_not_stop_the_pipeline()
+    {
+        var items = Photos(20);
+        foreach (var item in items.Take(3))
+        {
+            _extractor.FailFor.Add(item.PrimaryPath);
+        }
+
+        _extractor.TransientFailFor.Add(items[3].PrimaryPath);
+
+        var batches = await Run(Pipeline(), items);
+
+        Assert.Equal(20, batches.SelectMany(b => b.Results).Count());
+        Assert.Equal(4, batches[^1].Progress.Failed);
+        Assert.Equal(4, batches.SelectMany(b => b.Results).Count(r => r.Error is not null));
+
+        _extractor.Calls.Clear();
+        await Run(Pipeline(), items);
+        Assert.Equal([items[3].PrimaryPath], _extractor.Calls); // yalnızca geçici hata yeniden denenir
+    }
+
+    [Fact]
+    public async Task Respects_extract_parallelism()
+    {
+        _extractor.Delay = TimeSpan.FromMilliseconds(20);
+
+        await Run(Pipeline(new AnalysisPipelineOptions(ExtractParallelism: 4, AnalyzeParallelism: 8)), Photos(40));
+
+        Assert.InRange(_extractor.MaxConcurrent, 2, 4);
+    }
+
+    [Fact]
+    public async Task Bounds_pending_previews()
+    {
+        // Analiz takılırsa çıkarıcı sınırsız önizleme biriktirmemeli (bellek; Review Focus 5).
+        _analyzer.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new AnalysisPipelineOptions(ExtractParallelism: 2, AnalyzeParallelism: 1, ChannelCapacity: 4);
+        var run = Run(Pipeline(options), Photos(50));
+
+        await Task.Delay(500);
+        var extractedWhileBlocked = _extractor.Calls.Count;
+        _analyzer.Gate.SetResult();
+        await run;
+
+        // kanal kapasitesi + yazmayı bekleyen çıkarma işçileri + elinde iş olan analiz işçisi
+        Assert.InRange(extractedWhileBlocked, 1, 4 + 2 + 1);
+    }
+
+    [Fact]
+    public async Task Cancellation_stops_quickly_and_keeps_written_results()
+    {
+        _extractor.Delay = TimeSpan.FromMilliseconds(5);
+        var items = Photos(200);
+        using var cts = new CancellationTokenSource();
+        var completed = 0;
+        var pipeline = Pipeline(new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(10)));
+
+        var watch = new Stopwatch();
+        var run = pipeline.RunAsync(items, batch =>
+        {
+            if (Interlocked.Add(ref completed, batch.Results.Count) >= 50 && !cts.IsCancellationRequested)
+            {
+                watch.Start();
+                cts.Cancel();
+            }
+        }, cts.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        watch.Stop();
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"iptal {watch.ElapsedMilliseconds} ms sürdü");
+
+        _extractor.Calls.Clear();
+        var batches = await Run(Pipeline(), items);
+        Assert.Equal(200, batches.SelectMany(b => b.Results).Count());
+        Assert.True(_extractor.Calls.Count <= 200 - completed, $"yeniden çıkarılan {_extractor.Calls.Count}, önceden biten {completed}");
+    }
+
+    [Fact]
+    public async Task Batches_are_throttled()
+    {
+        _extractor.Delay = TimeSpan.FromMilliseconds(3);
+        var stamps = new ConcurrentQueue<(DateTime At, AnalysisBatch Batch)>();
+
+        await Pipeline(new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(250)))
+            .RunAsync(Photos(200), b => stamps.Enqueue((DateTime.UtcNow, b)), CancellationToken.None);
+
+        var list = stamps.ToList();
+        Assert.Equal(200, list.Sum(s => s.Batch.Results.Count));
+        Assert.True(list[^1].Batch.IsFinal);
+        for (var i = 1; i < list.Count - 1; i++)
+        {
+            Assert.True(list[i].At - list[i - 1].At >= TimeSpan.FromMilliseconds(200), $"{i}. bildirim {(list[i].At - list[i - 1].At).TotalMilliseconds:F0} ms sonra");
+        }
+    }
+
+    private sealed class FakeExtractor : IPreviewExtractor
+    {
+        private int _concurrent;
+
+        public ConcurrentQueue<string> Calls { get; } = new();
+
+        public HashSet<string> FailFor { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> TransientFailFor { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public TimeSpan Delay { get; set; }
+
+        public int MaxConcurrent { get; private set; }
+
+        public async Task<PreviewImage> ExtractAsync(string path, CancellationToken ct)
+        {
+            Calls.Enqueue(path);
+            var now = Interlocked.Increment(ref _concurrent);
+            lock (Calls)
+            {
+                MaxConcurrent = Math.Max(MaxConcurrent, now);
+            }
+
+            try
+            {
+                if (Delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(Delay, ct);
+                }
+
+                if (TransientFailFor.Contains(path))
+                {
+                    throw new PreviewExtractionException("geçici", isTransient: true);
+                }
+
+                return FailFor.Contains(path)
+                    ? throw new PreviewExtractionException("bozuk")
+                    : new PreviewImage([0xFF, 0xD8, 0xFF, 0xD9], 4000, 3000, PreviewSource.EmbeddedJpeg);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _concurrent);
+            }
+        }
+    }
+
+    private sealed class FakeFrameAnalyzer : IFrameAnalyzer
+    {
+        public const double Score = 123.5;
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public TaskCompletionSource? Gate { get; set; }
+
+        public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
+        {
+            Interlocked.Increment(ref _calls);
+            Gate?.Task.Wait();
+            var frame = new FrameAnalysis(
+                new SharpnessResult(Score, new double[36], 6, null, 0.1, 0, BlurKind.Defocus),
+                new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
+                42,
+                1024,
+                768);
+            return new AnalyzedFrame(frame, [0xFF, 0xD8, 0x01, 0xFF, 0xD9]);
+        }
+    }
+
+    private sealed class FakeMetadataReader : IMetadataReader
+    {
+        public PhotoMetadata? Read(string path) => PhotoMetadata.Empty with { CameraModel = "Test Kamera" };
+    }
+}
