@@ -14,6 +14,10 @@ public class FindingTextTests
         Assert.Equal("Bulanık · odak dışı", FindingText.Title(Of(CullReason.Blurry, BlurKind.Defocus)));
         Assert.Equal("Karanlık", FindingText.Title(Of(CullReason.Dark)));
         Assert.Equal("Patlak", FindingText.Title(Of(CullReason.Bright)));
+        Assert.Equal("Göz kapalı (olası)", FindingText.Title(Of(CullReason.ClosedEyes)));
+        Assert.Equal("Benzer", FindingText.Title(Of(CullReason.Similar)));
+        Assert.Equal("Göz kapalı (olası)", FindingText.GroupTitle(CullReason.ClosedEyes));
+        Assert.Equal("Benzer", FindingText.GroupTitle(CullReason.Similar));
     }
 
     [Fact]

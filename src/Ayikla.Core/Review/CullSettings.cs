@@ -13,6 +13,12 @@ public sealed record CategorySettings(bool Enabled, Sensitivity Sensitivity);
 /// <param name="SegmentGap">Çekim zamanları arasında bundan uzun boşluk yeni segment başlatır (Bölüm 6.1).</param>
 public sealed record CullSettings(CategorySettings Blurry, CategorySettings Dark, CategorySettings Bright, TimeSpan SegmentGap)
 {
+    /// <summary>Göz kapalı (olası): kaydırıcı göreceli oranı ve tekil eşiği belirler (Bölüm 5.5).</summary>
+    public CategorySettings ClosedEyes { get; init; } = new(true, Sensitivity.Medium);
+
+    /// <summary>Benzer kare (Bölüm 5.6): fotoğrafçı seriden birden fazla kare tutmak isteyebilir; varsayılan kapalı.</summary>
+    public bool SimilarEnabled { get; init; }
+
     public static CullSettings Default { get; } = new(
         new CategorySettings(true, Sensitivity.Medium),
         new CategorySettings(true, Sensitivity.Medium),

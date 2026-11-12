@@ -1,0 +1,136 @@
+using Ayikla.Core.Analysis;
+using Ayikla.Core.Review;
+
+namespace Ayikla.Core.Tests.Review;
+
+public class EyeRulesTests
+{
+    private static readonly DateTime Start = new(2026, 6, 13, 14, 0, 0);
+    private readonly ThresholdEngine _engine = new();
+
+    private static CullSettings Eyes(Sensitivity sensitivity, bool similar = false, bool eyesEnabled = true) =>
+        CullSettings.Default with { ClosedEyes = new CategorySettings(eyesEnabled, sensitivity), SimilarEnabled = similar };
+
+    private static FaceMetrics Face(double? openness, double cx = 0.3, double cy = 0.4, double width = 0.2) => new(cx, cy, width, openness);
+
+    /// <summary>Seri karesi: 0,5 sn arayla, aynı dHash; yüzler verilir.</summary>
+    private static PhotoMetrics Frame(int i, double sharpness = 500, bool timed = true, params FaceMetrics[] faces) =>
+        new($"f{i:D5}.NEF", timed ? Start.AddSeconds(i * 0.5) : null, sharpness, BlurKind.Defocus, 120, 0, 0, ExposureFlag.None, 0xABCDUL, faces);
+
+    private static Finding? EyeFinding(ThresholdResult result, int i) =>
+        result.Verdicts.FirstOrDefault(v => v.Path == $"f{i:D5}.NEF")?.Findings.FirstOrDefault(f => f.Reason == CullReason.ClosedEyes);
+
+    [Fact]
+    public void Frame_with_much_lower_openness_than_its_burst_is_flagged()
+    {
+        // Kare 2 en keskin ama gözü kapalı: göz kapalı (olası) işaretlenir ve önerilmez.
+        var burst = new[]
+        {
+            Frame(0, 500, true, Face(0.7)),
+            Frame(1, 520, true, Face(0.72)),
+            Frame(2, 900, true, Face(0.2)),
+            Frame(3, 480, true, Face(0.68)),
+        };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium));
+
+        var finding = EyeFinding(result, 2);
+        Assert.NotNull(finding);
+        Assert.Equal(Confidence.Medium, finding!.Confidence);
+        Assert.Equal("Göz açıklığı 0,20; serideki en açık kare 0,72 (olası)", finding.Explanation);
+        Assert.Null(EyeFinding(result, 0));
+        var group = Assert.Single(result.Bursts);
+        Assert.Equal(1, group.Recommended);
+        Assert.Equal(["f00001.NEF"], result.RecommendedPaths);
+    }
+
+    [Fact]
+    public void Ratio_follows_sensitivity()
+    {
+        // 0,30 / 0,72 = 0,42: Düşük (0,40) işaretlemez, Orta (0,50) işaretler.
+        var burst = new[] { Frame(0, 500, true, Face(0.72)), Frame(1, 500, true, Face(0.30)) };
+
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Low)), 1));
+        Assert.NotNull(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
+    }
+
+    [Fact]
+    public void Unmatched_face_is_not_compared_within_the_burst()
+    {
+        // Kare 1'de yüz başka konumda (özne döndü / kadraj kaydı): göreceli kurala girmez; 0,2 tekil eşiğin üstünde.
+        var burst = new[] { Frame(0, 500, true, Face(0.7)), Frame(1, 500, true, Face(0.2, cx: 0.8)), Frame(2, 500, true, Face(0.7)) };
+
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.High)), 1));
+    }
+
+    [Fact]
+    public void Single_frame_uses_absolute_rule_with_low_confidence()
+    {
+        PhotoMetrics[] frames = [Frame(0, 500, false, Face(0.09)), Frame(1, 500, false, Face(0.20))];
+
+        var result = _engine.Run(frames, Eyes(Sensitivity.Medium));
+
+        var finding = EyeFinding(result, 0);
+        Assert.NotNull(finding);
+        Assert.Equal(Confidence.Low, finding!.Confidence);
+        Assert.Equal("Göz açıklığı çok düşük: 0,09 (olası)", finding.Explanation);
+        Assert.Null(EyeFinding(result, 1));
+    }
+
+    [Fact]
+    public void Face_without_eye_analysis_gives_no_finding()
+    {
+        PhotoMetrics[] frames = [Frame(0, 500, false, Face(null)), Frame(1, 500, true, Face(null)), Frame(2, 500, true, Face(0.7))];
+
+        Assert.Empty(_engine.Run(frames, Eyes(Sensitivity.High)).Verdicts);
+    }
+
+    [Fact]
+    public void Similar_is_off_by_default_but_recommendation_is_computed()
+    {
+        var burst = Enumerable.Range(0, 3).Select(i => Frame(i, 500 + (i * 100))).ToArray();
+
+        var result = _engine.Run(burst, CullSettings.Default);
+
+        Assert.False(CullSettings.Default.SimilarEnabled);
+        Assert.Empty(result.Verdicts);
+        Assert.Equal(["f00002.NEF"], result.RecommendedPaths);
+    }
+
+    [Fact]
+    public void Similar_marks_non_recommended_members()
+    {
+        var burst = Enumerable.Range(0, 3).Select(i => Frame(i, 500 + (i * 100))).ToArray();
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium, similar: true));
+
+        Assert.Equal(["f00000.NEF", "f00001.NEF"], result.Verdicts.Select(v => v.Path).Order());
+        var finding = Assert.Single(result.Verdicts[0].Findings);
+        Assert.Equal(CullReason.Similar, finding.Reason);
+        Assert.Equal(Confidence.Low, finding.Confidence);
+        Assert.Equal("3 karelik seride önerilen kare: f00002", finding.Explanation);
+    }
+
+    [Fact]
+    public void Disabled_eye_category_hides_findings_but_still_guides_the_recommendation()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.7)), Frame(1, 900, true, Face(0.1)) };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium, eyesEnabled: false));
+
+        Assert.Empty(result.Verdicts);
+        Assert.Equal(["f00000.NEF"], result.RecommendedPaths);
+    }
+
+    [Fact]
+    public void Evaluate_returns_the_verdicts_of_run()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.7)), Frame(1, 500, true, Face(0.1)) };
+
+        static string Describe(IEnumerable<Verdict> verdicts) =>
+            string.Join(";", verdicts.Select(v => $"{v.Path}:{string.Join(",", v.Findings.Select(f => f.Reason))}"));
+
+        Assert.Equal(Describe(_engine.Run(burst, CullSettings.Default).Verdicts), Describe(_engine.Evaluate(burst, CullSettings.Default)));
+        Assert.NotEmpty(_engine.Evaluate(burst, CullSettings.Default));
+    }
+}

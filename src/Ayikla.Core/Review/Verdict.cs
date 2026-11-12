@@ -2,12 +2,18 @@ using Ayikla.Core.Analysis;
 
 namespace Ayikla.Core.Review;
 
-/// <summary>Eleme sebebi. Aşama 5'te göz kapalı ve benzer kare eklenecek.</summary>
+/// <summary>Eleme sebebi.</summary>
 public enum CullReason
 {
     Blurry,
     Dark,
     Bright,
+
+    /// <summary>Göz kapalı (olası): asla tek başına otomatik eleme sebebi değildir (Bölüm 5.5).</summary>
+    ClosedEyes,
+
+    /// <summary>Seri çekimde önerilen olmayan kare (Bölüm 5.6).</summary>
+    Similar,
 }
 
 public enum Confidence
@@ -35,12 +41,19 @@ public sealed record Finding(
     string Explanation);
 
 /// <param name="Segment">Karenin değerlendirildiği segmentin sırası.</param>
-/// <param name="Findings">Sebepler; sırası Blurry, Dark, Bright.</param>
+/// <param name="Findings">Sebepler; sırası Blurry, Dark, Bright, ClosedEyes, Similar.</param>
 public sealed record Verdict(string Path, int Segment, IReadOnlyList<Finding> Findings);
+
+/// <param name="Bursts">Seri çekim grupları (girdi dizinleriyle).</param>
+/// <param name="RecommendedPaths">Her grubun önerilen karesi (⭐ Önerilen).</param>
+public sealed record ThresholdResult(IReadOnlyList<Verdict> Verdicts, IReadOnlyList<BurstGroup> Bursts, IReadOnlyList<string> RecommendedPaths);
 
 /// <summary>Göreceli eşik motoru (Bölüm 6). Yalnızca önbellekteki metriklerle çalışır, yeniden analiz yapmaz.</summary>
 public interface IThresholdEngine
 {
     /// <summary>Yalnızca en az bir sebebi olan kareler döner.</summary>
     IReadOnlyList<Verdict> Evaluate(IReadOnlyList<PhotoMetrics> batch, CullSettings s);
+
+    /// <summary>Kararlar ile seri grupları ve önerilen kareler.</summary>
+    ThresholdResult Run(IReadOnlyList<PhotoMetrics> batch, CullSettings s);
 }

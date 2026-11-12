@@ -14,6 +14,8 @@ public enum ReviewGroupKind
     Blurry,
     Dark,
     Bright,
+    ClosedEyes,
+    Similar,
     OtherRejected,
 }
 
@@ -34,6 +36,8 @@ public sealed class ReviewSession
     private readonly Dictionary<string, ReviewDecision> _decisions = new(PathComparer);
     private IReadOnlyList<PhotoMetrics> _metrics = [];
     private Dictionary<string, Verdict> _verdictByPath = new(PathComparer);
+    private HashSet<string> _recommended = new(PathComparer);
+    private Dictionary<string, IReadOnlyList<string>> _burstByPath = new(PathComparer);
     private IReadOnlyList<ReviewGroup>? _groups;
 
     public ReviewSession(IThresholdEngine engine)
@@ -45,7 +49,7 @@ public sealed class ReviewSession
 
     public IReadOnlyList<Verdict> Verdicts { get; private set; } = [];
 
-    /// <summary>Sıra Blurry, Dark, Bright, OtherRejected; boş grup yer almaz.</summary>
+    /// <summary>Sıra Blurry, Dark, Bright, ClosedEyes, Similar, OtherRejected; boş grup yer almaz.</summary>
     public IReadOnlyList<ReviewGroup> Groups => _groups ??= BuildGroups();
 
     public int RejectedCount => _decisions.Count(d => d.Value == ReviewDecision.Reject);
@@ -97,13 +101,16 @@ public sealed class ReviewSession
         }
     }
 
-    /// <summary>"Tümünü onayla": kararı verilmemiş her aday elenir; "Tut" denmiş olanlara dokunulmaz.</summary>
+    /// <summary>
+    /// "Tümünü onayla": kararı verilmemiş her aday elenir; "Tut" denmiş olanlara dokunulmaz. Yalnızca "göz kapalı
+    /// (olası)" bulgusu olan kare elenmez: göz sonucu asla tek başına eleme sebebi değildir (Bölüm 5.5).
+    /// </summary>
     public int ApproveAll()
     {
         var approved = 0;
         foreach (var verdict in Verdicts)
         {
-            if (GetDecision(verdict.Path) == ReviewDecision.None)
+            if (GetDecision(verdict.Path) == ReviewDecision.None && verdict.Findings.Any(f => f.Reason != CullReason.ClosedEyes))
             {
                 _decisions[verdict.Path] = ReviewDecision.Reject;
                 approved++;
@@ -119,10 +126,30 @@ public sealed class ReviewSession
 
     public int Count(CullReason reason) => Verdicts.Count(v => v.Findings.Any(f => f.Reason == reason));
 
+    /// <summary>Seri grubunun önerilen karesi (⭐ Önerilen).</summary>
+    public bool IsRecommended(string path) => _recommended.Contains(path);
+
+    public int RecommendedCount => _recommended.Count;
+
+    /// <summary>Karenin ait olduğu seri grubunun yolları (zaman sırasıyla); seride değilse null.</summary>
+    public IReadOnlyList<string>? BurstOf(string path) => _burstByPath.GetValueOrDefault(path);
+
     private void Evaluate()
     {
-        Verdicts = _engine.Evaluate(_metrics, Settings);
+        var result = _engine.Run(_metrics, Settings);
+        Verdicts = result.Verdicts;
         _verdictByPath = Verdicts.ToDictionary(v => v.Path, PathComparer);
+        _recommended = result.RecommendedPaths.ToHashSet(PathComparer);
+        _burstByPath = new Dictionary<string, IReadOnlyList<string>>(PathComparer);
+        foreach (var burst in result.Bursts)
+        {
+            var paths = burst.Members.Select(m => _metrics[m].Path).ToList();
+            foreach (var path in paths)
+            {
+                _burstByPath[path] = paths;
+            }
+        }
+
         _groups = null;
     }
 
@@ -131,18 +158,21 @@ public sealed class ReviewSession
         CullReason.Blurry => ReviewGroupKind.Blurry,
         CullReason.Dark => ReviewGroupKind.Dark,
         CullReason.Bright => ReviewGroupKind.Bright,
+        CullReason.ClosedEyes => ReviewGroupKind.ClosedEyes,
+        CullReason.Similar => ReviewGroupKind.Similar,
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 
     private List<ReviewGroup> BuildGroups()
     {
-        var groups = new List<ReviewGroup>(4);
-        foreach (var reason in new[] { CullReason.Blurry, CullReason.Dark, CullReason.Bright })
+        var groups = new List<ReviewGroup>(6);
+        foreach (var reason in new[] { CullReason.Blurry, CullReason.Dark, CullReason.Bright, CullReason.ClosedEyes, CullReason.Similar })
         {
             var entries = Verdicts
                 .SelectMany(v => v.Findings.Where(f => f.Reason == reason).Select(f => new ReviewEntry(v.Path, f)))
                 .OrderByDescending(e => e.Finding!.Confidence)
                 .ThenByDescending(e => Math.Abs(e.Finding!.ZScore))
+                .ThenByDescending(e => e.Finding!.Severity)
                 .ThenBy(e => e.Path, StringComparer.Ordinal)
                 .ToList();
 
