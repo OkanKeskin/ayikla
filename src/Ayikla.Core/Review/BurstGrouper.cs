@@ -1,0 +1,98 @@
+using Ayikla.Core.Analysis;
+
+namespace Ayikla.Core.Review;
+
+/// <param name="Members">Girdi dizinleri, çekim zamanı sırasıyla.</param>
+/// <param name="Recommended">Önerilen karenin girdi dizini (⭐ Önerilen).</param>
+public sealed record BurstGroup(IReadOnlyList<int> Members, int Recommended);
+
+/// <summary>
+/// Seri çekim / benzer kare gruplama (Bölüm 5.6): iki kare dHash Hamming mesafesi ≤ 10 ve çekim zamanı farkı ≤ 3 sn
+/// ise aynı gruba girer; gruplar tek bağlantıyla (zincir) kurulur. Çekim zamanı olmayan kareler gruplanmaz.
+/// Önerilen kare: önce göz durumu, sonra keskinlik, sonra pozlama.
+/// </summary>
+public static class BurstGrouper
+{
+    public const int MaxHamming = 10;
+
+    public static readonly TimeSpan MaxGap = TimeSpan.FromSeconds(3);
+
+    /// <summary>En keskin karenin bu oranı içindeki kareler "eşit keskin" sayılır, aralarından pozlaması iyi olan seçilir.</summary>
+    public const double SharpnessTieRatio = 0.90;
+
+    /// <param name="closedEyes">Gözü kapalı (olası) karelerin girdi dizinleri; önerilen seçilirken atlanır.</param>
+    public static IReadOnlyList<BurstGroup> Group(IReadOnlyList<PhotoMetrics> photos, IReadOnlySet<int> closedEyes)
+    {
+        ArgumentNullException.ThrowIfNull(photos);
+        ArgumentNullException.ThrowIfNull(closedEyes);
+
+        var timed = Enumerable.Range(0, photos.Count)
+            .Where(i => photos[i].CaptureTime is not null)
+            .OrderBy(i => photos[i].CaptureTime!.Value)
+            .ThenBy(i => i)
+            .ToArray();
+
+        var parent = Enumerable.Range(0, timed.Length).ToArray();
+        for (var a = 0; a < timed.Length; a++)
+        {
+            var time = photos[timed[a]].CaptureTime!.Value;
+            for (var b = a + 1; b < timed.Length && photos[timed[b]].CaptureTime!.Value - time <= MaxGap; b++)
+            {
+                if (DHash.Distance(photos[timed[a]].DHash, photos[timed[b]].DHash) <= MaxHamming)
+                {
+                    Union(parent, a, b);
+                }
+            }
+        }
+
+        return Enumerable.Range(0, timed.Length)
+            .GroupBy(k => Find(parent, k))
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Order().ToList()) // zaman sırasındaki konumlar
+            .OrderBy(positions => positions[0])
+            .Select(positions => positions.Select(k => timed[k]).ToList())
+            .Select(members => new BurstGroup(members, Recommend(photos, members, closedEyes)))
+            .ToList();
+    }
+
+    private static int Recommend(IReadOnlyList<PhotoMetrics> photos, IReadOnlyList<int> members, IReadOnlySet<int> closedEyes)
+    {
+        var open = members.Where(m => !closedEyes.Contains(m)).ToList();
+        var pool = open.Count > 0 ? open : members.ToList();
+
+        var sharpest = pool.Max(m => photos[m].Sharpness);
+        var medianLuma = members.Select(m => photos[m].MeanLuma).Order().ElementAt(members.Count / 2);
+
+        return pool
+            .Where(m => photos[m].Sharpness >= SharpnessTieRatio * sharpest)
+            .OrderBy(m => ExposurePenalty(photos[m], medianLuma))
+            .ThenByDescending(m => photos[m].Sharpness)
+            .ThenBy(m => photos[m].CaptureTime)
+            .First();
+    }
+
+    /// <summary>Kırpılmış + karanlık piksel oranı ve grubun ortanca parlaklığından uzaklık.</summary>
+    private static double ExposurePenalty(PhotoMetrics photo, double medianLuma) =>
+        photo.ClippedRatio + photo.DarkRatio + (Math.Abs(photo.MeanLuma - medianLuma) / 255);
+
+    private static int Find(int[] parent, int i)
+    {
+        while (parent[i] != i)
+        {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+
+        return i;
+    }
+
+    private static void Union(int[] parent, int a, int b)
+    {
+        var ra = Find(parent, a);
+        var rb = Find(parent, b);
+        if (ra != rb)
+        {
+            parent[Math.Max(ra, rb)] = Math.Min(ra, rb);
+        }
+    }
+}
