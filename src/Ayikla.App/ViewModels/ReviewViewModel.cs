@@ -27,10 +27,38 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Eşik motoru en az bir kez çalıştı (analiz bitti ya da durduruldu).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyText))]
     private bool _isEvaluated;
 
     [ObservableProperty]
     private FilterOptionViewModel _selectedFilter;
+
+    /// <summary>Sağ panelin düz listesi: grup başlıkları ve (açık gruplarda) öğeler.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRows), nameof(EmptyText))]
+    private IReadOnlyList<ReviewRow> _rows = [];
+
+    /// <summary>"3 bulanık · 4 karanlık · 4 patlak".</summary>
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    /// <summary>"2 kare elenecek".</summary>
+    [ObservableProperty]
+    private string _rejectedText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApproveAllCommand))]
+    private bool _hasUndecidedCandidates;
+
+    private readonly HashSet<ReviewGroupKind> _collapsed = [];
+    private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool HasRows => Rows.Count > 0;
+
+    /// <summary>Liste boşken gösterilen metin.</summary>
+    public string EmptyText => !IsEvaluated
+        ? "Analiz bitince sorunlu kareler burada listelenir."
+        : "Sorunlu kare bulunamadı. Hassasiyeti artırmayı deneyebilirsiniz.";
 
     public ReviewViewModel(IThresholdEngine engine, IAppLog log)
     {
@@ -62,6 +90,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     public void Load(IReadOnlyList<PhotoTileViewModel> tiles)
     {
         _tiles = tiles;
+        _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         _session = NewSession();
         _selected = null;
         IsEvaluated = false;
@@ -104,6 +133,50 @@ public sealed partial class ReviewViewModel : ObservableObject
         }
 
         BringIntoViewRequested?.Invoke(tile);
+    }
+
+    /// <summary>Panel satırındaki Tut / Ele: etkin karara tekrar basmak kararı kaldırır.</summary>
+    public void ToggleDecision(PhotoTileViewModel tile, ReviewDecision decision)
+    {
+        var path = tile.Item.PrimaryPath;
+        var next = _session.GetDecision(path) == decision ? ReviewDecision.None : decision;
+        var otherBefore = OtherRejectedCount();
+
+        _session.SetDecision(path, next);
+        tile.Decision = next;
+
+        // Liste yalnızca "Elle elenen" grubu değiştiyse yeniden kurulur; aksi halde kaydırma konumu korunur.
+        if (OtherRejectedCount() != otherBefore)
+        {
+            RebuildRows();
+        }
+
+        UpdateSummary();
+    }
+
+    public void SetGroupDecision(ReviewGroupKind kind, ReviewDecision decision)
+    {
+        _session.SetGroupDecision(kind, decision);
+        ApplyDecisions();
+    }
+
+    public void ToggleGroup(ReviewGroupKind kind)
+    {
+        if (!_collapsed.Remove(kind))
+        {
+            _collapsed.Add(kind);
+        }
+
+        RebuildRows();
+    }
+
+    /// <summary>"Tümünü onayla": kararsız tüm adaylar elenir (Bölüm 9.2). Dosyalara işlem Aşama 6'da.</summary>
+    [RelayCommand(CanExecute = nameof(HasUndecidedCandidates))]
+    private void ApproveAll()
+    {
+        var count = _session.ApproveAll();
+        ApplyDecisions();
+        _log.Info($"Tümünü onayla: {count} kare elenecek olarak işaretlendi");
     }
 
     [RelayCommand]
@@ -154,6 +227,64 @@ public sealed partial class ReviewViewModel : ObservableObject
         }
 
         RebuildVisibleTiles();
+        RebuildRows();
+        UpdateSummary();
+    }
+
+    /// <summary>Kararlar toplu değişti: karolar, "Elle elenen" grubu ve özet yenilenir.</summary>
+    private void ApplyDecisions()
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.Decision = _session.GetDecision(tile.Item.PrimaryPath);
+        }
+
+        RebuildRows();
+        UpdateSummary();
+    }
+
+    private int OtherRejectedCount() =>
+        _session.Groups.FirstOrDefault(g => g.Kind == ReviewGroupKind.OtherRejected)?.Entries.Count ?? 0;
+
+    private void RebuildRows()
+    {
+        var rows = new List<ReviewRow>();
+        foreach (var group in _session.Groups)
+        {
+            var expanded = !_collapsed.Contains(group.Kind);
+            rows.Add(new ReviewHeaderRow(this, group.Kind, group.Entries.Count, expanded));
+            if (!expanded)
+            {
+                continue;
+            }
+
+            foreach (var entry in group.Entries)
+            {
+                if (_tilesByPath.TryGetValue(entry.Path, out var tile))
+                {
+                    rows.Add(new ReviewItemRow(this, tile, entry.Finding));
+                }
+            }
+        }
+
+        Rows = rows;
+    }
+
+    private void UpdateSummary()
+    {
+        var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        Summary = IsEvaluated
+            ? string.Join(" · ", new[]
+            {
+                $"{_session.Count(CullReason.Blurry).ToString("N0", turkish)} bulanık",
+                $"{_session.Count(CullReason.Dark).ToString("N0", turkish)} karanlık",
+                $"{_session.Count(CullReason.Bright).ToString("N0", turkish)} patlak",
+            })
+            : string.Empty;
+
+        var rejected = _session.RejectedCount;
+        RejectedText = rejected > 0 ? $"{rejected.ToString("N0", turkish)} kare elenecek" : "Henüz elenen yok";
+        HasUndecidedCandidates = _session.Verdicts.Any(v => _session.GetDecision(v.Path) == ReviewDecision.None);
     }
 
     private void RebuildVisibleTiles()

@@ -115,6 +115,7 @@
       <Grid ColumnDefinitions="200,*,Auto" IsVisible="{Binding HasItems}">
         <views:FilterPanel Grid.Column="0" DataContext="{Binding Review}" />
         <views:PhotoGrid Grid.Column="1" />
+        <views:ReviewPanel Grid.Column="2" DataContext="{Binding Review}" />
       </Grid>
 
       <!-- Liste görünürken sürükleme katmanı -->

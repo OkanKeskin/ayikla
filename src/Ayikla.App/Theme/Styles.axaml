@@ -128,6 +128,54 @@
     <Setter Property="FontSize" Value="12" />
   </Style>
 
+  <!-- Sağ inceleme paneli -->
+  <Style Selector="ListBox.review">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#242424" />
+  </Style>
+  <Style Selector="Button.small">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.decision">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Button.decision.keep.active">
+    <Setter Property="Background" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.reject.active">
+    <Setter Property="Background" Value="{StaticResource RejectBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.keep.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.reject.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="ProgressBar.severity">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="Foreground" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+
   <!-- Format rozeti: "CR2 + JPG", "NEF" -->
   <Style Selector="Border.badge">
     <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
