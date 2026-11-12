@@ -125,6 +125,73 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(2L, version.ExecuteScalar());
+        Assert.Equal(3L, version.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task Roundtrips_faces_with_eye_measures()
+    {
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var eyes = new EyeResult(0.61, [new EyeMeasure(0.12, 0.45, true, 0.38, 0.9), new EyeMeasure(0.02, 0.18, false, 0.05, 0.32)]);
+        FaceAnalysis[] faces = [new(new OpenCvSharp.Rect(412, 100, 200, 260), eyes), new(new OpenCvSharp.Rect(10, 20, 40, 52), null)];
+        var analysis = Analysis(Stamp());
+        analysis = analysis with { Frame = analysis.Frame with { Faces = faces } };
+
+        await cache.UpsertAnalysisAsync(analysis, CancellationToken.None);
+        var read = (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Faces;
+
+        Assert.Equal(2, read.Count);
+        Assert.Equal(faces[0].Bounds, read[0].Bounds);
+        Assert.Equal(eyes.Openness, read[0].Eyes!.Openness);
+        Assert.Equal(eyes.Eyes, read[0].Eyes!.Eyes);
+        Assert.Equal(faces[1].Bounds, read[1].Bounds);
+        Assert.Null(read[1].Eyes);
+    }
+
+    [Fact]
+    public async Task Migrates_v2_database_and_recomputes_old_analysis()
+    {
+        // Aşama 4'ün bıraktığı v2 veritabanı: analiz sürümü 1 satırları yüz bilgisi taşımaz.
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE photos (path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ticks INTEGER NOT NULL, capture_ticks INTEGER NULL,
+                    orientation INTEGER NOT NULL, camera TEXT NULL, iso INTEGER NULL, exposure REAL NULL, fnumber REAL NULL, focal REAL NULL,
+                    preview_width INTEGER NOT NULL, preview_height INTEGER NOT NULL, preview_source INTEGER NULL, error TEXT NULL);
+                CREATE TABLE analysis (path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime_ticks INTEGER NOT NULL, version INTEGER NOT NULL,
+                    width INTEGER NOT NULL, height INTEGER NOT NULL, sharpness REAL NOT NULL, cells BLOB NOT NULL, face_score REAL NULL,
+                    directionality REAL NOT NULL, motion_angle REAL NOT NULL, blur_kind INTEGER NOT NULL, mean_luma REAL NOT NULL,
+                    clipped REAL NOT NULL, dark REAL NOT NULL, clip_r REAL NOT NULL, clip_g REAL NOT NULL, clip_b REAL NOT NULL,
+                    histogram BLOB NOT NULL, flag INTEGER NOT NULL, dhash INTEGER NOT NULL);
+                PRAGMA user_version = 2;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            connection.Open();
+            using var insert = connection.CreateCommand();
+            var s = Stamp();
+            insert.CommandText = $"INSERT INTO analysis VALUES ($p, {s.Size}, {s.LastWriteUtcTicks}, 1, 1024, 683, 1, x'00', NULL, 0, 0, 0, 1, 0, 0, 0, 0, 0, x'00', 0, 0)";
+            insert.Parameters.AddWithValue("$p", s.Path);
+            insert.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        using var cache = new SqlitePhotoCache(DatabasePath);
+
+        Assert.Null(await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None)); // eski sürüm yeniden hesaplanır
+        await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+        Assert.Empty((await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Faces);
+
+        using var check = new SqliteConnection($"Data Source={DatabasePath}");
+        check.Open();
+        using var version = check.CreateCommand();
+        version.CommandText = "PRAGMA user_version";
+        Assert.Equal(3L, version.ExecuteScalar());
     }
 }

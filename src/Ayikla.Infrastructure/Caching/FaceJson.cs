@@ -1,0 +1,38 @@
+using System.Text.Json;
+using Ayikla.Core.Analysis;
+using OpenCvSharp;
+
+namespace Ayikla.Infrastructure.Caching;
+
+/// <summary>
+/// Yüz ve göz sonuçlarının önbellekteki JSON biçimi. OpenCV <see cref="Rect"/> türetilmiş özellikler taşıdığı için
+/// doğrudan serileştirilmez; sade aktarım kayıtları kullanılır.
+/// </summary>
+internal static class FaceJson
+{
+    public static string? Write(IReadOnlyList<FaceAnalysis> faces) =>
+        faces.Count == 0 ? null : JsonSerializer.Serialize(faces.Select(ToDto).ToList());
+
+    public static IReadOnlyList<FaceAnalysis> Read(string? json) =>
+        string.IsNullOrEmpty(json)
+            ? []
+            : JsonSerializer.Deserialize<List<FaceDto>>(json)?.Select(FromDto).ToList() ?? [];
+
+    private static FaceDto ToDto(FaceAnalysis face) => new(
+        face.Bounds.X,
+        face.Bounds.Y,
+        face.Bounds.Width,
+        face.Bounds.Height,
+        face.Eyes?.Openness,
+        face.Eyes?.Eyes.Select(e => new EyeDto(e.ScleraRatio, e.BlobAspect, e.IrisCircle, e.DarkBandRatio, e.Openness)).ToList());
+
+    private static FaceAnalysis FromDto(FaceDto dto) => new(
+        new Rect(dto.X, dto.Y, dto.W, dto.H),
+        dto.Openness is { } openness
+            ? new EyeResult(openness, (dto.Eyes ?? []).Select(e => new EyeMeasure(e.Sclera, e.Aspect, e.Iris, e.Band, e.Openness)).ToList())
+            : null);
+
+    private sealed record FaceDto(int X, int Y, int W, int H, double? Openness, List<EyeDto>? Eyes);
+
+    private sealed record EyeDto(double Sclera, double Aspect, bool Iris, double Band, double Openness);
+}
