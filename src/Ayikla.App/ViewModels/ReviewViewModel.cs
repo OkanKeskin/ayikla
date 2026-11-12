@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Media;
 using Ayikla.Core;
+using Ayikla.Core.Actions;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -84,6 +85,12 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _similarEnabled;
 
+    /// <summary>Eleme işlem modu (Bölüm 8.2); varsayılan "_Elenenler" klasörüne taşı. Kalıcı saklama Aşama 7'de.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModeXmp), nameof(IsModeMove), nameof(IsModeTrash))]
+    [NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
+    private ActionMode _actionMode = ActionMode.MoveToRejectFolder;
+
     /// <summary>Segment boşluğu (dk): 1–240, varsayılan 15 (Bölüm 6.1).</summary>
     [ObservableProperty]
     private decimal? _segmentGapMinutes = 15;
@@ -102,6 +109,56 @@ public sealed partial class ReviewViewModel : ObservableObject
     public string BrightLevelText => LevelText(BrightSensitivity);
 
     public string ClosedEyesLevelText => LevelText(ClosedEyesSensitivity);
+
+    // Ayarlardaki üç radyo düğmesi için.
+    public bool IsModeXmp
+    {
+        get => ActionMode == ActionMode.TagXmp;
+        set { if (value) { ActionMode = ActionMode.TagXmp; } }
+    }
+
+    public bool IsModeMove
+    {
+        get => ActionMode == ActionMode.MoveToRejectFolder;
+        set { if (value) { ActionMode = ActionMode.MoveToRejectFolder; } }
+    }
+
+    public bool IsModeTrash
+    {
+        get => ActionMode == ActionMode.MoveToTrash;
+        set { if (value) { ActionMode = ActionMode.MoveToTrash; } }
+    }
+
+    /// <summary>"Uygula" (Ctrl+Enter): ana görünüm modeli atar (onay, uygulama, yeniden tarama).</summary>
+    public Func<Task>? ApplyHandler { get; set; }
+
+    /// <summary>
+    /// Uygulanacak istekler: "Ele" denmiş kareler (sebepleriyle); XMP modunda ayrıca elenmemiş önerilen kareler
+    /// (yeşil etiket). Kararı olmayan aday işlenmez — kullanıcı onayı şart (Bölüm 2.5).
+    /// </summary>
+    public IReadOnlyList<ActionRequest> BuildRequests()
+    {
+        var requests = new List<ActionRequest>();
+        foreach (var tile in _tiles)
+        {
+            if (tile.Decision == ReviewDecision.Reject)
+            {
+                var reasons = tile.Verdict?.Findings.Select(f => f.Reason).Distinct().ToList() ?? [];
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Reject, reasons));
+            }
+            else if (ActionMode == ActionMode.TagXmp && tile.IsRecommended)
+            {
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Recommend, []));
+            }
+        }
+
+        return requests;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApply))]
+    private Task Apply() => ApplyHandler?.Invoke() ?? Task.CompletedTask;
+
+    private bool CanApply() => _session.RejectedCount > 0 || (ActionMode == ActionMode.TagXmp && _session.RecommendedCount > 0);
 
     /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
     public const string EyeLimitationsText =
@@ -447,6 +504,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         // "Tümünü onayla" yalnız göz bulgusu olan kareyi elemez; bu yüzden onlar düğmeyi etkin tutmaz.
         HasUndecidedCandidates = _session.Verdicts.Any(v =>
             _session.GetDecision(v.Path) == ReviewDecision.None && v.Findings.Any(f => f.Reason != CullReason.ClosedEyes));
+        ApplyCommand.NotifyCanExecuteChanged();
     }
 
     private void RebuildVisibleTiles()

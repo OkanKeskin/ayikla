@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using Ayikla.Core;
+using Ayikla.Core.Actions;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
@@ -28,12 +29,20 @@ public partial class MainWindowViewModel : ObservableObject
         IThumbnailService thumbnails,
         IAnalysisPipeline analysis,
         IThresholdEngine thresholds,
+        IFileActionService actions,
         IAppLog log)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
         _analysis = new AnalysisSession(analysis);
         Review = new ReviewViewModel(thresholds, log);
+        Actions = new ActionsViewModel(actions, log);
+
+        // Uygula (Ctrl+Enter): özet onay → işlem. Taşıma / çöpte dosyalar klasörden çıktığı için klasör yeniden taranır;
+        // analiz önbellekten gelir. Geri almada da aynı.
+        Review.ApplyHandler = () => Actions.ApplyAsync(Review.BuildRequests(), Review.ActionMode);
+        Actions.Applied += mode => AfterFileOperation(mode);
+        Actions.Undone += mode => AfterFileOperation(mode);
         Review.Compare.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CompareViewModel.IsOpen))
@@ -45,6 +54,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Eşik motoru sonuçları, filtreler ve kullanıcı kararları.</summary>
     public ReviewViewModel Review { get; }
+
+    /// <summary>Onaylananları uygula / son işlemi geri al.</summary>
+    public ActionsViewModel Actions { get; }
+
+    private IReadOnlyList<string> _loadedPaths = [];
+
+    private void AfterFileOperation(ActionMode mode)
+    {
+        StatusText = Actions.Message ?? StatusText;
+        if (mode != ActionMode.TagXmp && _loadedPaths.Count > 0)
+        {
+            _ = LoadPathsAsync(_loadedPaths);
+        }
+    }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
@@ -131,6 +154,7 @@ public partial class MainWindowViewModel : ObservableObject
         _scanCts?.Cancel();
         var cts = new CancellationTokenSource();
         _scanCts = cts;
+        _loadedPaths = paths;
 
         IsScanning = true;
         StatusText = "Klasörler taranıyor…";

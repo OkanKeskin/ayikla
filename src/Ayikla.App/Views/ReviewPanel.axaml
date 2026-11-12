@@ -132,13 +132,18 @@
               BorderBrush="{StaticResource BorderBrush}"
               BorderThickness="0,1,0,0"
               Padding="16,10">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding RejectedText}" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Text="{Binding RejectedText}" Classes="secondary" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="1"
-                  Classes="accent"
                   Content="Tümünü onayla"
                   Command="{Binding ApproveAllCommand}"
-                  ToolTip.Tip="Kararı verilmemiş tüm adayları elenecek olarak işaretler" />
+                  ToolTip.Tip="Kararı verilmemiş tüm adayları elenecek olarak işaretler (dosyalara dokunmaz)" />
+          <Button Grid.Column="2"
+                  Classes="accent"
+                  Content="Uygula"
+                  Command="{Binding ApplyCommand}"
+                  ToolTip.Tip="Elenecek kareleri seçili işlem moduyla uygula (Ctrl+Enter); önce özet onay istenir"
+                  AutomationProperties.Name="Uygula" />
         </Grid>
       </Border>
     </Grid>

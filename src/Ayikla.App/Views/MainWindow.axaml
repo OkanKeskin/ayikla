@@ -15,6 +15,8 @@
     <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
     <KeyBinding Gesture="Escape" Command="{Binding EscapeCommand}" />
     <KeyBinding Gesture="C" Command="{Binding CompareCommand}" />
+    <KeyBinding Gesture="Ctrl+Z" Command="{Binding Actions.UndoCommand}" />
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding Review.ApplyCommand}" />
   </Window.KeyBindings>
 
   <Grid RowDefinitions="48,*,28">
@@ -68,6 +70,14 @@
                   ToolTip.Tip="Küçük resim boyutu"
                   VerticalAlignment="Center"
                   Margin="0,0,12,0" />
+          <Button Command="{Binding Actions.UndoCommand}"
+                  ToolTip.Tip="Son işlemi geri al (Ctrl+Z)"
+                  AutomationProperties.Name="Son işlemi geri al">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:LucideIcon Data="{StaticResource IconUndo}" />
+              <TextBlock Text="Geri al" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Command="{Binding ImportCommand}" ToolTip.Tip="Klasör seç (Ctrl+O)">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconImport}" />

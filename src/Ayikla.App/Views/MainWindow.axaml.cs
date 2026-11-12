@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm)
         {
             vm.PickFolders = PickFoldersAsync;
+            vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
         }
     }
 

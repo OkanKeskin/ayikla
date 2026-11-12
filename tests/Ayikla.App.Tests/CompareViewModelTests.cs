@@ -25,6 +25,17 @@ public class CompareViewModelTests
         public Task<DiscoveryResult> DiscoverAsync(IReadOnlyList<string> paths, CancellationToken ct) => throw new NotSupportedException();
     }
 
+    private sealed class NoActions : Ayikla.Core.Actions.IFileActionService
+    {
+        public Task<Ayikla.Core.Actions.ActionResult> ApplyAsync(IReadOnlyList<Ayikla.Core.Actions.ActionRequest> approved, Ayikla.Core.Actions.ActionMode mode, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<Ayikla.Core.Actions.UndoResult> UndoAsync(Ayikla.Core.Actions.ActionJournal journal, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Ayikla.Core.Actions.ActionJournal? LastUndoable() => null;
+    }
+
     private sealed class NoPipeline : IAnalysisPipeline
     {
         public Task RunAsync(IReadOnlyList<PhotoItem> items, Action<AnalysisBatch> onBatch, CancellationToken ct) => Task.CompletedTask;
@@ -89,7 +100,7 @@ public class CompareViewModelTests
     [Fact]
     public void Escape_closes_comparison_first()
     {
-        var main = new MainWindowViewModel(new NoDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), NullAppLog.Instance);
+        var main = new MainWindowViewModel(new NoDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), NullAppLog.Instance);
         var tiles = Tiles();
         main.Review.Load(tiles);
         main.Review.Evaluate();
