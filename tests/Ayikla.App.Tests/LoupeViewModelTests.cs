@@ -73,7 +73,7 @@ public class LoupeViewModelTests
         Assert.Same(tiles[1], loupe.LoadedTile);
         Assert.Null(loupe.Error);
         Assert.Equal("1/250 sn · f/2,8 · ISO 400 · 50 mm · 13.06.2026 14:05:09", loupe.ExifText);
-        Assert.Equal(256, loupe.HistogramPoints.Count);
+        Assert.Equal(256 + 2, loupe.HistogramPoints.Count); // eğri + iki alt köşe (dolu alan)
         Assert.Equal(36, loupe.Cells.Count);
     }
 

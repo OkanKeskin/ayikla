@@ -19,4 +19,6 @@
   <StreamGeometry x:Key="IconUndo">M9 14 L4 9 L9 4 M4 9 H14.5 A5.5 5.5 0 0 1 20 14.5 A5.5 5.5 0 0 1 14.5 20 H11</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M6 9 L12 15 L18 9</StreamGeometry>
   <StreamGeometry x:Key="IconChevronRight">M9 18 L15 12 L9 6</StreamGeometry>
+  <!-- Aşama 7: büyük önizleme (maximize-2) -->
+  <StreamGeometry x:Key="IconMaximize">M15 3 H21 V9 M9 21 H3 V15 M21 3 L14 10 M3 21 L10 14</StreamGeometry>
 </ResourceDictionary>

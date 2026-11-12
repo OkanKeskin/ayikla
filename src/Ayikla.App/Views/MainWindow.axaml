@@ -64,6 +64,10 @@
                   ToolTip.Tip="Küçük resim boyutu"
                   VerticalAlignment="Center"
                   Margin="0,0,12,0" />
+          <Button Classes="icon" Command="{Binding OpenLoupeForSelectionCommand}" IsVisible="{Binding HasItems}"
+                  ToolTip.Tip="Büyük önizleme (Enter, çift tık)" AutomationProperties.Name="Büyük önizleme">
+            <c:LucideIcon Data="{StaticResource IconMaximize}" Width="18" Height="18" />
+          </Button>
           <Button Command="{Binding Actions.UndoCommand}"
                   ToolTip.Tip="Son işlemi geri al (Ctrl+Z)"
                   AutomationProperties.Name="Son işlemi geri al">
@@ -128,6 +132,9 @@
         <views:CompareView Grid.Column="1" DataContext="{Binding Review.Compare}" />
         <views:ReviewPanel Grid.Column="2" DataContext="{Binding Review}" />
       </Grid>
+
+      <!-- Büyük önizleme: ızgara ve panellerin üstünde tam alan -->
+      <views:LoupeView DataContext="{Binding Loupe}" />
 
       <!-- Liste görünürken sürükleme katmanı -->
       <Border IsVisible="{Binding ShowDropOverlay}"

@@ -15,6 +15,7 @@ using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Caching;
 using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
+using Ayikla.Infrastructure.Previews;
 using Ayikla.Infrastructure.Settings;
 using OpenCvSharp;
 
@@ -46,7 +47,8 @@ public partial class App : Application
 
             var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
             var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
-            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings);
+            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings,
+                previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()));
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) =>
             {

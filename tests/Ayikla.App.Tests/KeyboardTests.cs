@@ -238,6 +238,76 @@ public class KeyboardTests
     }
 
     [Fact]
+    public async Task Enter_toggles_loupe_on_the_selected_tile()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.Right);
+
+        Assert.True(Press(main, Key.Enter));
+        Assert.True(main.Loupe.IsOpen);
+        Assert.Same(main.Review.VisibleTiles[1], main.Loupe.Tile);
+
+        Assert.True(Press(main, Key.Enter));
+        Assert.False(main.Loupe.IsOpen);
+    }
+
+    [Fact]
+    public async Task Enter_without_selection_opens_the_first_tile()
+    {
+        var (main, _) = await OpenAsync();
+
+        Press(main, Key.Enter);
+
+        Assert.Same(main.Review.VisibleTiles[0], main.Loupe.Tile);
+    }
+
+    [Fact]
+    public async Task Space_and_F_work_only_in_loupe()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+
+        Assert.False(Press(main, Key.Space)); // ızgarada odaktaki düğmeye kalır
+        Assert.False(Press(main, Key.F));
+
+        Press(main, Key.Enter);
+        Assert.True(Press(main, Key.Space));
+        Assert.True(Press(main, Key.F));
+        Assert.True(main.Loupe.IsZoomed);
+        Assert.True(main.Loupe.ShowFocusMap);
+    }
+
+    [Fact]
+    public async Task Arrows_in_loupe_step_through_frames_and_decisions_apply_to_the_shown_frame()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.Enter);
+
+        Press(main, Key.Right);
+        Press(main, Key.X);
+
+        Assert.Same(main.Review.VisibleTiles[1], main.Loupe.Tile);
+        Assert.Equal(ReviewDecision.Reject, main.Review.VisibleTiles[1].Decision);
+
+        Press(main, Key.Left);
+        Assert.Same(main.Review.VisibleTiles[0], main.Loupe.Tile);
+    }
+
+    [Fact]
+    public async Task Escape_closes_loupe_first()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.Enter);
+
+        Assert.True(Press(main, Key.Escape));
+
+        Assert.False(main.Loupe.IsOpen);
+    }
+
+    [Fact]
     public async Task Whole_workflow_without_a_mouse()
     {
         var (main, actions) = await OpenAsync(count: 3);

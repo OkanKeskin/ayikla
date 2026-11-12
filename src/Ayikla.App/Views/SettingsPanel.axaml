@@ -114,8 +114,9 @@
     <!-- Eleme işlemi (Bölüm 8.2, 9.3) -->
     <StackPanel Spacing="6">
       <TextBlock Text="Eleme işlemi" FontSize="15" FontWeight="SemiBold" />
-      <RadioButton GroupName="mode" IsChecked="{Binding IsModeMove}" Content="&quot;_Elenenler&quot; klasörüne taşı (varsayılan)" />
-      <RadioButton GroupName="mode" IsChecked="{Binding IsModeXmp}" Content="Yalnızca etiketle (XMP), dosyalara dokunma" />
+      <!-- Dize içerik erişim tuşu olarak okunur ("_E" → E); TextBlock alt çizgiyi olduğu gibi gösterir. -->
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeMove}"><TextBlock Text="&quot;_Elenenler&quot; klasörüne taşı (varsayılan)" TextWrapping="Wrap" /></RadioButton>
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeXmp}"><TextBlock Text="Yalnızca etiketle (XMP), dosyalara dokunma" TextWrapping="Wrap" /></RadioButton>
       <RadioButton GroupName="mode" IsChecked="{Binding IsModeTrash}" Content="Çöp kutusuna gönder" />
       <TextBlock Classes="secondary"
                  FontSize="11"
@@ -136,21 +137,21 @@
                    Text="Yüz bulma için ten rengi aralığı (YCrCb, 0–255). Karışık ışıkta ten rengi kayıyorsa genişletin." />
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
           <TextBlock Text="Cr" VerticalAlignment="Center" />
-          <NumericUpDown Grid.Column="1" Value="{Binding SkinCrMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+          <NumericUpDown Grid.Column="1" Value="{Binding SkinCrMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Cr alt" />
           <TextBlock Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
-          <NumericUpDown Grid.Column="3" Value="{Binding SkinCrMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+          <NumericUpDown Grid.Column="3" Value="{Binding SkinCrMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Cr üst" />
 
           <TextBlock Grid.Row="1" Text="Cb" VerticalAlignment="Center" />
-          <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding SkinCbMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding SkinCbMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Cb alt" />
           <TextBlock Grid.Row="1" Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
-          <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding SkinCbMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+          <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding SkinCbMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Cb üst" />
 
           <TextBlock Grid.Row="2" Text="Y en az" VerticalAlignment="Center" />
-          <NumericUpDown Grid.Row="2" Grid.Column="3" Value="{Binding SkinYMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+          <NumericUpDown Grid.Row="2" Grid.Column="3" Value="{Binding SkinYMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Y alt" />
         </Grid>
         <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"

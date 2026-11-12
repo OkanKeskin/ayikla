@@ -52,7 +52,7 @@ public sealed partial class LoupeViewModel : ObservableObject
     private string _exifText = string.Empty;
 
     [ObservableProperty]
-    private IReadOnlyList<Point> _histogramPoints = [];
+    private IList<Point> _histogramPoints = [];
 
     /// <summary>6×6 odak haritası hücre fırçaları (satır öncelikli).</summary>
     [ObservableProperty]
@@ -154,7 +154,7 @@ public sealed partial class LoupeViewModel : ObservableObject
         Cells = frame is null ? [] : HeatBrushes(frame.Sharpness.CellScores);
         HistogramPoints = frame is null
             ? []
-            : LoupeMath.HistogramPoints(frame.Exposure.Histogram, HistogramWidth, HistogramHeight).Select(p => new Point(p.X, p.Y)).ToList();
+            : HistogramPolygon(LoupeMath.HistogramPoints(frame.Exposure.Histogram, HistogramWidth, HistogramHeight));
 
         _cts?.Cancel();
         var cts = new CancellationTokenSource();
@@ -202,6 +202,15 @@ public sealed partial class LoupeViewModel : ObservableObject
         {
             previous?.Dispose();
         }
+    }
+
+    /// <summary>Dolu histogram alanı: eğri noktaları + iki alt köşe (Polygon kapatır).</summary>
+    private static IList<Point> HistogramPolygon(IReadOnlyList<(double X, double Y)> curve)
+    {
+        var points = new List<Point>(curve.Count + 2) { new(0, HistogramHeight) };
+        points.AddRange(curve.Select(p => new Point(p.X, p.Y)));
+        points.Add(new Point(HistogramWidth, HistogramHeight));
+        return points;
     }
 
     private static IReadOnlyList<IBrush> HeatBrushes(IReadOnlyList<double> scores)

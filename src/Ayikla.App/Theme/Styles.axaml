@@ -228,4 +228,34 @@
   <Style Selector="Panel.dragover c|LucideIcon#DropZoneIcon">
     <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
   </Style>
+
+  <!-- Büyük önizleme: karar çipi ve sağ alttaki bilgi paneli -->
+  <Style Selector="Border.chip">
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.chip > TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.chip.reject">
+    <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
+  </Style>
+  <Style Selector="Border.chip.reject > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource RejectBrush}" />
+  </Style>
+  <Style Selector="Border.chip.keep, Border.chip.recommended">
+    <Setter Property="BorderBrush" Value="{StaticResource RecommendedBrush}" />
+  </Style>
+  <Style Selector="Border.chip.keep > TextBlock, Border.chip.recommended > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource RecommendedBrush}" />
+  </Style>
+  <Style Selector="Border.loupe-info">
+    <Setter Property="Background" Value="#D91F1F1F" />
+    <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
 </Styles>

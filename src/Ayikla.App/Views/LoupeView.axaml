@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.LoupeView"
+             x:DataType="vm:LoupeViewModel">
+
+  <!-- Büyük önizleme (Bölüm 9.3): sığdır / %100 (Space), odak haritası (F), histogram ve EXIF özeti sağ altta -->
+  <Border Background="{StaticResource BackgroundBrush}" IsVisible="{Binding IsOpen}">
+    <Grid RowDefinitions="Auto,*">
+
+      <!-- Üst: ad, karar çipi, kısayol ipucu, kapat -->
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="16,10,8,6">
+        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Border Classes="chip reject" IsVisible="{Binding Tile.IsRejected, FallbackValue=False}">
+            <TextBlock Text="Elenecek" />
+          </Border>
+          <Border Classes="chip keep" IsVisible="{Binding Tile.IsKept, FallbackValue=False}">
+            <TextBlock Text="Tutulacak" />
+          </Border>
+          <Border Classes="chip recommended" IsVisible="{Binding Tile.IsRecommended, FallbackValue=False}">
+            <TextBlock Text="⭐ Önerilen" />
+          </Border>
+        </StackPanel>
+        <TextBlock Grid.Column="2" Classes="secondary" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" Margin="12,0"
+                   Text="P tut · X ele · U kaldır · ← → gezin · Space %100 · F odak haritası · Esc kapat" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+          <ToggleButton IsChecked="{Binding IsZoomed}" Content="%100" ToolTip.Tip="%100 yakınlaştır (Space)"
+                        AutomationProperties.Name="Yüzde yüz yakınlaştır" />
+          <ToggleButton IsChecked="{Binding ShowFocusMap}" Content="Odak haritası" ToolTip.Tip="Odak haritası (F)"
+                        AutomationProperties.Name="Odak haritası" />
+          <Button Classes="icon" Click="OnCloseClick" ToolTip.Tip="Kapat (Esc)" AutomationProperties.Name="Büyük önizlemeyi kapat">
+            <c:LucideIcon Data="{StaticResource IconX}" Width="18" Height="18" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Panel Grid.Row="1" ClipToBounds="True">
+
+        <!-- Sığdır -->
+        <Viewbox x:Name="FitView" Stretch="Uniform" StretchDirection="DownOnly" Margin="16,4,16,16"
+                 IsVisible="{Binding !IsZoomed}" Cursor="Hand" Tapped="OnImageTapped">
+          <Panel>
+            <Image Source="{Binding Image}" Stretch="None" />
+            <ItemsControl ItemsSource="{Binding Cells}" IsVisible="{Binding ShowFocusMap}" IsHitTestVisible="False">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Rows="{Binding GridSize}" Columns="{Binding GridSize}" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="IBrush">
+                  <Border Background="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </Viewbox>
+
+        <!-- %100: odak noktasına (yüz ya da en keskin hücre) kaydırılır -->
+        <ScrollViewer x:Name="ZoomView" IsVisible="{Binding IsZoomed}"
+                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <Panel x:Name="ZoomContent" Cursor="Hand" Tapped="OnImageTapped">
+            <Image x:Name="ZoomImage" Source="{Binding Image}" Stretch="Fill" />
+            <ItemsControl ItemsSource="{Binding Cells}" IsVisible="{Binding ShowFocusMap}" IsHitTestVisible="False">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Rows="{Binding GridSize}" Columns="{Binding GridSize}" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="IBrush">
+                  <Border Background="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </ScrollViewer>
+
+        <!-- Yükleniyor / hata -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" IsHitTestVisible="False">
+          <ProgressBar IsIndeterminate="True" Width="160" IsVisible="{Binding IsLoading}" />
+          <TextBlock Classes="secondary" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <!-- Sağ alt: histogram ve EXIF özeti -->
+        <Border Classes="loupe-info" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" IsHitTestVisible="False">
+          <StackPanel Spacing="8">
+            <Polygon Points="{Binding HistogramPoints}"
+                     Width="{x:Static vm:LoupeViewModel.HistogramWidth}"
+                     Height="{x:Static vm:LoupeViewModel.HistogramHeight}"
+                     Fill="#66EDEDED" Stroke="#B3EDEDED" StrokeThickness="1" />
+            <TextBlock Text="{Binding ExifText}" FontSize="12" MaxWidth="256" TextWrapping="Wrap"
+                       IsVisible="{Binding ExifText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="secondary" FontSize="11" Text="Odak haritası: kırmızı en keskin, mavi en bulanık bölge"
+                       IsVisible="{Binding ShowFocusMap}" MaxWidth="256" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </Panel>
+    </Grid>
+  </Border>
+</UserControl>

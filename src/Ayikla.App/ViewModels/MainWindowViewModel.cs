@@ -8,7 +8,9 @@ using Ayikla.Core.Files;
 using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Files;
+using Ayikla.Core.Imaging;
 using Ayikla.Infrastructure.Import;
+using Ayikla.Infrastructure.Previews;
 using Ayikla.Infrastructure.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -38,7 +40,8 @@ public partial class MainWindowViewModel : ObservableObject
         IDriveInfoProvider drives,
         IAppLog log,
         ISettingsStore? settings = null,
-        TimeSpan? saveDelay = null)
+        TimeSpan? saveDelay = null,
+        IPreviewLoader? previews = null)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
@@ -47,6 +50,14 @@ public partial class MainWindowViewModel : ObservableObject
         _settingsStore = settings;
         _saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(300);
         Review = new ReviewViewModel(thresholds, log);
+        Loupe = new LoupeViewModel(Review, previews ?? NoPreviews.Instance);
+        Loupe.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LoupeViewModel.IsOpen))
+            {
+                EscapeCommand.NotifyCanExecuteChanged();
+            }
+        };
         Actions = new ActionsViewModel(actions, log);
 
         // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
@@ -104,6 +115,68 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Onaylananları uygula / son işlemi geri al.</summary>
     public ActionsViewModel Actions { get; }
+
+    /// <summary>Büyük önizleme (Enter / çift tık).</summary>
+    public LoupeViewModel Loupe { get; }
+
+    /// <summary>Önizleme yükleyici verilmediyse (testler) loupe "Önizleme alınamadı" gösterir.</summary>
+    private sealed class NoPreviews : IPreviewLoader
+    {
+        public static readonly NoPreviews Instance = new();
+
+        public Task<byte[]> LoadAsync(PhotoItem item, CancellationToken ct) =>
+            Task.FromException<byte[]>(new PreviewExtractionException("Önizleme yükleyici yok."));
+    }
+
+    /// <summary>Üst çubuktaki "Büyük önizleme" düğmesi.</summary>
+    [RelayCommand]
+    private void OpenLoupeForSelection() => OpenLoupe();
+
+    /// <summary>Enter / çift tık: seçili kareyi (seçim yoksa ilk görünen kareyi) büyük önizlemede açar.</summary>
+    public void OpenLoupe(PhotoTileViewModel? tile = null)
+    {
+        if (tile is null && Review.SelectedTile is null)
+        {
+            Review.MoveSelection(0, 0, GridColumns); // ilk karo
+        }
+
+        if ((tile ?? Review.SelectedTile) is { } target)
+        {
+            Review.Compare.Close();
+            Loupe.Open(target);
+        }
+    }
+
+    /// <summary>Loupe açıkken kısayollar: oklar kareler arasında, Space %100, F odak haritası.</summary>
+    private bool HandleLoupeKey(Key key)
+    {
+        switch (key)
+        {
+            case Key.Enter:
+                Loupe.Close();
+                return true;
+            case Key.Left:
+            case Key.Up:
+                Loupe.Previous();
+                return true;
+            case Key.Right:
+            case Key.Down:
+                Loupe.Next();
+                return true;
+            case Key.Space:
+                Loupe.ToggleZoom();
+                return true;
+            case Key.F:
+                Loupe.ToggleFocusMap();
+                return true;
+            case Key.C:
+                Loupe.Close();
+                Review.OpenCompareForSelection();
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /// <summary>SD karttan doğrulamalı içe aktarma.</summary>
     public ImportViewModel Import { get; }
@@ -276,7 +349,11 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEscape))]
     private void Escape()
     {
-        if (Review.Compare.IsOpen)
+        if (Loupe.IsOpen)
+        {
+            Loupe.Close();
+        }
+        else if (Review.Compare.IsOpen)
         {
             Review.Compare.Close();
         }
@@ -290,7 +367,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private bool CanEscape() => Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
+    private bool CanEscape() => Loupe.IsOpen || Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
 
     /// <summary>Kopyalama sürerken Esc katmanı kapatmaz: yarım içe aktarma yanlışlıkla kesilmesin (Durdur düğmesi var).</summary>
     private bool CanCloseImport => Import.IsOpen && !Import.IsImporting;
@@ -345,8 +422,16 @@ public partial class MainWindowViewModel : ObservableObject
                 return false;
         }
 
+        if (Loupe.IsOpen && HandleLoupeKey(key))
+        {
+            return true;
+        }
+
         switch (key)
         {
+            case Key.Enter:
+                OpenLoupe();
+                return true;
             case Key.Left:
                 Review.MoveSelection(-1, 0, GridColumns);
                 return true;
@@ -442,6 +527,7 @@ public partial class MainWindowViewModel : ObservableObject
             if (result.Items.Count > 0)
             {
                 var previous = Tiles;
+                Loupe.Close(); // eski listenin karesi gösterilmesin
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
                 _tilesByPath = Tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
                 Review.Load(Tiles);

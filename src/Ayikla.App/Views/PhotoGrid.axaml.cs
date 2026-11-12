@@ -23,6 +23,13 @@ public partial class PhotoGrid : UserControl
         Repeater.ElementPrepared += (_, e) => (e.Element.DataContext as PhotoTileViewModel)?.Realize();
         Repeater.ElementClearing += (_, e) => (e.Element.DataContext as PhotoTileViewModel)?.Release();
         Repeater.Tapped += OnTapped;
+        Repeater.DoubleTapped += (_, e) =>
+        {
+            if ((e.Source as StyledElement)?.DataContext is PhotoTileViewModel tile)
+            {
+                _viewModel?.OpenLoupe(tile);
+            }
+        };
 
         // Ok tuşlarıyla dikey gezinme için sütun sayısı (Bölüm 9.4).
         Repeater.SizeChanged += (_, _) => UpdateColumns();
