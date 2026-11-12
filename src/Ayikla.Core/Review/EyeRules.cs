@@ -1,0 +1,153 @@
+using System.Globalization;
+
+namespace Ayikla.Core.Review;
+
+/// <summary>
+/// Göz kapalı (olası) kuralları (Bölüm 5.5.3–5.5.4). Asıl güvenilir yöntem göreceli karşılaştırmadır: aynı seri grubunda
+/// konumla eşleşen yüzün açıklığı, gruptaki en açık halinin belirli oranının altındaysa işaretlenir (Orta güven).
+/// Grupsuz ya da eşleşmeyen yüzde yalnızca çok düşük mutlak açıklık işaretlenir (Düşük güven).
+/// </summary>
+internal static class EyeRules
+{
+    /// <summary>Eşleşme: merkezler arası uzaklık &lt; bu oran × yüz genişliği.</summary>
+    public const double MatchDistance = 0.5;
+
+    public const double MinWidthRatio = 0.7;
+    public const double MaxWidthRatio = 1.4;
+
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Göreceli oran: Düşük 0,40 · Orta 0,50 (spec) · Yüksek 0,60.</summary>
+    public static double Ratio(Sensitivity sensitivity) => sensitivity switch
+    {
+        Sensitivity.Low => 0.40,
+        Sensitivity.High => 0.60,
+        _ => 0.50,
+    };
+
+    /// <summary>Tekil (grupsuz) mutlak eşik: Düşük 0,10 · Orta 0,15 (spec) · Yüksek 0,20.</summary>
+    public static double Absolute(Sensitivity sensitivity) => sensitivity switch
+    {
+        Sensitivity.Low => 0.10,
+        Sensitivity.High => 0.20,
+        _ => 0.15,
+    };
+
+    /// <summary>Gözü kapalı (olası) karelerin girdi dizini → bulgu. Karede birden çok yüz varsa en kötüsü.</summary>
+    public static Dictionary<int, Finding> Find(IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<BurstGroup> bursts, Sensitivity sensitivity)
+    {
+        var ratio = Ratio(sensitivity);
+        var absolute = Absolute(sensitivity);
+        var result = new Dictionary<int, Finding>();
+        var grouped = new HashSet<int>();
+
+        foreach (var burst in bursts)
+        {
+            grouped.UnionWith(burst.Members);
+            foreach (var track in Tracks(batch, burst))
+            {
+                if (track.Count < 2)
+                {
+                    Single(result, track[0].Member, track[0].Openness, absolute);
+                    continue;
+                }
+
+                var max = track.Max(e => e.Openness);
+                foreach (var entry in track.Where(e => e.Openness < ratio * max))
+                {
+                    Keep(result, entry.Member, new Finding(
+                        CullReason.ClosedEyes,
+                        entry.Openness,
+                        0,
+                        max > 0 ? Math.Clamp(1 - (entry.Openness / max), 0, 1) : 0,
+                        Confidence.Medium,
+                        false,
+                        null,
+                        $"Göz açıklığı {Format(entry.Openness)}; serideki en açık kare {Format(max)} (olası)"));
+                }
+            }
+        }
+
+        for (var i = 0; i < batch.Count; i++)
+        {
+            if (grouped.Contains(i))
+            {
+                continue;
+            }
+
+            foreach (var face in batch[i].Faces ?? [])
+            {
+                if (face.Openness is { } openness)
+                {
+                    Single(result, i, openness, absolute);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Seride aynı yüzün izleri: her kare bir ize en çok bir yüz verir; eşleşmeyen yüz kendi izini açar.</summary>
+    private static List<List<(int Member, FaceMetrics Face, double Openness)>> Tracks(IReadOnlyList<PhotoMetrics> batch, BurstGroup burst)
+    {
+        var tracks = new List<List<(int Member, FaceMetrics Face, double Openness)>>();
+        foreach (var member in burst.Members)
+        {
+            foreach (var face in batch[member].Faces ?? [])
+            {
+                if (face.Openness is not { } openness)
+                {
+                    continue;
+                }
+
+                var track = tracks.FirstOrDefault(t => t.All(e => e.Member != member) && Matches(t[0].Face, face));
+                if (track is null)
+                {
+                    tracks.Add([(member, face, openness)]);
+                }
+                else
+                {
+                    track.Add((member, face, openness));
+                }
+            }
+        }
+
+        return tracks;
+    }
+
+    private static bool Matches(FaceMetrics a, FaceMetrics b)
+    {
+        var widthRatio = a.Width / Math.Max(b.Width, 1e-9);
+        var distance = Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2));
+        return widthRatio is >= MinWidthRatio and <= MaxWidthRatio && distance < MatchDistance * Math.Max(a.Width, b.Width);
+    }
+
+    private static void Single(Dictionary<int, Finding> result, int index, double openness, double absolute)
+    {
+        if (openness < absolute)
+        {
+            Keep(result, index, new Finding(
+                CullReason.ClosedEyes,
+                openness,
+                0,
+                Math.Clamp(1 - (openness / absolute), 0, 1),
+                Confidence.Low,
+                false,
+                null,
+                $"Göz açıklığı çok düşük: {Format(openness)} (olası)"));
+        }
+    }
+
+    /// <summary>Göreceli bulgu tekil bulgudan önceliklidir; aynı türde açıklığı düşük olan kalır.</summary>
+    private static void Keep(Dictionary<int, Finding> result, int index, Finding finding)
+    {
+        if (!result.TryGetValue(index, out var existing)
+            || finding.Confidence > existing.Confidence
+            || (finding.Confidence == existing.Confidence && finding.RawScore < existing.RawScore))
+        {
+            result[index] = finding;
+        }
+    }
+
+    private static string Format(double value) => value.ToString("0.00", Turkish);
+}

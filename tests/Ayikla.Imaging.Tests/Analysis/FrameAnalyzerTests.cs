@@ -41,6 +41,68 @@ public class FrameAnalyzerTests
         Assert.Equal((240, 320), (tw, th));
     }
 
+    /// <summary>Sentetik yüzlü önizleme JPEG'i (yüz önizleme pikselinde).</summary>
+    private static PreviewImage FacePreview(int width, int height, OpenCvSharp.Rect face, EyeState eyes = EyeState.Open)
+    {
+        using var canvas = SyntheticFaces.Canvas(width, height);
+        SyntheticFaces.Draw(canvas, face, eyes);
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+        return new PreviewImage(jpeg, width, height, PreviewSource.JpegFile);
+    }
+
+    [Fact]
+    public void Face_is_found_and_eyes_measured_from_full_resolution()
+    {
+        var analyzer = FrameAnalyzer.CreateDefault();
+
+        var frame = analyzer.Analyze(FacePreview(2048, 1536, new OpenCvSharp.Rect(800, 400, 400, 520)), ExifOrientation.Normal).Analysis;
+
+        var face = Assert.Single(frame.Faces);
+        Assert.NotNull(face.Eyes);
+        Assert.True(face.Eyes!.Openness >= 0.6, $"açıklık {face.Eyes.Openness:F2}");
+        Assert.InRange(face.Bounds.Width, 180, 220); // 1024 analiz çözünürlüğünde
+        Assert.NotNull(frame.Sharpness.FaceScore);
+        Assert.Equal(1, analyzer.FullDecodeCount);
+    }
+
+    [Fact]
+    public void Closed_eyes_score_low_through_the_pipeline()
+    {
+        var frame = FrameAnalyzer.CreateDefault()
+            .Analyze(FacePreview(2048, 1536, new OpenCvSharp.Rect(800, 400, 400, 520), EyeState.Closed), ExifOrientation.Normal)
+            .Analysis;
+
+        Assert.True(Assert.Single(frame.Faces).Eyes!.Openness <= 0.25);
+    }
+
+    [Fact]
+    public void Faceless_frame_is_not_decoded_twice()
+    {
+        var analyzer = FrameAnalyzer.CreateDefault();
+        var jpeg = TestImages.Jpeg(2048, 1536);
+        Assert.True(JpegInfo.TryReadSize(jpeg, out var w, out var h));
+
+        var frame = analyzer.Analyze(new PreviewImage(jpeg, w, h, PreviewSource.JpegFile), ExifOrientation.Normal).Analysis;
+
+        Assert.Empty(frame.Faces);
+        Assert.Null(frame.Sharpness.FaceScore);
+        Assert.Equal(0, analyzer.FullDecodeCount);
+    }
+
+    [Fact]
+    public void Small_face_weights_sharpness_but_skips_eyes()
+    {
+        // 640×480 önizleme: 44 px yüz alan sınırını geçer ama göz analizi için çok dar (< 60 px).
+        var analyzer = FrameAnalyzer.CreateDefault();
+
+        var frame = analyzer.Analyze(FacePreview(640, 480, new OpenCvSharp.Rect(300, 200, 48, 62)), ExifOrientation.Normal).Analysis;
+
+        var face = Assert.Single(frame.Faces);
+        Assert.Null(face.Eyes);
+        Assert.NotNull(frame.Sharpness.FaceScore);
+        Assert.Equal(0, analyzer.FullDecodeCount);
+    }
+
     [Theory]
     [InlineData(4, 4)]
     [InlineData(1, 1)]

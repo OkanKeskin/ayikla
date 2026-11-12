@@ -40,7 +40,23 @@
                       <Border Classes="issue" IsVisible="{Binding IsBright}" ToolTip.Tip="Patlak">
                         <c:LucideIcon Data="{StaticResource IconSun}" />
                       </Border>
+                      <Border Classes="issue" IsVisible="{Binding IsClosedEyes}" ToolTip.Tip="Göz kapalı (olası)">
+                        <c:LucideIcon Data="{StaticResource IconEye}" />
+                      </Border>
+                      <Border Classes="issue similar" IsVisible="{Binding IsSimilar}" ToolTip.Tip="Benzer kare">
+                        <c:LucideIcon Data="{StaticResource IconLayers}" />
+                      </Border>
                     </StackPanel>
+
+                    <!-- Seri grubunun önerilen karesi: sağ üst köşe, yeşil yıldız -->
+                    <Border Classes="issue recommended"
+                            Margin="4"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            IsVisible="{Binding IsRecommended}"
+                            ToolTip.Tip="Önerilen (serinin en iyi karesi)">
+                      <c:LucideIcon Data="{StaticResource IconStar}" />
+                    </Border>
 
                     <!-- Kullanıcı kararı: sağ alt köşe -->
                     <Panel Margin="4" HorizontalAlignment="Right" VerticalAlignment="Bottom">

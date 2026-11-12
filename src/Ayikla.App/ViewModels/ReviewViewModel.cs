@@ -73,6 +73,17 @@ public sealed partial class ReviewViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(BrightLevelText))]
     private double _brightSensitivity = 1;
 
+    [ObservableProperty]
+    private bool _closedEyesEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClosedEyesLevelText))]
+    private double _closedEyesSensitivity = 1;
+
+    /// <summary>Benzer kare: fotoğrafçı seriden birden fazla kare tutmak isteyebilir, varsayılan kapalı (Bölüm 5.6).</summary>
+    [ObservableProperty]
+    private bool _similarEnabled;
+
     /// <summary>Segment boşluğu (dk): 1–240, varsayılan 15 (Bölüm 6.1).</summary>
     [ObservableProperty]
     private decimal? _segmentGapMinutes = 15;
@@ -89,6 +100,13 @@ public sealed partial class ReviewViewModel : ObservableObject
     public string DarkLevelText => LevelText(DarkSensitivity);
 
     public string BrightLevelText => LevelText(BrightSensitivity);
+
+    public string ClosedEyesLevelText => LevelText(ClosedEyesSensitivity);
+
+    /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
+    public const string EyeLimitationsText =
+        "Göz tespiti kural tabanlıdır; sonuçlar \"olası\"dır ve tek başına eleme sebebi sayılmaz. Güneş gözlüğü, profil yüz, " +
+        "çok küçük yüz ve karışık ışıkta ten rengi kayması sonucu bozabilir.";
 
     /// <summary>Liste boşken gösterilen metin.</summary>
     public string EmptyText => !IsEvaluated
@@ -107,9 +125,9 @@ public sealed partial class ReviewViewModel : ObservableObject
             new FilterOptionViewModel("Bulanık", Icon("IconFocus"), CullReason.Blurry, isAvailable: true),
             new FilterOptionViewModel("Karanlık", Icon("IconMoon"), CullReason.Dark, isAvailable: true),
             new FilterOptionViewModel("Patlak", Icon("IconSun"), CullReason.Bright, isAvailable: true),
-            new FilterOptionViewModel("Göz kapalı", Icon("IconEye"), null, isAvailable: false, hasSeparatorBefore: true),
-            new FilterOptionViewModel("Benzer", Icon("IconLayers"), null, isAvailable: false),
-            new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isAvailable: false),
+            new FilterOptionViewModel("Göz kapalı", Icon("IconEye"), CullReason.ClosedEyes, hasSeparatorBefore: true),
+            new FilterOptionViewModel("Benzer", Icon("IconLayers"), CullReason.Similar),
+            new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isRecommendedFilter: true),
         ];
 
         _selectedFilter = Filters[0];
@@ -117,6 +135,33 @@ public sealed partial class ReviewViewModel : ObservableObject
     }
 
     public IReadOnlyList<FilterOptionViewModel> Filters { get; }
+
+    /// <summary>Seri karşılaştırma görünümü.</summary>
+    public CompareViewModel Compare { get; } = new();
+
+    /// <summary>Kare bir seri grubundaysa karşılaştırmayı açar (üyeler zaman sırasıyla); değilse false.</summary>
+    public bool OpenCompare(PhotoTileViewModel tile)
+    {
+        if (_session.BurstOf(tile.Item.PrimaryPath) is not { } paths)
+        {
+            return false;
+        }
+
+        var items = paths
+            .Select(p => _tilesByPath.GetValueOrDefault(p))
+            .OfType<PhotoTileViewModel>()
+            .Select(t => new CompareItem(this, t, _session.IsRecommended(t.Item.PrimaryPath)))
+            .ToList();
+        Select(tile);
+        Compare.Show(items);
+        return true;
+    }
+
+    /// <summary>Seçili karonun serisini karşılaştırır (C kısayolu).</summary>
+    public bool OpenCompareForSelection() => _selected is { } tile && OpenCompare(tile);
+
+    /// <summary>Panel satırında "Karşılaştır" düğmesi: kare bir seride mi?</summary>
+    public bool IsInBurst(PhotoTileViewModel tile) => _session.BurstOf(tile.Item.PrimaryPath) is not null;
 
     /// <summary>Izgaranın bir karoyu görünür alana kaydırması istenir (panelden seçimde).</summary>
     public event Action<PhotoTileViewModel>? BringIntoViewRequested;
@@ -126,6 +171,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         _tiles = tiles;
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
+        Compare.Close();
         _session = NewSession();
         _metricsCount = 0;
         _selected = null;
@@ -251,6 +297,12 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     partial void OnBrightSensitivityChanged(double value) => ApplySettings();
 
+    partial void OnClosedEyesEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnClosedEyesSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnSimilarEnabledChanged(bool value) => ApplySettings();
+
     partial void OnSegmentGapMinutesChanged(decimal? value) => ApplySettings();
 
     /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
@@ -261,7 +313,11 @@ public sealed partial class ReviewViewModel : ObservableObject
             new CategorySettings(BlurEnabled, ToSensitivity(BlurSensitivity)),
             new CategorySettings(DarkEnabled, ToSensitivity(DarkSensitivity)),
             new CategorySettings(BrightEnabled, ToSensitivity(BrightSensitivity)),
-            TimeSpan.FromMinutes(minutes));
+            TimeSpan.FromMinutes(minutes))
+        {
+            ClosedEyes = new CategorySettings(ClosedEyesEnabled, ToSensitivity(ClosedEyesSensitivity)),
+            SimilarEnabled = SimilarEnabled,
+        };
 
         if (settings == _settings)
         {
@@ -304,6 +360,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             var path = tile.Item.PrimaryPath;
             tile.Verdict = _session.GetVerdict(path);
             tile.Decision = _session.GetDecision(path);
+            tile.IsRecommended = _session.IsRecommended(path);
         }
 
         foreach (var filter in Filters)
@@ -311,9 +368,16 @@ public sealed partial class ReviewViewModel : ObservableObject
             filter.Count = filter switch
             {
                 { IsAvailable: false } => null,
+                { IsRecommendedFilter: true } => IsEvaluated ? _session.RecommendedCount : null,
+                { Reason: CullReason.Similar } when !SimilarEnabled => null,
                 { Reason: null } => _tiles.Count,
                 { Reason: { } reason } => IsEvaluated ? _session.Count(reason) : null,
             };
+
+            if (filter.Reason == CullReason.Similar)
+            {
+                filter.ToolTip = SimilarEnabled ? null : "Kapalı: Ayarlar'dan açılabilir";
+            }
         }
 
         RebuildVisibleTiles();
@@ -363,29 +427,39 @@ public sealed partial class ReviewViewModel : ObservableObject
     private void UpdateSummary()
     {
         var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
-        Summary = IsEvaluated
-            ? string.Join(" · ", new[]
-            {
-                $"{_session.Count(CullReason.Blurry).ToString("N0", turkish)} bulanık",
-                $"{_session.Count(CullReason.Dark).ToString("N0", turkish)} karanlık",
-                $"{_session.Count(CullReason.Bright).ToString("N0", turkish)} patlak",
-            })
-            : string.Empty;
+        var parts = new List<string>
+        {
+            $"{_session.Count(CullReason.Blurry).ToString("N0", turkish)} bulanık",
+            $"{_session.Count(CullReason.Dark).ToString("N0", turkish)} karanlık",
+            $"{_session.Count(CullReason.Bright).ToString("N0", turkish)} patlak",
+            $"{_session.Count(CullReason.ClosedEyes).ToString("N0", turkish)} göz kapalı",
+        };
+        if (SimilarEnabled)
+        {
+            parts.Add($"{_session.Count(CullReason.Similar).ToString("N0", turkish)} benzer");
+        }
+
+        Summary = IsEvaluated ? string.Join(" · ", parts) : string.Empty;
 
         var rejected = _session.RejectedCount;
         RejectedText = rejected > 0 ? $"{rejected.ToString("N0", turkish)} kare elenecek" : "Henüz elenen yok";
-        HasUndecidedCandidates = _session.Verdicts.Any(v => _session.GetDecision(v.Path) == ReviewDecision.None);
+
+        // "Tümünü onayla" yalnız göz bulgusu olan kareyi elemez; bu yüzden onlar düğmeyi etkin tutmaz.
+        HasUndecidedCandidates = _session.Verdicts.Any(v =>
+            _session.GetDecision(v.Path) == ReviewDecision.None && v.Findings.Any(f => f.Reason != CullReason.ClosedEyes));
     }
 
     private void RebuildVisibleTiles()
     {
-        if (SelectedFilter.Reason is not { } reason)
+        if (SelectedFilter.IsAll)
         {
             VisibleTiles = _tiles;
             return;
         }
 
-        var visible = _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == reason) == true).ToList();
+        var visible = SelectedFilter.IsRecommendedFilter
+            ? _tiles.Where(t => t.IsRecommended).ToList()
+            : _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == SelectedFilter.Reason) == true).ToList();
         if (!visible.SequenceEqual(VisibleTiles))
         {
             VisibleTiles = visible; // aynı içerikte yeniden atama ızgarayı baştan kurar, kaydırma konumu kaybolur

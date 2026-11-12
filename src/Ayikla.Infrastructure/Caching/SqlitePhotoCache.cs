@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
 
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -117,7 +117,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT width, height, sharpness, cells, face_score, directionality, motion_angle, blur_kind,
-                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash
+                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces
             FROM analysis WHERE path = $path AND size = $size AND mtime_ticks = $mtime AND version = $version
             """;
         command.Parameters.AddWithValue("$path", stamp.Path);
@@ -149,7 +149,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Histogram: MemoryMarshal.Cast<byte, int>((byte[])r.GetValue(14)).ToArray(),
             Flag: (ExposureFlag)r.GetInt32(15));
 
-        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1)));
+        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1), FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17))));
     }
 
     public async Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct)
@@ -163,9 +163,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT OR REPLACE INTO analysis (path, size, mtime_ticks, version, width, height, sharpness, cells, face_score,
-                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash)
+                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces)
                 VALUES ($path, $size, $mtime, $version, $width, $height, $sharpness, $cells, $face, $dir, $angle, $kind,
-                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash)
+                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash, $faces)
                 """;
             var p = command.Parameters;
             p.AddWithValue("$path", analysis.Stamp.Path);
@@ -189,6 +189,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             p.AddWithValue("$histogram", MemoryMarshal.AsBytes(e.Histogram.ToArray().AsSpan()).ToArray());
             p.AddWithValue("$flag", (int)e.Flag);
             p.AddWithValue("$dhash", unchecked((long)frame.DHash)); // SQLite INTEGER işaretli 64 bit
+            p.AddWithValue("$faces", (object?)FaceJson.Write(frame.Faces) ?? DBNull.Value);
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -287,5 +288,8 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
                 dhash INTEGER NOT NULL
             );
             """),
+
+        // Aşama 5: yüzler ve göz ölçüleri (JSON). Eski satırlar AnalysisVersion farkıyla zaten yeniden hesaplanır.
+        (3, "ALTER TABLE analysis ADD COLUMN faces TEXT NULL;"),
     ];
 }

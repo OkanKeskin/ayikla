@@ -18,7 +18,8 @@ public class ReviewSessionTests
     };
 
     private static PhotoMetrics Frame(int i, double logOffset = 0, double luma = 120, double dark = 0) =>
-        new($"f{i:D5}.NEF", Start.AddSeconds(i), Math.Exp(Math.Log(500) + logOffset) - 1, BlurKind.Defocus, luma, 0, dark, ExposureFlag.None);
+        new($"f{i:D5}.NEF", Start.AddSeconds(i), Math.Exp(Math.Log(500) + logOffset) - 1, BlurKind.Defocus, luma, 0, dark, ExposureFlag.None,
+            unchecked((ulong)(i + 1) * 0x9E3779B97F4A7C15UL)); // her kareye farklı sahne: taban kareler seri oluşturmaz
 
     /// <summary>198 taban kare (Task 3 testleriyle aynı dağılım) + verilen aykırılar.</summary>
     private static List<PhotoMetrics> Set(params PhotoMetrics[] outliers)
@@ -146,6 +147,57 @@ public class ReviewSessionTests
 
         Assert.Empty(session.Groups);
         Assert.Empty(session.Verdicts);
+    }
+
+    /// <summary>4 karelik seri (0,5 sn arayla, aynı dHash): kare 1 gözü kapalı, kare 2 gözü kapalı ve bulanık.</summary>
+    private static List<PhotoMetrics> BurstWithClosedEyes()
+    {
+        var set = Set();
+        var burstStart = Start.AddSeconds(300); // taban karelerle aynı segment, son tabandan 3 sn'den uzak
+        PhotoMetrics Member(int i, double openness, double logOffset = 0) => new(
+            $"b{i}.NEF", burstStart.AddSeconds(i * 0.5), Math.Exp(Math.Log(500) + logOffset) - 1, BlurKind.Defocus, 120, 0, 0,
+            ExposureFlag.None, 0x1234UL, [new FaceMetrics(0.4, 0.4, 0.2, openness)]);
+
+        set.AddRange([Member(0, 0.7), Member(1, 0.1), Member(2, 0.1, -4 * SharpScale), Member(3, 0.72)]);
+        return set;
+    }
+
+    [Fact]
+    public void ApproveAll_never_rejects_on_closed_eyes_alone()
+    {
+        var session = Session(BurstWithClosedEyes());
+
+        session.ApproveAll();
+
+        Assert.Equal(ReviewDecision.None, session.GetDecision("b1.NEF")); // yalnız göz: incelemeye düşer, elenmez
+        Assert.Equal(ReviewDecision.Reject, session.GetDecision("b2.NEF")); // göz + bulanık
+        Assert.True(session.Matches("b1.NEF", CullReason.ClosedEyes));
+    }
+
+    [Fact]
+    public void Exposes_bursts_and_recommended_frames()
+    {
+        var session = Session(BurstWithClosedEyes());
+
+        // b0 ve b3 gözü açık, eşit keskin ve eşit pozlamalı: eşitlikte önce çekilen önerilir.
+        Assert.True(session.IsRecommended("B0.nef"));
+        Assert.False(session.IsRecommended("b3.NEF"));
+        Assert.Equal(1, session.RecommendedCount);
+        Assert.Equal(["b0.NEF", "b1.NEF", "b2.NEF", "b3.NEF"], session.BurstOf("b2.NEF"));
+        Assert.Null(session.BurstOf("f00000.NEF"));
+        Assert.Equal(2, session.Count(CullReason.ClosedEyes));
+    }
+
+    [Fact]
+    public void Group_order_is_blurry_dark_bright_eyes_similar()
+    {
+        var session = new ReviewSession(new ThresholdEngine());
+        session.UpdateSettings(CullSettings.Default with { SimilarEnabled = true });
+        session.SetMetrics(BurstWithClosedEyes());
+
+        Assert.Equal(
+            [ReviewGroupKind.Blurry, ReviewGroupKind.ClosedEyes, ReviewGroupKind.Similar],
+            session.Groups.Select(g => g.Kind));
     }
 
     [Fact]

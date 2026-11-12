@@ -27,6 +27,8 @@ public static class FindingText
         CullReason.Blurry => "Bulanık",
         CullReason.Dark => "Karanlık",
         CullReason.Bright => "Patlak",
+        CullReason.ClosedEyes => "Göz kapalı (olası)",
+        CullReason.Similar => "Benzer",
         _ => throw new ArgumentOutOfRangeException(nameof(reason)),
     };
 }

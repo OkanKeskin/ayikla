@@ -29,13 +29,14 @@ public class CullSettingsTests
     [Fact]
     public void PhotoMetrics_copies_frame_fields()
     {
-        var sharpness = new SharpnessResult(321, new double[36], 6, null, 0.3, 45, BlurKind.Motion);
+        var sharpness = new SharpnessResult(321, Enumerable.Repeat(321.0, 36).ToArray(), 6, null, 0.3, 45, BlurKind.Motion);
         var exposure = new ExposureResult(88, 0.09, 0.02, 0.1, 0.1, 0.1, new int[256], ExposureFlag.Overexposed);
-        var frame = new FrameAnalysis(sharpness, exposure, 42, 1024, 683);
+        var frame = new FrameAnalysis(sharpness, exposure, 42, 1024, 683, []);
         var time = new DateTime(2026, 5, 1, 14, 3, 7);
 
         var metrics = PhotoMetrics.From(@"C:\a\b.NEF", frame, time);
 
-        Assert.Equal(new PhotoMetrics(@"C:\a\b.NEF", time, 321, BlurKind.Motion, 88, 0.09, 0.02, ExposureFlag.Overexposed), metrics);
+        Assert.Equal(new PhotoMetrics(@"C:\a\b.NEF", time, 321, BlurKind.Motion, 88, 0.09, 0.02, ExposureFlag.Overexposed, 42, metrics.Faces), metrics);
+        Assert.Empty(metrics.Faces!);
     }
 }

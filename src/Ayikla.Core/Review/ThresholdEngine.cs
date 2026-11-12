@@ -34,22 +34,73 @@ public sealed class ThresholdEngine : IThresholdEngine
     /// <summary>|z| bu değerden büyükse güven Orta (Orta hassasiyetin k'sı).</summary>
     public const double MediumConfidenceZ = 2.5;
 
-    public IReadOnlyList<Verdict> Evaluate(IReadOnlyList<PhotoMetrics> batch, CullSettings s)
+    public IReadOnlyList<Verdict> Evaluate(IReadOnlyList<PhotoMetrics> batch, CullSettings s) => Run(batch, s).Verdicts;
+
+    /// <summary>
+    /// Segment bazında keskinlik / pozlama; ardından seri grupları, göz kapalı (olası) ve benzer kare. Göz durumu,
+    /// kategori kapalı olsa bile önerilen kare seçiminde kullanılır (Bölüm 5.6: önce göz durumu).
+    /// </summary>
+    public ThresholdResult Run(IReadOnlyList<PhotoMetrics> batch, CullSettings s)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(s);
 
-        var verdicts = new Verdict?[batch.Count];
+        var findings = new List<Finding>?[batch.Count];
+        var segmentOf = new int[batch.Count];
         var segments = ShotSegmenter.Segment(batch.Select(m => m.CaptureTime).ToList(), s.SegmentGap);
         for (var segment = 0; segment < segments.Count; segment++)
         {
-            EvaluateSegment(batch, segments[segment], segment, s, verdicts);
+            EvaluateSegment(batch, segments[segment], segment, s, findings, segmentOf);
         }
 
-        return verdicts.OfType<Verdict>().ToList();
+        // Grup üyeliği gözden bağımsızdır; önerilen kare göz sonucuyla yeniden seçilir.
+        var eyes = EyeRules.Find(batch, BurstGrouper.Group(batch, new HashSet<int>()), s.ClosedEyes.Sensitivity);
+        var bursts = BurstGrouper.Group(batch, eyes.Keys.ToHashSet());
+
+        if (s.ClosedEyes.Enabled)
+        {
+            foreach (var (index, finding) in eyes)
+            {
+                (findings[index] ??= []).Add(finding);
+            }
+        }
+
+        if (s.SimilarEnabled)
+        {
+            foreach (var burst in bursts)
+            {
+                AddSimilar(batch, burst, findings);
+            }
+        }
+
+        var verdicts = new List<Verdict>();
+        for (var i = 0; i < batch.Count; i++)
+        {
+            if (findings[i] is { Count: > 0 } list)
+            {
+                verdicts.Add(new Verdict(batch[i].Path, segmentOf[i], list));
+            }
+        }
+
+        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList());
     }
 
-    private static void EvaluateSegment(IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<int> indices, int segment, CullSettings s, Verdict?[] verdicts)
+    private static void AddSimilar(IReadOnlyList<PhotoMetrics> batch, BurstGroup burst, List<Finding>?[] findings)
+    {
+        var recommended = batch[burst.Recommended];
+        var name = Path.GetFileNameWithoutExtension(recommended.Path);
+        foreach (var member in burst.Members.Where(m => m != burst.Recommended))
+        {
+            var m = batch[member];
+            var severity = recommended.Sharpness > 0 ? Math.Clamp(1 - (m.Sharpness / recommended.Sharpness), 0, 1) : 0;
+            (findings[member] ??= []).Add(new Finding(
+                CullReason.Similar, m.Sharpness, 0, severity, Confidence.Low, false, null,
+                $"{burst.Members.Count} karelik seride önerilen kare: {name}"));
+        }
+    }
+
+    private static void EvaluateSegment(
+        IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<int> indices, int segment, CullSettings s, List<Finding>?[] output, int[] segmentOf)
     {
         var n = indices.Count;
         var logSharpness = new double[n];
@@ -129,9 +180,10 @@ public sealed class ThresholdEngine : IThresholdEngine
                 }
             }
 
+            segmentOf[indices[i]] = segment;
             if (findings.Count > 0)
             {
-                verdicts[indices[i]] = new Verdict(m.Path, segment, findings);
+                output[indices[i]] = findings;
             }
         }
     }

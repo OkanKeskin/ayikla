@@ -61,15 +61,32 @@
       </Grid>
     </StackPanel>
 
-    <!-- Aşama 5 -->
-    <Grid ColumnDefinitions="*,Auto" IsEnabled="False" ToolTip.Tip="Yakında">
-      <TextBlock Text="Göz kapalı" Classes="secondary" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Text="Yakında" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
-    </Grid>
-    <Grid ColumnDefinitions="*,Auto" IsEnabled="False" ToolTip.Tip="Yakında">
-      <TextBlock Text="Benzer kare" Classes="secondary" VerticalAlignment="Center" />
-      <TextBlock Grid.Column="1" Text="Yakında" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
-    </Grid>
+    <!-- Göz kapalı (olası): Bölüm 5.5; bilinen sınırlamalar bilgi metni olarak -->
+    <StackPanel Classes="setting" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Göz kapalı (olası)" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding ClosedEyesEnabled}"
+                      AutomationProperties.Name="Göz kapalı açık" />
+      </Grid>
+      <Grid ColumnDefinitions="*,64" IsEnabled="{Binding ClosedEyesEnabled}">
+        <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                Value="{Binding ClosedEyesSensitivity}"
+                AutomationProperties.Name="Göz kapalı hassasiyeti" />
+        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding ClosedEyesLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+      </Grid>
+      <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{x:Static vm:ReviewViewModel.EyeLimitationsText}" />
+    </StackPanel>
+
+    <!-- Benzer kare: Bölüm 5.6, varsayılan kapalı -->
+    <StackPanel Classes="setting" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Benzer kare" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding SimilarEnabled}"
+                      AutomationProperties.Name="Benzer kare açık" />
+      </Grid>
+      <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
+                 Text="Seri çekimde önerilen kare dışındakileri listeler. Fotoğrafçı seriden birden fazla kare tutmak isteyebilir; bu yüzden varsayılan olarak kapalıdır." />
+    </StackPanel>
 
     <Border Height="1" Background="{StaticResource BorderBrush}" />
 

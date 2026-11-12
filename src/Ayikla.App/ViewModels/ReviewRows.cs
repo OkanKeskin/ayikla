@@ -32,11 +32,18 @@ public sealed partial class ReviewHeaderRow : ReviewRow
 
     public string Title => $"{TitleOf(Kind)} ({Count.ToString("N0", Turkish)})";
 
+    /// <summary>Grubun altında gösterilen bilgi metni (göz için bilinen sınırlamalar, Bölüm 5.5.5).</summary>
+    public string? InfoText => Kind == ReviewGroupKind.ClosedEyes ? ReviewViewModel.EyeLimitationsText : null;
+
+    public bool HasInfo => InfoText is not null && IsExpanded;
+
     public static string TitleOf(ReviewGroupKind kind) => kind switch
     {
         ReviewGroupKind.Blurry => FindingText.GroupTitle(CullReason.Blurry),
         ReviewGroupKind.Dark => FindingText.GroupTitle(CullReason.Dark),
         ReviewGroupKind.Bright => FindingText.GroupTitle(CullReason.Bright),
+        ReviewGroupKind.ClosedEyes => FindingText.GroupTitle(CullReason.ClosedEyes),
+        ReviewGroupKind.Similar => FindingText.GroupTitle(CullReason.Similar),
         _ => "Elle elenen",
     };
 
@@ -81,6 +88,12 @@ public sealed partial class ReviewItemRow : ReviewRow
     public bool HasFinding => Finding is not null;
 
     public string Explanation => Finding?.Explanation ?? "Artık eşiğe takılmıyor; elle elendi.";
+
+    /// <summary>Kare bir seri grubundaysa "Karşılaştır" gösterilir.</summary>
+    public bool CanCompare => _owner.IsInBurst(Tile);
+
+    [RelayCommand]
+    private void Compare() => _owner.OpenCompare(Tile);
 
     [RelayCommand]
     private void Keep() => _owner.ToggleDecision(Tile, ReviewDecision.Keep);

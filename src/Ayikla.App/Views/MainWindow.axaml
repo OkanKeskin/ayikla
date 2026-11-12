@@ -13,7 +13,8 @@
 
   <Window.KeyBindings>
     <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
-    <KeyBinding Gesture="Escape" Command="{Binding StopAnalysisCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding EscapeCommand}" />
+    <KeyBinding Gesture="C" Command="{Binding CompareCommand}" />
   </Window.KeyBindings>
 
   <Grid RowDefinitions="48,*,28">
@@ -120,6 +121,7 @@
       <Grid ColumnDefinitions="200,*,Auto" IsVisible="{Binding HasItems}">
         <views:FilterPanel Grid.Column="0" DataContext="{Binding Review}" />
         <views:PhotoGrid Grid.Column="1" />
+        <views:CompareView Grid.Column="1" DataContext="{Binding Review.Compare}" />
         <views:ReviewPanel Grid.Column="2" DataContext="{Binding Review}" />
       </Grid>
 
