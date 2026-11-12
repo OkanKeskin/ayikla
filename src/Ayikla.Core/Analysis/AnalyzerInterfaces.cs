@@ -22,6 +22,18 @@ public interface ISimilarityHasher
     ulong ComputeDHash(Mat gray);
 }
 
+/// <summary>Kural tabanlı yüz bölgesi bulma (Bölüm 5.4). Eğitilmiş model kullanılmaz.</summary>
+public interface IFaceRegionFinder
+{
+    IReadOnlyList<FaceCandidate> Find(Mat bgr);
+}
+
+/// <summary>Göz açıklık skoru (Bölüm 5.5). <paramref name="face"/> koordinatları <paramref name="bgr"/>'ye göredir.</summary>
+public interface IEyeStateAnalyzer
+{
+    EyeResult Analyze(Mat bgr, FaceCandidate face);
+}
+
 /// <summary>Önizlemeyi bir kez çözüp tüm metrikleri ve küçük resmi üretir.</summary>
 public interface IFrameAnalyzer
 {

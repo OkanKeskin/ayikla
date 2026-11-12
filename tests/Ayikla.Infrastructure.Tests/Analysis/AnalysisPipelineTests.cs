@@ -360,7 +360,8 @@ public sealed class AnalysisPipelineTests : CacheTestBase
                 new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
                 42,
                 1024,
-                768);
+                768,
+                []);
             return new AnalyzedFrame(frame, [0xFF, 0xD8, 0x01, 0xFF, 0xD9]);
         }
     }

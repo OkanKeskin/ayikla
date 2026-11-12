@@ -52,7 +52,14 @@ public sealed record ExposureResult(
     ExposureFlag Flag);
 
 /// <summary>Analiz çözünürlüğündeki (uzun kenar 1024) bir karenin tüm metrikleri.</summary>
-public sealed record FrameAnalysis(SharpnessResult Sharpness, ExposureResult Exposure, ulong DHash, int Width, int Height);
+/// <param name="Faces">Kural tabanlı bulunan yüzler (Bölüm 5.4); boş liste = yüz yok.</param>
+public sealed record FrameAnalysis(
+    SharpnessResult Sharpness,
+    ExposureResult Exposure,
+    ulong DHash,
+    int Width,
+    int Height,
+    IReadOnlyList<FaceAnalysis> Faces);
 
 /// <summary>Önbellekte saklanan analiz sonucu.</summary>
 public sealed record PhotoAnalysis(FileStamp Stamp, FrameAnalysis Frame);
@@ -63,7 +70,8 @@ public sealed record AnalyzedFrame(FrameAnalysis Analysis, byte[] ThumbnailJpeg)
 public static class AnalysisVersion
 {
     /// <summary>Analiz algoritması değişince artırılır; eski sonuçlar yeniden hesaplanır.</summary>
-    public const int Current = 1;
+    /// <remarks>2: yüz bulma, yüz ağırlıklı keskinlik ve göz açıklığı (Aşama 5).</remarks>
+    public const int Current = 2;
 }
 
 public static class DHash

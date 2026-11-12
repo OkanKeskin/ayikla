@@ -31,7 +31,8 @@ public sealed class FrameAnalyzer(
             exposure.Analyze(frame),
             hasher.ComputeDHash(gray),
             frame.Width,
-            frame.Height);
+            frame.Height,
+            []);
 
         using var thumbnail = FrameDecoder.Resize(frame, ThumbnailLongEdge);
         return new AnalyzedFrame(analysis, FrameDecoder.EncodeJpeg(thumbnail, ThumbnailRenderer.JpegQuality));

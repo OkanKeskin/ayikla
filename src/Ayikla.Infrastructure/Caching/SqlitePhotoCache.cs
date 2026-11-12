@@ -149,7 +149,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Histogram: MemoryMarshal.Cast<byte, int>((byte[])r.GetValue(14)).ToArray(),
             Flag: (ExposureFlag)r.GetInt32(15));
 
-        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1)));
+        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1), []));
     }
 
     public async Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct)

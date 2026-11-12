@@ -19,7 +19,8 @@ public sealed class AnalysisCacheTests : CacheTestBase
             new ExposureResult(118.4, 0.012, 0.003, 0.02, 0.01, 0.005, Enumerable.Range(0, 256).Select(i => i * 3).ToArray(), ExposureFlag.None),
             dhash,
             1024,
-            683));
+            683,
+            []));
 
     private static void AssertSame(PhotoAnalysis expected, PhotoAnalysis? actual)
     {
