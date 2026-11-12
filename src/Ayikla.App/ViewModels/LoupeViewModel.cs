@@ -1,0 +1,239 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Media.Imaging;
+using Ayikla.Core.Analysis;
+using Ayikla.Core.Imaging;
+using Ayikla.Infrastructure.Previews;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace Ayikla.App.ViewModels;
+
+/// <summary>
+/// Büyük önizleme (loupe, Bölüm 9.3): tam boyutlu önizleme, %100 yakınlaştırma (Space) en keskin hücreye / yüze
+/// odaklanır, odak haritası (F), histogram ve EXIF özeti. Gezinme ızgaradaki görünen kareler içinde ve seçimi taşır.
+/// </summary>
+public sealed partial class LoupeViewModel : ObservableObject
+{
+    public const double HistogramWidth = 256;
+    public const double HistogramHeight = 72;
+
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    private readonly ReviewViewModel _review;
+    private readonly IPreviewLoader _loader;
+    private readonly Func<byte[], Bitmap?> _decode;
+    private CancellationTokenSource? _cts;
+    private int _version;
+
+    [ObservableProperty]
+    private bool _isOpen;
+
+    /// <summary>Gösterilen kare.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title))]
+    private PhotoTileViewModel? _tile;
+
+    /// <summary>Görüntüsü yüklenmiş kare (geç gelen eski sonuç yeni kareyi ezmez).</summary>
+    [ObservableProperty]
+    private PhotoTileViewModel? _loadedTile;
+
+    [ObservableProperty]
+    private Bitmap? _image;
+
+    [ObservableProperty]
+    private bool _isLoading;
+
+    [ObservableProperty]
+    private string? _error;
+
+    [ObservableProperty]
+    private string _exifText = string.Empty;
+
+    [ObservableProperty]
+    private IReadOnlyList<Point> _histogramPoints = [];
+
+    /// <summary>6×6 odak haritası hücre fırçaları (satır öncelikli).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<IBrush> _cells = [];
+
+    [ObservableProperty]
+    private int _gridSize = 6;
+
+    /// <summary>Space: %100 yakınlaştırma.</summary>
+    [ObservableProperty]
+    private bool _isZoomed;
+
+    /// <summary>F: odak haritası katmanı.</summary>
+    [ObservableProperty]
+    private bool _showFocusMap;
+
+    /// <summary>%100'de ortalanacak nokta (0–1): en büyük yüz ya da en keskin hücre.</summary>
+    [ObservableProperty]
+    private double _focusX = 0.5;
+
+    [ObservableProperty]
+    private double _focusY = 0.5;
+
+    public LoupeViewModel(ReviewViewModel review, IPreviewLoader loader, Func<byte[], Bitmap?>? decode = null)
+    {
+        _review = review;
+        _loader = loader;
+        _decode = decode ?? (bytes => new Bitmap(new MemoryStream(bytes)));
+    }
+
+    /// <summary>Süren yükleme (testler bekler); hata fırlatmaz.</summary>
+    public Task LoadTask { get; private set; } = Task.CompletedTask;
+
+    public string Title => Tile is { } tile ? $"{tile.Item.BaseName} · {tile.Item.FormatLabel}" : string.Empty;
+
+    public void Open(PhotoTileViewModel tile)
+    {
+        IsOpen = true;
+        Show(tile);
+    }
+
+    public void Close()
+    {
+        _cts?.Cancel();
+        _version++;
+        IsOpen = false;
+        IsZoomed = false;
+        IsLoading = false;
+        Tile = null;
+        LoadedTile = null;
+        SetImage(null);
+    }
+
+    public void Next() => Step(1);
+
+    public void Previous() => Step(-1);
+
+    public void ToggleZoom() => IsZoomed = !IsZoomed;
+
+    public void ToggleFocusMap() => ShowFocusMap = !ShowFocusMap;
+
+    private void Step(int delta)
+    {
+        if (Tile is not { } current)
+        {
+            return;
+        }
+
+        var tiles = _review.VisibleTiles;
+        var index = -1;
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            if (ReferenceEquals(tiles[i], current))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        var target = index < 0 ? 0 : index + delta;
+        if (target < 0 || target >= tiles.Count || ReferenceEquals(tiles[target], current))
+        {
+            return; // kenarda durur
+        }
+
+        Show(tiles[target]);
+    }
+
+    private void Show(PhotoTileViewModel tile)
+    {
+        _review.Reveal(tile);
+        Tile = tile;
+        Error = null;
+        ExifText = FormatExif(tile.Metadata);
+
+        var frame = tile.Analysis?.Frame;
+        (FocusX, FocusY) = frame is null ? (0.5, 0.5) : LoupeMath.FocusPoint(frame);
+        GridSize = frame?.Sharpness.GridSize is > 0 and var grid ? grid : 6;
+        Cells = frame is null ? [] : HeatBrushes(frame.Sharpness.CellScores);
+        HistogramPoints = frame is null
+            ? []
+            : LoupeMath.HistogramPoints(frame.Exposure.Histogram, HistogramWidth, HistogramHeight).Select(p => new Point(p.X, p.Y)).ToList();
+
+        _cts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        var version = ++_version;
+        LoadTask = LoadAsync(tile, version, cts.Token);
+    }
+
+    private async Task LoadAsync(PhotoTileViewModel tile, int version, CancellationToken ct)
+    {
+        IsLoading = true;
+        Bitmap? bitmap = null;
+        string? error = null;
+        try
+        {
+            var bytes = await _loader.LoadAsync(tile.Item, ct);
+            bitmap = await Task.Run(() => _decode(bytes), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            error = "Önizleme alınamadı";
+        }
+
+        if (version != _version)
+        {
+            bitmap?.Dispose(); // yerini başka kare aldı
+            return;
+        }
+
+        IsLoading = false;
+        Error = error;
+        LoadedTile = error is null ? tile : null;
+        SetImage(bitmap);
+    }
+
+    private void SetImage(Bitmap? bitmap)
+    {
+        var previous = Image;
+        Image = bitmap;
+        if (!ReferenceEquals(previous, bitmap))
+        {
+            previous?.Dispose();
+        }
+    }
+
+    private static IReadOnlyList<IBrush> HeatBrushes(IReadOnlyList<double> scores)
+    {
+        var max = scores.Count > 0 ? scores.Max() : 0;
+        return scores.Select(s =>
+        {
+            var (a, r, g, b) = LoupeMath.HeatColor(s, max);
+            return (IBrush)new ImmutableSolidColorBrush(Color.FromArgb(a, r, g, b));
+        }).ToList();
+    }
+
+    /// <summary>"1/250 sn · f/2,8 · ISO 400 · 50 mm · 13.06.2026 14:05:09".</summary>
+    private static string FormatExif(PhotoMetadata? metadata)
+    {
+        if (metadata is null)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        var exposure = PhotoMetadataFormatter.Format(metadata);
+        if (exposure.Length > 0)
+        {
+            parts.Add(exposure);
+        }
+
+        if (metadata.CaptureTime is { } time)
+        {
+            parts.Add(time.ToString("dd.MM.yyyy HH:mm:ss", Turkish));
+        }
+
+        return string.Join(" · ", parts);
+    }
+}

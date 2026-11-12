@@ -1,0 +1,78 @@
+using Ayikla.Core.Analysis;
+using OpenCvSharp;
+
+namespace Ayikla.Core.Tests.Analysis;
+
+public class LoupeMathTests
+{
+    private static FrameAnalysis Frame(double[] cells, params FaceAnalysis[] faces) => new(
+        new SharpnessResult(cells.Max(), cells, 6, null, 0, 0, BlurKind.Defocus),
+        new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
+        0,
+        1000,
+        500,
+        faces);
+
+    [Fact]
+    public void Focus_point_is_the_largest_face_center()
+    {
+        var cells = new double[36];
+        cells[0] = 900; // en keskin hücre sol üstte, ama yüz öncelikli
+        var frame = Frame(cells, new FaceAnalysis(new Rect(100, 100, 40, 50), null), new FaceAnalysis(new Rect(600, 200, 200, 100), null));
+
+        var (x, y) = LoupeMath.FocusPoint(frame);
+
+        Assert.Equal(0.7, x, 6);
+        Assert.Equal(0.5, y, 6);
+    }
+
+    [Fact]
+    public void Focus_point_without_faces_is_the_sharpest_cell_center()
+    {
+        var cells = Enumerable.Repeat(10.0, 36).ToArray();
+        cells[(2 * 6) + 4] = 500; // satır 2, sütun 4
+
+        var (x, y) = LoupeMath.FocusPoint(Frame(cells));
+
+        Assert.Equal(4.5 / 6, x, 6);
+        Assert.Equal(2.5 / 6, y, 6);
+    }
+
+    [Fact]
+    public void Heat_color_is_warm_at_the_top_and_cold_at_zero()
+    {
+        var hot = LoupeMath.HeatColor(1000, 1000);
+        var cold = LoupeMath.HeatColor(0, 1000);
+
+        Assert.True(hot.R > hot.B);
+        Assert.True(cold.B > cold.R);
+        Assert.Equal(115, hot.A); // %45 opak
+        Assert.Equal(115, cold.A);
+    }
+
+    [Fact]
+    public void Heat_color_with_zero_max_is_cold()
+    {
+        var color = LoupeMath.HeatColor(0, 0);
+
+        Assert.True(color.B > color.R);
+    }
+
+    [Fact]
+    public void Histogram_points_cover_all_bins_within_the_box()
+    {
+        var histogram = new int[256];
+        histogram[0] = 10;
+        histogram[128] = 5000;
+        histogram[255] = 1;
+
+        var points = LoupeMath.HistogramPoints(histogram, 256, 80);
+
+        Assert.Equal(256, points.Count);
+        Assert.All(points, p => Assert.InRange(p.Y, 0, 80));
+        Assert.All(points, p => Assert.InRange(p.X, 0, 256));
+        Assert.Equal(0, points[128].Y, 6); // en yüksek kutu tepeye
+        Assert.Equal(80, points[1].Y, 6); // boş kutu tabanda
+        Assert.True(points[0].Y < points[255].Y);
+    }
+}

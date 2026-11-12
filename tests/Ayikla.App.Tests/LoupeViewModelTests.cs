@@ -1,0 +1,146 @@
+using Avalonia.Media.Imaging;
+using Ayikla.App.ViewModels;
+using Ayikla.Core;
+using Ayikla.Core.Analysis;
+using Ayikla.Core.Caching;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
+using Ayikla.Infrastructure.Previews;
+
+namespace Ayikla.App.Tests;
+
+public class LoupeViewModelTests
+{
+    private sealed class NoThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) => Task.FromResult(new ThumbnailResult(null, PhotoMetadata.Empty, null));
+    }
+
+    /// <summary>Her kare için elle tamamlanan yükleme.</summary>
+    private sealed class ManualLoader : IPreviewLoader
+    {
+        public Dictionary<string, TaskCompletionSource<byte[]>> Pending { get; } = [];
+
+        public Task<byte[]> LoadAsync(PhotoItem item, CancellationToken ct)
+        {
+            var source = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Pending[item.BaseName] = source;
+            return source.Task;
+        }
+    }
+
+    private static readonly DateTime Shot = new(2026, 6, 13, 14, 5, 9);
+
+    private static PhotoTileViewModel Tile(string name)
+    {
+        var tile = new PhotoTileViewModel(new PhotoItem(null, $@"C:\cekim\{name}.JPG"), new NoThumbnails());
+        var frame = new FrameAnalysis(
+            new SharpnessResult(100, Enumerable.Repeat(100.0, 36).ToArray(), 6, null, 0, 0, BlurKind.Defocus),
+            new ExposureResult(120, 0, 0, 0, 0, 0, Enumerable.Range(0, 256).ToArray(), ExposureFlag.None),
+            0,
+            1024,
+            683,
+            []);
+        var metadata = new PhotoMetadata(Shot, ExifOrientation.Normal, "Canon EOS R6", 400, 1.0 / 250, 2.8, 50);
+        tile.ApplyAnalysis(new PhotoAnalysis(new FileStamp(tile.Item.PrimaryPath, 1, 1), frame), metadata, null);
+        return tile;
+    }
+
+    private static (LoupeViewModel Loupe, ManualLoader Loader, List<PhotoTileViewModel> Tiles) Create()
+    {
+        List<PhotoTileViewModel> tiles = [Tile("a"), Tile("b"), Tile("c")];
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+        review.Load(tiles);
+        var loader = new ManualLoader();
+
+        // Testte Avalonia çizim altyapısı yok: çözücü yalnızca hangi baytların atandığını kaydeder.
+        var loupe = new LoupeViewModel(review, loader, decode: _ => null);
+        return (loupe, loader, tiles);
+    }
+
+    [Fact]
+    public async Task Opens_selected_tile_with_exif_and_histogram()
+    {
+        var (loupe, loader, tiles) = Create();
+
+        loupe.Open(tiles[1]);
+        loader.Pending["b"].SetResult([1, 2, 3]);
+        await loupe.LoadTask;
+
+        Assert.True(loupe.IsOpen);
+        Assert.Same(tiles[1], loupe.Tile);
+        Assert.Same(tiles[1], loupe.LoadedTile);
+        Assert.Null(loupe.Error);
+        Assert.Equal("1/250 sn · f/2,8 · ISO 400 · 50 mm · 13.06.2026 14:05:09", loupe.ExifText);
+        Assert.Equal(256, loupe.HistogramPoints.Count);
+        Assert.Equal(36, loupe.Cells.Count);
+    }
+
+    [Fact]
+    public async Task Load_failure_shows_message_and_navigation_continues()
+    {
+        var (loupe, loader, tiles) = Create();
+
+        loupe.Open(tiles[0]);
+        loader.Pending["a"].SetException(new PreviewExtractionException("bozuk"));
+        await loupe.LoadTask;
+
+        Assert.Equal("Önizleme alınamadı", loupe.Error);
+
+        loupe.Next();
+        Assert.Same(tiles[1], loupe.Tile);
+        Assert.Null(loupe.Error);
+    }
+
+    [Fact]
+    public async Task Late_result_of_a_previous_tile_is_ignored()
+    {
+        var (loupe, loader, tiles) = Create();
+
+        loupe.Open(tiles[0]);
+        loupe.Next(); // a hâlâ yükleniyor
+        loader.Pending["b"].SetResult([2]);
+        await loupe.LoadTask;
+        loader.Pending["a"].SetResult([1]); // geç kalan sonuç
+        await Task.Delay(50);
+
+        Assert.Same(tiles[1], loupe.Tile);
+        Assert.Same(tiles[1], loupe.LoadedTile);
+    }
+
+    [Fact]
+    public void Navigation_stops_at_edges_and_moves_grid_selection()
+    {
+        var (loupe, _, tiles) = Create();
+
+        loupe.Open(tiles[0]);
+        loupe.Previous();
+        Assert.Same(tiles[0], loupe.Tile);
+
+        loupe.Next();
+        loupe.Next();
+        loupe.Next();
+        Assert.Same(tiles[2], loupe.Tile);
+        Assert.True(tiles[2].IsSelected);
+    }
+
+    [Fact]
+    public void Zoom_focus_and_focus_map_toggle_and_reset_on_close()
+    {
+        var (loupe, _, tiles) = Create();
+        loupe.Open(tiles[0]);
+
+        loupe.ToggleZoom();
+        loupe.ToggleFocusMap();
+        Assert.True(loupe.IsZoomed);
+        Assert.True(loupe.ShowFocusMap);
+        Assert.InRange(loupe.FocusX, 0, 1);
+        Assert.InRange(loupe.FocusY, 0, 1);
+
+        loupe.Close();
+
+        Assert.False(loupe.IsOpen);
+        Assert.False(loupe.IsZoomed);
+    }
+}
