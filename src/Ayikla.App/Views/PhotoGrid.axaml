@@ -96,7 +96,7 @@
                 </Grid>
               </Grid>
             </Border>
-            <Border Classes="selection" IsVisible="{Binding IsSelected}" />
+            <Border Classes="selection" Classes.on="{Binding IsSelected}" />
           </Panel>
         </DataTemplate>
       </ItemsRepeater.ItemTemplate>

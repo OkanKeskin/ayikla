@@ -107,6 +107,61 @@
     <Setter Property="BorderThickness" Value="2" />
     <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
     <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.selection.on">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Karar rozeti (Ele / Tut) belirirken 150 ms solarak gelir -->
+  <Style Selector="Border.issue.reject[IsVisible=True], Border.issue.keep[IsVisible=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:0.15" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!--
+    Katmanlar (büyük önizleme, karşılaştırma, içe aktarma, sürükleme): 180 ms opaklık geçişi. Kapalıyken görünmez,
+    tıklanamaz ve odak almaz (IsEnabled); açıkken .open sınıfı.
+  -->
+  <Style Selector="Border.overlay">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="IsEnabled" Value="False" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.overlay.open">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+    <Setter Property="IsEnabled" Value="True" />
+  </Style>
+  <!-- Büyük önizleme açılırken içerik %98'den tam boya -->
+  <Style Selector="Border.overlay > Grid.stage">
+    <Setter Property="RenderTransform" Value="scale(0.98)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.overlay.open > Grid.stage">
+    <Setter Property="RenderTransform" Value="scale(1)" />
   </Style>
 
   <!-- Sol filtre paneli -->

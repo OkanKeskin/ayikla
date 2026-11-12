@@ -137,7 +137,7 @@
       <views:LoupeView DataContext="{Binding Loupe}" />
 
       <!-- Liste görünürken sürükleme katmanı -->
-      <Border IsVisible="{Binding ShowDropOverlay}"
+      <Border Classes="overlay" Classes.open="{Binding ShowDropOverlay}"
               Background="{StaticResource DropOverlayBrush}"
               BorderBrush="{StaticResource AccentBrush}"
               BorderThickness="2"

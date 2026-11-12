@@ -6,7 +6,7 @@
              x:DataType="vm:ImportViewModel">
 
   <!-- Kopyala ve içe aktar (Bölüm 8.1): kaynak SD kart ise analizden önce doğrulamalı kopya -->
-  <Border Background="{StaticResource DropOverlayBrush}" IsVisible="{Binding IsOpen}">
+  <Border Classes="overlay" Classes.open="{Binding IsOpen}" Background="{StaticResource DropOverlayBrush}">
     <Border Width="560"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"

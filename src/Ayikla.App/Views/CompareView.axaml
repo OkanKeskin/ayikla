@@ -6,7 +6,7 @@
              x:DataType="vm:CompareViewModel">
 
   <!-- Karşılaştırma görünümü (Bölüm 9.3): seri kareleri yan yana, önerilen kare yeşil çerçeveli -->
-  <Border Background="{StaticResource BackgroundBrush}" IsVisible="{Binding IsOpen}">
+  <Border Classes="overlay" Classes.open="{Binding IsOpen}" Background="{StaticResource BackgroundBrush}">
     <Grid RowDefinitions="Auto,*">
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,8,4">
         <StackPanel Spacing="2">

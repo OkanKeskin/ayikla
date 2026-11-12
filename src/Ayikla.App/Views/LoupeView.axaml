@@ -6,8 +6,8 @@
              x:DataType="vm:LoupeViewModel">
 
   <!-- Büyük önizleme (Bölüm 9.3): sığdır / %100 (Space), odak haritası (F), histogram ve EXIF özeti sağ altta -->
-  <Border Background="{StaticResource BackgroundBrush}" IsVisible="{Binding IsOpen}">
-    <Grid RowDefinitions="Auto,*">
+  <Border Classes="overlay" Classes.open="{Binding IsOpen}" Background="{StaticResource BackgroundBrush}">
+    <Grid Classes="stage" RowDefinitions="Auto,*">
 
       <!-- Üst: ad, karar çipi, kısayol ipucu, kapat -->
       <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="16,10,8,6">
