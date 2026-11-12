@@ -35,7 +35,7 @@ public class CompareViewModelTests
         var tile = new PhotoTileViewModel(new PhotoItem($@"C:\cekim\{name}.NEF", null), new NoThumbnails());
         FaceAnalysis[] faces = openness is { } o ? [new(new Rect(400, 200, 200, 260), new EyeResult(o, []))] : [];
         var frame = new FrameAnalysis(
-            new SharpnessResult(sharpness, new double[36], 6, null, 0, 0, BlurKind.Defocus),
+            new SharpnessResult(sharpness, Enumerable.Repeat(sharpness, 36).ToArray(), 6, null, 0, 0, BlurKind.Defocus),
             new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
             hash,
             1024,

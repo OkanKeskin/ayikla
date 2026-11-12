@@ -10,7 +10,9 @@ public sealed record FaceMetrics(double CenterX, double CenterY, double Width, d
 /// <param name="Path">Fotoğrafın birincil dosya yolu (kimlik).</param>
 /// <param name="AbsoluteExposure">Aşama 3'ün mutlak uç değer bayrağı (Bölüm 5.3).</param>
 /// <param name="DHash">Seri çekim gruplaması için parmak izi (Bölüm 5.6).</param>
+/// <param name="Sharpness">Kare keskinliği: en keskin 3 hücrenin ortalaması, yüzden bağımsız (kareler arası karşılaştırılabilir).</param>
 /// <param name="Faces">Yüzler; null veya boş = yüz yok.</param>
+/// <param name="FaceSharpness">Yüz bölgesinin keskinliği (Bölüm 5.2.4); yalnız her üyesinde yüz olan seride karşılaştırılır.</param>
 public sealed record PhotoMetrics(
     string Path,
     DateTime? CaptureTime,
@@ -21,7 +23,8 @@ public sealed record PhotoMetrics(
     double DarkRatio,
     ExposureFlag AbsoluteExposure,
     ulong DHash = 0,
-    IReadOnlyList<FaceMetrics>? Faces = null)
+    IReadOnlyList<FaceMetrics>? Faces = null,
+    double? FaceSharpness = null)
 {
     public static PhotoMetrics From(string path, FrameAnalysis frame, DateTime? captureTime)
     {
@@ -36,16 +39,24 @@ public sealed record PhotoMetrics(
                 f.Eyes?.Openness))
             .ToList();
 
+        // Kareler arası karşılaştırma (segment z-skoru, önerilen kare) yüz bulunup bulunmamasından bağımsız olmalı:
+        // yüz ağırlıklı skor çoğunlukla düz tenden geldiği için yüz bulunan keskin kare düşük görünürdü.
+        var cells = frame.Sharpness.CellScores;
+        var frameSharpness = cells.Count > 0
+            ? cells.OrderDescending().Take(3).Average()
+            : frame.Sharpness.Score;
+
         return new PhotoMetrics(
             path,
             captureTime,
-            frame.Sharpness.Score,
+            frameSharpness,
             frame.Sharpness.Kind,
             frame.Exposure.MeanLuma,
             frame.Exposure.ClippedRatio,
             frame.Exposure.DarkRatio,
             frame.Exposure.Flag,
             frame.DHash,
-            faces);
+            faces,
+            frame.Sharpness.FaceScore);
     }
 }

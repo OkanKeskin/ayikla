@@ -109,6 +109,33 @@ public class BurstGrouperTests
     }
 
     [Fact]
+    public void Face_sharpness_decides_when_every_member_has_a_face()
+    {
+        // Kare keskinliği eşit; yüzün keskinliği farklı (odak yüzde mi?): yüz keskin olan önerilir.
+        var photos = new[]
+        {
+            Frame(0, 0) with { FaceSharpness = 40 },
+            Frame(1, 0.5) with { FaceSharpness = 120 },
+            Frame(2, 1) with { FaceSharpness = 60 },
+        };
+
+        Assert.Equal(1, Assert.Single(BurstGrouper.Group(photos, NoClosedEyes)).Recommended);
+    }
+
+    [Fact]
+    public void Frame_sharpness_decides_when_face_detection_is_mixed()
+    {
+        // Yüz yalnız bazı karelerde bulundu: yüz skoru karşılaştırılamaz, kare keskinliği kullanılır.
+        var photos = new[]
+        {
+            Frame(0, 0, sharpness: 900) with { FaceSharpness = 40 },
+            Frame(1, 0.5, sharpness: 500),
+        };
+
+        Assert.Equal(0, Assert.Single(BurstGrouper.Group(photos, NoClosedEyes)).Recommended);
+    }
+
+    [Fact]
     public void Groups_10000_frames_under_50ms()
     {
         // 1 sn arayla; her 5 karede bir sahne değişir (dHash çok farklı).

@@ -60,13 +60,18 @@ public static class BurstGrouper
         var open = members.Where(m => !closedEyes.Contains(m)).ToList();
         var pool = open.Count > 0 ? open : members.ToList();
 
-        var sharpest = pool.Max(m => photos[m].Sharpness);
+        // Yüz her adayda bulunduysa odak kontrolü yüzden yapılır (Bölüm 5.2.4); aksi halde yüz skoru
+        // karşılaştırılamaz (yüz bulunmayan kare avantajlı olurdu), kare keskinliği kullanılır.
+        var byFace = pool.All(m => photos[m].FaceSharpness is not null);
+        double Sharpness(int m) => byFace ? photos[m].FaceSharpness!.Value : photos[m].Sharpness;
+
+        var sharpest = pool.Max(Sharpness);
         var medianLuma = members.Select(m => photos[m].MeanLuma).Order().ElementAt(members.Count / 2);
 
         return pool
-            .Where(m => photos[m].Sharpness >= SharpnessTieRatio * sharpest)
+            .Where(m => Sharpness(m) >= SharpnessTieRatio * sharpest)
             .OrderBy(m => ExposurePenalty(photos[m], medianLuma))
-            .ThenByDescending(m => photos[m].Sharpness)
+            .ThenByDescending(Sharpness)
             .ThenBy(m => photos[m].CaptureTime)
             .First();
     }
