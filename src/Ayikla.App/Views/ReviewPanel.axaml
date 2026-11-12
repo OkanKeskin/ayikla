@@ -101,6 +101,16 @@
                       <TextBlock Text="Ele" />
                     </StackPanel>
                   </Button>
+                  <Button Classes="decision"
+                          IsVisible="{Binding CanCompare}"
+                          Command="{Binding CompareCommand}"
+                          ToolTip.Tip="Serideki kareleri yan yana göster (C)"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Karşılaştır {0}'}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <c:LucideIcon Data="{StaticResource IconLayers}" Width="12" Height="12" />
+                      <TextBlock Text="Karşılaştır" />
+                    </StackPanel>
+                  </Button>
                 </StackPanel>
               </StackPanel>
             </Grid>

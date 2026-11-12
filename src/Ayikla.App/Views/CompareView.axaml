@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.CompareView"
+             x:DataType="vm:CompareViewModel">
+
+  <!-- Karşılaştırma görünümü (Bölüm 9.3): seri kareleri yan yana, önerilen kare yeşil çerçeveli -->
+  <Border Background="{StaticResource BackgroundBrush}" IsVisible="{Binding IsOpen}">
+    <Grid RowDefinitions="Auto,*">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,8,4">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+          <TextBlock Classes="secondary" FontSize="12" Text="Önerilen kare: önce göz durumu, sonra keskinlik, sonra pozlama. Esc ile kapat." />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}" ToolTip.Tip="Kapat (Esc)" AutomationProperties.Name="Karşılaştırmayı kapat">
+          <c:LucideIcon Data="{StaticResource IconX}" Width="18" Height="18" />
+        </Button>
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Items}" Margin="12,8">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="12" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CompareItem">
+              <Border Classes="compare" Classes.recommended="{Binding IsRecommended}" Width="280" VerticalAlignment="Top">
+                <Grid RowDefinitions="*,Auto" Margin="8">
+                  <Panel>
+                    <Image Source="{Binding Tile.Thumbnail}" Stretch="Uniform" Classes.rejected="{Binding Tile.IsRejected}" VerticalAlignment="Center" />
+                  </Panel>
+                  <StackPanel Grid.Row="1" Spacing="4" Margin="2,8,2,2">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Tile.Item.BaseName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                      <Border Grid.Column="1" Classes="badge recommended" IsVisible="{Binding IsRecommended}">
+                        <TextBlock Text="Önerilen" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding SharpnessText}" Classes="secondary" FontSize="12" />
+                    <TextBlock Text="{Binding EyeText}" IsVisible="{Binding HasEyeText}" Classes="secondary" FontSize="12" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                      <Button Classes="decision keep" Classes.active="{Binding Tile.IsKept}" Command="{Binding KeepCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
+                          <TextBlock Text="Tut" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="decision reject" Classes.active="{Binding Tile.IsRejected}" Command="{Binding RejectCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
+                          <TextBlock Text="Ele" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </Border>
+</UserControl>

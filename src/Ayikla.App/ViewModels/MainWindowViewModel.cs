@@ -34,6 +34,13 @@ public partial class MainWindowViewModel : ObservableObject
         _thumbnails = thumbnails;
         _analysis = new AnalysisSession(analysis);
         Review = new ReviewViewModel(thresholds, log);
+        Review.Compare.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CompareViewModel.IsOpen))
+            {
+                EscapeCommand.NotifyCanExecuteChanged();
+            }
+        };
     }
 
     /// <summary>Eşik motoru sonuçları, filtreler ve kullanıcı kararları.</summary>
@@ -52,7 +59,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isScanning;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StopAnalysisCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StopAnalysisCommand), nameof(EscapeCommand))]
     private bool _isAnalyzing;
 
     [ObservableProperty]
@@ -89,6 +96,26 @@ public partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(IsAnalyzing))]
     private void StopAnalysis() => _analysis.Stop();
+
+    /// <summary>Esc: önce açık karşılaştırmayı kapatır, değilse analizi durdurur.</summary>
+    [RelayCommand(CanExecute = nameof(CanEscape))]
+    private void Escape()
+    {
+        if (Review.Compare.IsOpen)
+        {
+            Review.Compare.Close();
+        }
+        else
+        {
+            _analysis.Stop();
+        }
+    }
+
+    private bool CanEscape() => Review.Compare.IsOpen || IsAnalyzing;
+
+    /// <summary>C: seçili karonun serisini karşılaştır.</summary>
+    [RelayCommand]
+    private void Compare() => Review.OpenCompareForSelection();
 
     /// <summary>
     /// Bırakılan yolları tarar ve listeyi yeniler, ardından analizi başlatır. Devam eden tarama ve analiz iptal edilir.

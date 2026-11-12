@@ -136,6 +136,33 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     public IReadOnlyList<FilterOptionViewModel> Filters { get; }
 
+    /// <summary>Seri karşılaştırma görünümü.</summary>
+    public CompareViewModel Compare { get; } = new();
+
+    /// <summary>Kare bir seri grubundaysa karşılaştırmayı açar (üyeler zaman sırasıyla); değilse false.</summary>
+    public bool OpenCompare(PhotoTileViewModel tile)
+    {
+        if (_session.BurstOf(tile.Item.PrimaryPath) is not { } paths)
+        {
+            return false;
+        }
+
+        var items = paths
+            .Select(p => _tilesByPath.GetValueOrDefault(p))
+            .OfType<PhotoTileViewModel>()
+            .Select(t => new CompareItem(this, t, _session.IsRecommended(t.Item.PrimaryPath)))
+            .ToList();
+        Select(tile);
+        Compare.Show(items);
+        return true;
+    }
+
+    /// <summary>Seçili karonun serisini karşılaştırır (C kısayolu).</summary>
+    public bool OpenCompareForSelection() => _selected is { } tile && OpenCompare(tile);
+
+    /// <summary>Panel satırında "Karşılaştır" düğmesi: kare bir seride mi?</summary>
+    public bool IsInBurst(PhotoTileViewModel tile) => _session.BurstOf(tile.Item.PrimaryPath) is not null;
+
     /// <summary>Izgaranın bir karoyu görünür alana kaydırması istenir (panelden seçimde).</summary>
     public event Action<PhotoTileViewModel>? BringIntoViewRequested;
 
@@ -144,6 +171,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         _tiles = tiles;
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
+        Compare.Close();
         _session = NewSession();
         _metricsCount = 0;
         _selected = null;

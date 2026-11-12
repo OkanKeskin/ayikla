@@ -89,6 +89,12 @@ public sealed partial class ReviewItemRow : ReviewRow
 
     public string Explanation => Finding?.Explanation ?? "Artık eşiğe takılmıyor; elle elendi.";
 
+    /// <summary>Kare bir seri grubundaysa "Karşılaştır" gösterilir.</summary>
+    public bool CanCompare => _owner.IsInBurst(Tile);
+
+    [RelayCommand]
+    private void Compare() => _owner.OpenCompare(Tile);
+
     [RelayCommand]
     private void Keep() => _owner.ToggleDecision(Tile, ReviewDecision.Keep);
 
