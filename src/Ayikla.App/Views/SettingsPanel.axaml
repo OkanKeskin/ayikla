@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.SettingsPanel"
+             x:DataType="vm:ReviewViewModel"
+             Width="320">
+
+  <!-- Ayarlar (Bölüm 9.3): kategori başına açık / kapalı ve hassasiyet; segment boşluğu.
+       İşlem modu ve XMP seçenekleri Aşama 6'da, kalıcı saklama Aşama 7'de. -->
+  <StackPanel Margin="4" Spacing="14">
+    <StackPanel Spacing="2">
+      <TextBlock Text="Hassasiyet" FontSize="15" FontWeight="SemiBold" />
+      <TextBlock Classes="secondary"
+                 FontSize="12"
+                 TextWrapping="Wrap"
+                 Text="Değişiklik anında uygulanır; analiz tekrarlanmaz, yalnızca eşikler yeniden hesaplanır." />
+    </StackPanel>
+
+    <!-- Bulanık -->
+    <StackPanel Classes="setting" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Bulanık" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding BlurEnabled}"
+                      AutomationProperties.Name="Bulanık açık" />
+      </Grid>
+      <Grid ColumnDefinitions="*,64" IsEnabled="{Binding BlurEnabled}">
+        <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                Value="{Binding BlurSensitivity}"
+                AutomationProperties.Name="Bulanık hassasiyeti" />
+        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding BlurLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+      </Grid>
+    </StackPanel>
+
+    <!-- Karanlık -->
+    <StackPanel Classes="setting" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Karanlık" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding DarkEnabled}"
+                      AutomationProperties.Name="Karanlık açık" />
+      </Grid>
+      <Grid ColumnDefinitions="*,64" IsEnabled="{Binding DarkEnabled}">
+        <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                Value="{Binding DarkSensitivity}"
+                AutomationProperties.Name="Karanlık hassasiyeti" />
+        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding DarkLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+      </Grid>
+    </StackPanel>
+
+    <!-- Patlak -->
+    <StackPanel Classes="setting" Spacing="2">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Patlak" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding BrightEnabled}"
+                      AutomationProperties.Name="Patlak açık" />
+      </Grid>
+      <Grid ColumnDefinitions="*,64" IsEnabled="{Binding BrightEnabled}">
+        <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
+                Value="{Binding BrightSensitivity}"
+                AutomationProperties.Name="Patlak hassasiyeti" />
+        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding BrightLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+      </Grid>
+    </StackPanel>
+
+    <!-- Aşama 5 -->
+    <Grid ColumnDefinitions="*,Auto" IsEnabled="False" ToolTip.Tip="Yakında">
+      <TextBlock Text="Göz kapalı" Classes="secondary" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="Yakında" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" IsEnabled="False" ToolTip.Tip="Yakında">
+      <TextBlock Text="Benzer kare" Classes="secondary" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="Yakında" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
+    </Grid>
+
+    <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+    <StackPanel Spacing="6">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Segment boşluğu" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <NumericUpDown Value="{Binding SegmentGapMinutes}"
+                         Minimum="1" Maximum="240" Increment="5"
+                         FormatString="0"
+                         Width="110"
+                         AutomationProperties.Name="Segment boşluğu" />
+          <TextBlock Text="dk" Classes="secondary" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Classes="secondary"
+                 FontSize="12"
+                 TextWrapping="Wrap"
+                 Text="Çekim zamanları arasında bu süreden uzun boşluk yeni bir bölüm başlatır. Her bölüm kendi içinde değerlendirilir." />
+    </StackPanel>
+  </StackPanel>
+</UserControl>

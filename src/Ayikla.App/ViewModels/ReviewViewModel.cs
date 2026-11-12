@@ -50,10 +50,45 @@ public sealed partial class ReviewViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ApproveAllCommand))]
     private bool _hasUndecidedCandidates;
 
+    // Hassasiyet ayarları (Bölüm 9.3): kaydırıcı 0 = Düşük, 1 = Orta, 2 = Yüksek. Değişiklik yalnızca eşik motorunu
+    // yeniden çalıştırır (Bölüm 6.7). Bu aşamada kalıcı değil (Aşama 7).
+    [ObservableProperty]
+    private bool _blurEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BlurLevelText))]
+    private double _blurSensitivity = 1;
+
+    [ObservableProperty]
+    private bool _darkEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DarkLevelText))]
+    private double _darkSensitivity = 1;
+
+    [ObservableProperty]
+    private bool _brightEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BrightLevelText))]
+    private double _brightSensitivity = 1;
+
+    /// <summary>Segment boşluğu (dk): 1–240, varsayılan 15 (Bölüm 6.1).</summary>
+    [ObservableProperty]
+    private decimal? _segmentGapMinutes = 15;
+
+    private int _metricsCount;
+
     private readonly HashSet<ReviewGroupKind> _collapsed = [];
     private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
 
     public bool HasRows => Rows.Count > 0;
+
+    public string BlurLevelText => LevelText(BlurSensitivity);
+
+    public string DarkLevelText => LevelText(DarkSensitivity);
+
+    public string BrightLevelText => LevelText(BrightSensitivity);
 
     /// <summary>Liste boşken gösterilen metin.</summary>
     public string EmptyText => !IsEvaluated
@@ -92,6 +127,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _tiles = tiles;
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         _session = NewSession();
+        _metricsCount = 0;
         _selected = null;
         IsEvaluated = false;
         Refresh();
@@ -107,6 +143,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             .ToList();
 
         _session.SetMetrics(metrics);
+        _metricsCount = metrics.Count;
         IsEvaluated = true;
         Refresh();
         _log.Info($"Eşikler değerlendirildi: {metrics.Count} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
@@ -198,6 +235,56 @@ public sealed partial class ReviewViewModel : ObservableObject
         newValue.IsSelected = true;
         RebuildVisibleTiles();
     }
+
+    partial void OnBlurEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnBlurSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnDarkEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnDarkSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnBrightEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnBrightSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnSegmentGapMinutesChanged(decimal? value) => ApplySettings();
+
+    /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
+    private void ApplySettings()
+    {
+        var minutes = (double)Math.Clamp(SegmentGapMinutes ?? 15, 1, 240);
+        var settings = new CullSettings(
+            new CategorySettings(BlurEnabled, ToSensitivity(BlurSensitivity)),
+            new CategorySettings(DarkEnabled, ToSensitivity(DarkSensitivity)),
+            new CategorySettings(BrightEnabled, ToSensitivity(BrightSensitivity)),
+            TimeSpan.FromMinutes(minutes));
+
+        if (settings == _settings)
+        {
+            return; // kaydırıcı aynı konumda kaldı
+        }
+
+        var watch = Stopwatch.StartNew();
+        _settings = settings;
+        _session.UpdateSettings(settings);
+        Refresh();
+        _log.Info($"Eşikler güncellendi: {_metricsCount} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    private static Sensitivity ToSensitivity(double slider) => Math.Round(slider) switch
+    {
+        <= 0 => Sensitivity.Low,
+        >= 2 => Sensitivity.High,
+        _ => Sensitivity.Medium,
+    };
+
+    private static string LevelText(double slider) => ToSensitivity(slider) switch
+    {
+        Sensitivity.Low => "Düşük",
+        Sensitivity.High => "Yüksek",
+        _ => "Orta",
+    };
 
     private ReviewSession NewSession()
     {

@@ -73,8 +73,13 @@
               <TextBlock Text="İçe aktar" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="icon" IsEnabled="False" ToolTip.Tip="Ayarlar (yakında)">
+          <Button Classes="icon" ToolTip.Tip="Ayarlar" AutomationProperties.Name="Ayarlar">
             <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <views:SettingsPanel DataContext="{Binding Review}" />
+              </Flyout>
+            </Button.Flyout>
           </Button>
         </StackPanel>
       </Grid>
