@@ -10,11 +10,17 @@ namespace Ayikla.Core.Review;
 /// </summary>
 public sealed class ThresholdEngine : IThresholdEngine
 {
-    /// <summary>Log-keskinlik ölçeğinin tabanı (MAD sıfırsa epsilon): ~%5 fark.</summary>
-    public const double SharpnessLogFloor = 0.05;
+    /// <summary>
+    /// Log-keskinlik ölçeğinin tabanı (MAD sıfırsa epsilon). Algısal alt sınır: çok tutarlı bir seride (ürün,
+    /// stüdyo) Orta hassasiyette ancak ~%30 düşük keskinlik aday olur; gözle ayırt edilemeyen fark işaretlenmez.
+    /// </summary>
+    public const double SharpnessLogFloor = 0.15;
 
-    /// <summary>Parlaklık ölçeğinin tabanı (MAD sıfırsa epsilon): 1 luminans birimi.</summary>
-    public const double LumaFloor = 1.0;
+    /// <summary>Parlaklık ölçeğinin tabanı (MAD sıfırsa epsilon): Orta hassasiyette ~12 luminans biriminden az fark işaretlenmez.</summary>
+    public const double LumaFloor = 5.0;
+
+    /// <summary>Bundan az kareli segmentte medyan / MAD anlamsız: göreceli kural ve çoğunluk (low-key) kuralı uygulanmaz.</summary>
+    public const int MinRelativeFrames = 5;
 
     /// <summary>Göreceli "patlak" için ek koşul: patlak piksel oranı (Bölüm 5.3).</summary>
     public const double RelativeClippedMin = 0.02;
@@ -63,10 +69,14 @@ public sealed class ThresholdEngine : IThresholdEngine
         var lumaStats = Stats.Of(luma);
 
         // Bilinçli low-key / high-key: segmentin çoğunluğu aynı mutlak bayrağı taşıyorsa o bayrak tek kareyi işaretlemez,
-        // göreceli kural geçerli olur (Bölüm 5.3). Küçük setlerde (< 30 kare) "çoğunluk" anlamlı değil, mutlak kural kalır.
-        var meaningful = n >= ShotSegmenter.MinSegmentSize;
-        var lowKey = meaningful && underexposed > n / 2.0;
-        var highKey = meaningful && overexposed > n / 2.0;
+        // göreceli kural geçerli olur (Bölüm 5.3). 5 kareden azında çoğunluk anlamsız: tek patlak kare yine işaretlenir.
+        var relative = n >= MinRelativeFrames;
+        var lowKey = relative && underexposed > n / 2.0;
+        var highKey = relative && overexposed > n / 2.0;
+
+        // 30 kareden küçük segment (yalnızca tüm set küçükse oluşur): z birkaç kareden geliyor, güven en çok Düşük.
+        var reliable = n >= ShotSegmenter.MinSegmentSize;
+        Confidence RelativeConfidence(double z) => reliable ? BandConfidence(z) : Confidence.Low;
 
         for (var i = 0; i < n; i++)
         {
@@ -76,11 +86,11 @@ public sealed class ThresholdEngine : IThresholdEngine
             if (s.Blurry.Enabled)
             {
                 var z = RobustStats.ZScore(logSharpness[i], sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
-                if (z < -s.Blurry.Sensitivity.K())
+                if (relative && z < -s.Blurry.Sensitivity.K())
                 {
                     var severity = sharpStats.ShareAbove(logSharpness[i]);
                     findings.Add(new Finding(
-                        CullReason.Blurry, m.Sharpness, z, severity, BandConfidence(z), false, m.BlurKind,
+                        CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
                         $"Keskinlik bu segmentin {Percent(severity)} düşük"));
                 }
             }
@@ -89,9 +99,9 @@ public sealed class ThresholdEngine : IThresholdEngine
 
             if (s.Dark.Enabled)
             {
-                var relative = lumaZ < -s.Dark.Sensitivity.K() && m.DarkRatio > RelativeDarkMin;
+                var darker = relative && lumaZ < -s.Dark.Sensitivity.K() && m.DarkRatio > RelativeDarkMin;
                 var absolute = m.AbsoluteExposure == ExposureFlag.Underexposed && !lowKey;
-                if (relative || absolute)
+                if (darker || absolute)
                 {
                     var severity = lumaStats.ShareAbove(luma[i]);
                     var explanation = absolute
@@ -100,22 +110,22 @@ public sealed class ThresholdEngine : IThresholdEngine
                             : $"Ortalama parlaklık {Round(m.MeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
                         : $"Parlaklık bu segmentin {Percent(severity)} düşük";
                     findings.Add(new Finding(
-                        CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : BandConfidence(lumaZ), absolute, null, explanation));
+                        CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
             }
 
             if (s.Bright.Enabled)
             {
-                var relative = lumaZ > s.Bright.Sensitivity.K() && m.ClippedRatio > RelativeClippedMin;
+                var brighter = relative && lumaZ > s.Bright.Sensitivity.K() && m.ClippedRatio > RelativeClippedMin;
                 var absolute = m.AbsoluteExposure == ExposureFlag.Overexposed && !highKey;
-                if (relative || absolute)
+                if (brighter || absolute)
                 {
                     var severity = lumaStats.ShareBelow(luma[i]);
                     var explanation = absolute
                         ? $"Patlamış piksel oranı %{Round(m.ClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
                         : $"Parlaklık bu segmentin {Percent(severity)} yüksek";
                     findings.Add(new Finding(
-                        CullReason.Bright, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : BandConfidence(lumaZ), absolute, null, explanation));
+                        CullReason.Bright, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
             }
 

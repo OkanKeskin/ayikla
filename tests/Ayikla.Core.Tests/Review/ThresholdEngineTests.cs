@@ -229,6 +229,73 @@ public class ThresholdEngineTests
     }
 
     [Fact]
+    public void Small_sets_use_relative_rule_with_low_confidence()
+    {
+        // 5–29 kare: MAD birkaç kareden geliyor, z güvenilir değil; aday gösterilir ama "Düşük güven".
+        double[] sharpness = [500, 510, 505, 330, 495];
+        var set = sharpness.Select((s, i) => Frame(i, sharpness: s)).ToList();
+
+        var verdict = Assert.Single(_engine.Evaluate(set, At(Sensitivity.Medium)));
+        var finding = Assert.Single(verdict.Findings);
+
+        Assert.Equal("f00003.NEF", verdict.Path);
+        Assert.Equal(CullReason.Blurry, finding.Reason);
+        Assert.Equal(Confidence.Low, finding.Confidence);
+    }
+
+    [Fact]
+    public void Sets_under_five_frames_have_no_relative_rule()
+    {
+        double[] sharpness = [500, 505, 495, 250];
+        var set = sharpness.Select((s, i) => Frame(i, sharpness: s, luma: i == 3 ? 20 : 120, dark: i == 3 ? 0.4 : 0)).ToList();
+
+        Assert.Empty(_engine.Evaluate(set, At(Sensitivity.High)));
+    }
+
+    [Fact]
+    public void Imperceptible_luma_difference_on_dark_background_is_not_flagged()
+    {
+        // Siyah fonlu stüdyo serisi: karanlık oran ek koşulu hep sağlanır; 3 birimlik fark görünmez.
+        var set = Enumerable.Range(0, 100).Select(i => Frame(i, luma: 60 + (((i % 3) - 1) * 0.3), dark: 0.35)).ToList();
+        set.Add(Frame(100, luma: 57, dark: 0.35));
+
+        Assert.Empty(_engine.Evaluate(set, At(Sensitivity.Medium)));
+    }
+
+    [Fact]
+    public void Imperceptible_luma_difference_on_white_background_is_not_flagged()
+    {
+        var set = Enumerable.Range(0, 100).Select(i => Frame(i, luma: 200 + (((i % 3) - 1) * 0.3), clipped: 0.25)).ToList();
+        set.Add(Frame(100, luma: 203, clipped: 0.25));
+
+        Assert.Empty(_engine.Evaluate(set, At(Sensitivity.Medium)));
+    }
+
+    [Fact]
+    public void Imperceptible_sharpness_difference_in_consistent_set_is_not_flagged()
+    {
+        // Aynı ürün çekimi: keskinlik %1 içinde; %13 düşük kare gözle ayırt edilemez.
+        var set = Enumerable.Range(0, 100).Select(i => Frame(i, sharpness: SharpnessForLog(Math.Log(500) + (((i % 3) - 1) * 0.01)))).ToList();
+        set.Add(Frame(100, sharpness: SharpnessForLog(Math.Log(500 * 0.87))));
+
+        Assert.Empty(_engine.Evaluate(set, At(Sensitivity.Medium)));
+    }
+
+    [Fact]
+    public void Small_low_key_set_is_not_flagged_wholesale()
+    {
+        // 20 karelik konser: çoğunluk mutlak karanlık; hepsi "Karanlık · Yüksek güven" listelenmemeli.
+        var set = Enumerable.Range(0, 14)
+            .Select(i => Frame(i, luma: 20 + ((i % 5) - 2), dark: 0.5, flag: ExposureFlag.Underexposed))
+            .Concat(Enumerable.Range(14, 6).Select(i => Frame(i, luma: 60, dark: 0.1)))
+            .ToList();
+
+        var verdicts = _engine.Evaluate(set, At(Sensitivity.Medium));
+
+        Assert.DoesNotContain(verdicts, v => v.Findings.Any(f => f.Reason == CullReason.Dark));
+    }
+
+    [Fact]
     public void Untimed_frames_are_evaluated()
     {
         var set = Base().Select(m => m with { CaptureTime = null }).ToList();
