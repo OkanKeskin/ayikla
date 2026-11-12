@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.ReviewPanel"
+             x:DataType="vm:ReviewViewModel"
+             Width="340">
+
+  <!-- Sağ inceleme paneli (Bölüm 9.2, 9.3) -->
+  <Border Background="{StaticResource PanelBrush}"
+          BorderBrush="{StaticResource BorderBrush}"
+          BorderThickness="1,0,0,0">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <StackPanel Grid.Row="0" Margin="16,12,16,8" Spacing="2">
+        <TextBlock Text="İnceleme" FontSize="15" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding Summary}" Classes="secondary" FontSize="12" />
+      </StackPanel>
+
+      <ListBox x:Name="List"
+               Grid.Row="1"
+               Classes="review"
+               ItemsSource="{Binding Rows}"
+               IsVisible="{Binding HasRows}"
+               SelectionMode="Single">
+        <ListBox.DataTemplates>
+          <DataTemplate x:DataType="vm:ReviewHeaderRow">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,10,8,4">
+              <Button Classes="icon"
+                      Padding="4"
+                      Command="{Binding ToggleCommand}"
+                      ToolTip.Tip="Aç / kapa"
+                      AutomationProperties.Name="{Binding Title}">
+                <Panel>
+                  <c:LucideIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" IsVisible="{Binding IsExpanded}" />
+                  <c:LucideIcon Data="{StaticResource IconChevronRight}" Width="14" Height="14" IsVisible="{Binding !IsExpanded}" />
+                </Panel>
+              </Button>
+              <TextBlock Grid.Column="1"
+                         Text="{Binding Title}"
+                         FontWeight="SemiBold"
+                         FontSize="13"
+                         VerticalAlignment="Center"
+                         Margin="4,0,0,0" />
+              <Button Grid.Column="2" Classes="small" Content="Tümünü ele" Command="{Binding RejectAllCommand}" Margin="0,0,4,0" />
+              <Button Grid.Column="3" Classes="small" Content="Tümünü tut" Command="{Binding KeepAllCommand}" />
+            </Grid>
+          </DataTemplate>
+
+          <DataTemplate x:DataType="vm:ReviewItemRow">
+            <Grid ColumnDefinitions="72,*" Margin="12,6,12,6">
+              <Border Width="72" Height="54"
+                      CornerRadius="4"
+                      ClipToBounds="True"
+                      Background="{StaticResource SurfaceBrush}"
+                      VerticalAlignment="Top">
+                <Image Source="{Binding Tile.Thumbnail}"
+                       Stretch="UniformToFill"
+                       Classes.rejected="{Binding Tile.IsRejected}" />
+              </Border>
+              <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="3">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <Border Grid.Column="1" Classes="badge" IsVisible="{Binding HasFinding}">
+                    <TextBlock Text="{Binding ConfidenceLabel}" />
+                  </Border>
+                </Grid>
+                <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{StaticResource WarningBrush}" />
+                <ProgressBar Classes="severity"
+                             Minimum="0" Maximum="1"
+                             Value="{Binding Severity}"
+                             IsVisible="{Binding HasFinding}" />
+                <TextBlock Text="{Binding Explanation}" Classes="secondary" FontSize="11" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                  <Button Classes="decision keep"
+                          Classes.active="{Binding Tile.IsKept}"
+                          Command="{Binding KeepCommand}"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Tut {0}'}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
+                      <TextBlock Text="Tut" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="decision reject"
+                          Classes.active="{Binding Tile.IsRejected}"
+                          Command="{Binding RejectCommand}"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Ele {0}'}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
+                      <TextBlock Text="Ele" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.DataTemplates>
+      </ListBox>
+
+      <TextBlock Grid.Row="1"
+                 Text="{Binding EmptyText}"
+                 IsVisible="{Binding !HasRows}"
+                 Classes="secondary"
+                 TextWrapping="Wrap"
+                 TextAlignment="Center"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 Margin="24" />
+
+      <Border Grid.Row="2"
+              BorderBrush="{StaticResource BorderBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="16,10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding RejectedText}" Classes="secondary" FontSize="12" VerticalAlignment="Center" />
+          <Button Grid.Column="1"
+                  Classes="accent"
+                  Content="Tümünü onayla"
+                  Command="{Binding ApproveAllCommand}"
+                  ToolTip.Tip="Kararı verilmemiş tüm adayları elenecek olarak işaretler" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

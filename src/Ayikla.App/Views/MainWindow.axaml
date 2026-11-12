@@ -73,8 +73,13 @@
               <TextBlock Text="İçe aktar" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="icon" IsEnabled="False" ToolTip.Tip="Ayarlar (yakında)">
+          <Button Classes="icon" ToolTip.Tip="Ayarlar" AutomationProperties.Name="Ayarlar">
             <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <views:SettingsPanel DataContext="{Binding Review}" />
+              </Flyout>
+            </Button.Flyout>
           </Button>
         </StackPanel>
       </Grid>
@@ -111,8 +116,12 @@
         </StackPanel>
       </Panel>
 
-      <!-- Sanallaştırılmış küçük resim ızgarası -->
-      <views:PhotoGrid IsVisible="{Binding HasItems}" />
+      <!-- Sol filtre · orta ızgara · sağ inceleme paneli (Bölüm 9.2) -->
+      <Grid ColumnDefinitions="200,*,Auto" IsVisible="{Binding HasItems}">
+        <views:FilterPanel Grid.Column="0" DataContext="{Binding Review}" />
+        <views:PhotoGrid Grid.Column="1" />
+        <views:ReviewPanel Grid.Column="2" DataContext="{Binding Review}" />
+      </Grid>
 
       <!-- Liste görünürken sürükleme katmanı -->
       <Border IsVisible="{Binding ShowDropOverlay}"

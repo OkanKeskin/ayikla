@@ -12,9 +12,9 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
 {
     public const int ClippedLevel = 250;
     public const int DarkLevel = 5;
-    public const double OverexposedClippedRatio = 0.08;
-    public const double UnderexposedDarkRatio = 0.45;
-    public const double UnderexposedMeanLuma = 25;
+    public const double OverexposedClippedRatio = ExposureLimits.OverexposedClippedRatio;
+    public const double UnderexposedDarkRatio = ExposureLimits.UnderexposedDarkRatio;
+    public const double UnderexposedMeanLuma = ExposureLimits.UnderexposedMeanLuma;
 
     public ExposureResult Analyze(Mat bgr)
     {

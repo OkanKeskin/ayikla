@@ -70,6 +70,112 @@
     <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
   </Style>
 
+  <!-- Elenen karede hafif karartma (Bölüm 9.3) -->
+  <Style Selector="Image.rejected">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Image">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- Sorun rozeti: küçük resmin üzerinde koyu yarı saydam çip -->
+  <Style Selector="Border.issue">
+    <Setter Property="Background" Value="#CC161616" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+  </Style>
+  <Style Selector="Border.issue > c|LucideIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+  </Style>
+  <Style Selector="Border.issue.reject > c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource RejectBrush}" />
+  </Style>
+  <Style Selector="Border.issue.keep > c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource RecommendedBrush}" />
+  </Style>
+
+  <!-- Seçili karo çerçevesi (yerleşimi kaydırmamak için üstte ayrı katman) -->
+  <Style Selector="Border.selection">
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+
+  <!-- Sol filtre paneli -->
+  <Style Selector="Button.filter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,7" />
+  </Style>
+  <Style Selector="Button.filter.selected">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.filter.selected c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.filter TextBlock.count">
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+
+  <!-- Sağ inceleme paneli -->
+  <Style Selector="ListBox.review">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBox.review ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#242424" />
+  </Style>
+  <Style Selector="Button.small">
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.decision">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Button.decision.keep.active">
+    <Setter Property="Background" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.reject.active">
+    <Setter Property="Background" Value="{StaticResource RejectBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.keep.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource RecommendedBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.decision.reject.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="ProgressBar.severity">
+    <Setter Property="Height" Value="4" />
+    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="Foreground" Value="{StaticResource RejectBrush}" />
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+
   <!-- Format rozeti: "CR2 + JPG", "NEF" -->
   <Style Selector="Border.badge">
     <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />

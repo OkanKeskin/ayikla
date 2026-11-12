@@ -1,0 +1,397 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Media;
+using Ayikla.Core;
+using Ayikla.Core.Review;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Ayikla.App.ViewModels;
+
+/// <summary>
+/// İnceleme durumu ile arayüz arasındaki ince katman: karar mantığı <see cref="ReviewSession"/>'dadır. Analiz
+/// bitince karolardan metrik toplar, eşik motorunu çalıştırır; sonuçları karolara, filtre sayılarına ve panele yansıtır.
+/// </summary>
+public sealed partial class ReviewViewModel : ObservableObject
+{
+    private readonly IThresholdEngine _engine;
+    private readonly IAppLog _log;
+    private ReviewSession _session;
+    private CullSettings _settings = CullSettings.Default;
+    private IReadOnlyList<PhotoTileViewModel> _tiles = [];
+    private PhotoTileViewModel? _selected;
+
+    /// <summary>Izgarada gösterilen karolar: seçili filtreye uyanlar, klasör sırasıyla.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<PhotoTileViewModel> _visibleTiles = [];
+
+    /// <summary>Eşik motoru en az bir kez çalıştı (analiz bitti ya da durduruldu).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyText))]
+    private bool _isEvaluated;
+
+    [ObservableProperty]
+    private FilterOptionViewModel _selectedFilter;
+
+    /// <summary>Sağ panelin düz listesi: grup başlıkları ve (açık gruplarda) öğeler.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRows), nameof(EmptyText))]
+    private IReadOnlyList<ReviewRow> _rows = [];
+
+    /// <summary>"3 bulanık · 4 karanlık · 4 patlak".</summary>
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    /// <summary>"2 kare elenecek".</summary>
+    [ObservableProperty]
+    private string _rejectedText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApproveAllCommand))]
+    private bool _hasUndecidedCandidates;
+
+    // Hassasiyet ayarları (Bölüm 9.3): kaydırıcı 0 = Düşük, 1 = Orta, 2 = Yüksek. Değişiklik yalnızca eşik motorunu
+    // yeniden çalıştırır (Bölüm 6.7). Bu aşamada kalıcı değil (Aşama 7).
+    [ObservableProperty]
+    private bool _blurEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BlurLevelText))]
+    private double _blurSensitivity = 1;
+
+    [ObservableProperty]
+    private bool _darkEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DarkLevelText))]
+    private double _darkSensitivity = 1;
+
+    [ObservableProperty]
+    private bool _brightEnabled = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BrightLevelText))]
+    private double _brightSensitivity = 1;
+
+    /// <summary>Segment boşluğu (dk): 1–240, varsayılan 15 (Bölüm 6.1).</summary>
+    [ObservableProperty]
+    private decimal? _segmentGapMinutes = 15;
+
+    private int _metricsCount;
+
+    private readonly HashSet<ReviewGroupKind> _collapsed = [];
+    private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool HasRows => Rows.Count > 0;
+
+    public string BlurLevelText => LevelText(BlurSensitivity);
+
+    public string DarkLevelText => LevelText(DarkSensitivity);
+
+    public string BrightLevelText => LevelText(BrightSensitivity);
+
+    /// <summary>Liste boşken gösterilen metin.</summary>
+    public string EmptyText => !IsEvaluated
+        ? "Analiz bitince sorunlu kareler burada listelenir."
+        : "Sorunlu kare bulunamadı. Hassasiyeti artırmayı deneyebilirsiniz.";
+
+    public ReviewViewModel(IThresholdEngine engine, IAppLog log)
+    {
+        _engine = engine;
+        _log = log;
+        _session = NewSession();
+
+        Filters =
+        [
+            new FilterOptionViewModel("Tümü", Icon("IconLayoutGrid"), null, isAvailable: true),
+            new FilterOptionViewModel("Bulanık", Icon("IconFocus"), CullReason.Blurry, isAvailable: true),
+            new FilterOptionViewModel("Karanlık", Icon("IconMoon"), CullReason.Dark, isAvailable: true),
+            new FilterOptionViewModel("Patlak", Icon("IconSun"), CullReason.Bright, isAvailable: true),
+            new FilterOptionViewModel("Göz kapalı", Icon("IconEye"), null, isAvailable: false, hasSeparatorBefore: true),
+            new FilterOptionViewModel("Benzer", Icon("IconLayers"), null, isAvailable: false),
+            new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isAvailable: false),
+        ];
+
+        _selectedFilter = Filters[0];
+        _selectedFilter.IsSelected = true;
+    }
+
+    public IReadOnlyList<FilterOptionViewModel> Filters { get; }
+
+    /// <summary>Izgaranın bir karoyu görünür alana kaydırması istenir (panelden seçimde).</summary>
+    public event Action<PhotoTileViewModel>? BringIntoViewRequested;
+
+    /// <summary>Yeni klasör: önceki kararlar ve sonuçlar bırakılır, ayarlar korunur.</summary>
+    public void Load(IReadOnlyList<PhotoTileViewModel> tiles)
+    {
+        _tiles = tiles;
+        _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
+        _session = NewSession();
+        _metricsCount = 0;
+        _selected = null;
+        IsEvaluated = false;
+
+        // Yeni klasörde sebep sayıları analiz bitene kadar yok; sebep filtresi açık kalırsa ızgara boş görünür.
+        SelectedFilter = Filters[0];
+        Refresh();
+    }
+
+    /// <summary>Analiz bitti ya da durduruldu: analizi olan karolardan metrik toplanır, eşik motoru çalışır.</summary>
+    public void Evaluate()
+    {
+        var watch = Stopwatch.StartNew();
+        var metrics = _tiles
+            .Where(t => t.Analysis is not null)
+            .Select(t => PhotoMetrics.From(t.Item.PrimaryPath, t.Analysis!.Frame, t.Metadata?.CaptureTime))
+            .ToList();
+
+        _session.SetMetrics(metrics);
+        _metricsCount = metrics.Count;
+        IsEvaluated = true;
+        Refresh();
+        _log.Info($"Eşikler değerlendirildi: {metrics.Count} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    public void Select(PhotoTileViewModel tile)
+    {
+        if (_selected is not null)
+        {
+            _selected.IsSelected = false;
+        }
+
+        _selected = tile;
+        tile.IsSelected = true;
+    }
+
+    /// <summary>Karoyu seçer ve ızgarada gösterir; seçili filtre karoyu gizliyorsa filtre "Tümü"ne döner.</summary>
+    public void Reveal(PhotoTileViewModel tile)
+    {
+        Select(tile);
+        if (!VisibleTiles.Contains(tile))
+        {
+            SelectedFilter = Filters[0];
+        }
+
+        BringIntoViewRequested?.Invoke(tile);
+    }
+
+    /// <summary>Panel satırındaki Tut / Ele: etkin karara tekrar basmak kararı kaldırır.</summary>
+    public void ToggleDecision(PhotoTileViewModel tile, ReviewDecision decision)
+    {
+        var path = tile.Item.PrimaryPath;
+        var next = _session.GetDecision(path) == decision ? ReviewDecision.None : decision;
+        var otherBefore = OtherRejectedCount();
+
+        _session.SetDecision(path, next);
+        tile.Decision = next;
+
+        // Liste yalnızca "Elle elenen" grubu değiştiyse yeniden kurulur; aksi halde kaydırma konumu korunur.
+        if (OtherRejectedCount() != otherBefore)
+        {
+            RebuildRows();
+        }
+
+        UpdateSummary();
+    }
+
+    public void SetGroupDecision(ReviewGroupKind kind, ReviewDecision decision)
+    {
+        _session.SetGroupDecision(kind, decision);
+        ApplyDecisions();
+    }
+
+    public void ToggleGroup(ReviewGroupKind kind)
+    {
+        if (!_collapsed.Remove(kind))
+        {
+            _collapsed.Add(kind);
+        }
+
+        RebuildRows();
+    }
+
+    /// <summary>"Tümünü onayla": kararsız tüm adaylar elenir (Bölüm 9.2). Dosyalara işlem Aşama 6'da.</summary>
+    [RelayCommand(CanExecute = nameof(HasUndecidedCandidates))]
+    private void ApproveAll()
+    {
+        var count = _session.ApproveAll();
+        ApplyDecisions();
+        _log.Info($"Tümünü onayla: {count} kare elenecek olarak işaretlendi");
+    }
+
+    [RelayCommand]
+    private void SelectFilter(FilterOptionViewModel option)
+    {
+        if (option.IsAvailable)
+        {
+            SelectedFilter = option;
+        }
+    }
+
+    partial void OnSelectedFilterChanged(FilterOptionViewModel? oldValue, FilterOptionViewModel newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsSelected = false;
+        }
+
+        newValue.IsSelected = true;
+        RebuildVisibleTiles();
+    }
+
+    partial void OnBlurEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnBlurSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnDarkEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnDarkSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnBrightEnabledChanged(bool value) => ApplySettings();
+
+    partial void OnBrightSensitivityChanged(double value) => ApplySettings();
+
+    partial void OnSegmentGapMinutesChanged(decimal? value) => ApplySettings();
+
+    /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
+    private void ApplySettings()
+    {
+        var minutes = (double)Math.Clamp(SegmentGapMinutes ?? 15, 1, 240);
+        var settings = new CullSettings(
+            new CategorySettings(BlurEnabled, ToSensitivity(BlurSensitivity)),
+            new CategorySettings(DarkEnabled, ToSensitivity(DarkSensitivity)),
+            new CategorySettings(BrightEnabled, ToSensitivity(BrightSensitivity)),
+            TimeSpan.FromMinutes(minutes));
+
+        if (settings == _settings)
+        {
+            return; // kaydırıcı aynı konumda kaldı
+        }
+
+        var watch = Stopwatch.StartNew();
+        _settings = settings;
+        _session.UpdateSettings(settings);
+        Refresh();
+        _log.Info($"Eşikler güncellendi: {_metricsCount} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
+    }
+
+    private static Sensitivity ToSensitivity(double slider) => Math.Round(slider) switch
+    {
+        <= 0 => Sensitivity.Low,
+        >= 2 => Sensitivity.High,
+        _ => Sensitivity.Medium,
+    };
+
+    private static string LevelText(double slider) => ToSensitivity(slider) switch
+    {
+        Sensitivity.Low => "Düşük",
+        Sensitivity.High => "Yüksek",
+        _ => "Orta",
+    };
+
+    private ReviewSession NewSession()
+    {
+        var session = new ReviewSession(_engine);
+        session.UpdateSettings(_settings);
+        return session;
+    }
+
+    /// <summary>Oturumdaki sonuç ve kararları karolara, filtre sayılarına ve ızgaraya yansıtır.</summary>
+    private void Refresh()
+    {
+        foreach (var tile in _tiles)
+        {
+            var path = tile.Item.PrimaryPath;
+            tile.Verdict = _session.GetVerdict(path);
+            tile.Decision = _session.GetDecision(path);
+        }
+
+        foreach (var filter in Filters)
+        {
+            filter.Count = filter switch
+            {
+                { IsAvailable: false } => null,
+                { Reason: null } => _tiles.Count,
+                { Reason: { } reason } => IsEvaluated ? _session.Count(reason) : null,
+            };
+        }
+
+        RebuildVisibleTiles();
+        RebuildRows();
+        UpdateSummary();
+    }
+
+    /// <summary>Kararlar toplu değişti: karolar, "Elle elenen" grubu ve özet yenilenir.</summary>
+    private void ApplyDecisions()
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.Decision = _session.GetDecision(tile.Item.PrimaryPath);
+        }
+
+        RebuildRows();
+        UpdateSummary();
+    }
+
+    private int OtherRejectedCount() =>
+        _session.Groups.FirstOrDefault(g => g.Kind == ReviewGroupKind.OtherRejected)?.Entries.Count ?? 0;
+
+    private void RebuildRows()
+    {
+        var rows = new List<ReviewRow>();
+        foreach (var group in _session.Groups)
+        {
+            var expanded = !_collapsed.Contains(group.Kind);
+            rows.Add(new ReviewHeaderRow(this, group.Kind, group.Entries.Count, expanded));
+            if (!expanded)
+            {
+                continue;
+            }
+
+            foreach (var entry in group.Entries)
+            {
+                if (_tilesByPath.TryGetValue(entry.Path, out var tile))
+                {
+                    rows.Add(new ReviewItemRow(this, tile, entry.Finding));
+                }
+            }
+        }
+
+        Rows = rows;
+    }
+
+    private void UpdateSummary()
+    {
+        var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        Summary = IsEvaluated
+            ? string.Join(" · ", new[]
+            {
+                $"{_session.Count(CullReason.Blurry).ToString("N0", turkish)} bulanık",
+                $"{_session.Count(CullReason.Dark).ToString("N0", turkish)} karanlık",
+                $"{_session.Count(CullReason.Bright).ToString("N0", turkish)} patlak",
+            })
+            : string.Empty;
+
+        var rejected = _session.RejectedCount;
+        RejectedText = rejected > 0 ? $"{rejected.ToString("N0", turkish)} kare elenecek" : "Henüz elenen yok";
+        HasUndecidedCandidates = _session.Verdicts.Any(v => _session.GetDecision(v.Path) == ReviewDecision.None);
+    }
+
+    private void RebuildVisibleTiles()
+    {
+        if (SelectedFilter.Reason is not { } reason)
+        {
+            VisibleTiles = _tiles;
+            return;
+        }
+
+        var visible = _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == reason) == true).ToList();
+        if (!visible.SequenceEqual(VisibleTiles))
+        {
+            VisibleTiles = visible; // aynı içerikte yeniden atama ızgarayı baştan kurar, kaydırma konumu kaybolur
+        }
+    }
+
+    private static Geometry? Icon(string key) =>
+        Application.Current?.TryGetResource(key, null, out var value) == true ? value as Geometry : null;
+}

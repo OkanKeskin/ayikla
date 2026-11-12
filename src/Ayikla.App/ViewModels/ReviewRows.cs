@@ -1,0 +1,90 @@
+using System.Globalization;
+using Ayikla.Core.Review;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Ayikla.App.ViewModels;
+
+/// <summary>Sağ inceleme panelinin düz (sanallaştırılmış) listesindeki satır: grup başlığı ya da öğe.</summary>
+public abstract class ReviewRow : ObservableObject
+{
+}
+
+/// <summary>Grup başlığı: "Bulanık (87)", aç / kapa, "Tümünü ele" / "Tümünü tut" (Bölüm 9.3).</summary>
+public sealed partial class ReviewHeaderRow : ReviewRow
+{
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private readonly ReviewViewModel _owner;
+
+    public ReviewHeaderRow(ReviewViewModel owner, ReviewGroupKind kind, int count, bool isExpanded)
+    {
+        _owner = owner;
+        Kind = kind;
+        Count = count;
+        IsExpanded = isExpanded;
+    }
+
+    public ReviewGroupKind Kind { get; }
+
+    public int Count { get; }
+
+    public bool IsExpanded { get; }
+
+    public string Title => $"{TitleOf(Kind)} ({Count.ToString("N0", Turkish)})";
+
+    public static string TitleOf(ReviewGroupKind kind) => kind switch
+    {
+        ReviewGroupKind.Blurry => FindingText.GroupTitle(CullReason.Blurry),
+        ReviewGroupKind.Dark => FindingText.GroupTitle(CullReason.Dark),
+        ReviewGroupKind.Bright => FindingText.GroupTitle(CullReason.Bright),
+        _ => "Elle elenen",
+    };
+
+    [RelayCommand]
+    private void Toggle() => _owner.ToggleGroup(Kind);
+
+    [RelayCommand]
+    private void RejectAll() => _owner.SetGroupDecision(Kind, ReviewDecision.Reject);
+
+    [RelayCommand]
+    private void KeepAll() => _owner.SetGroupDecision(Kind, ReviewDecision.Keep);
+}
+
+/// <summary>
+/// Bir aday: küçük resim, sebep, skor çubuğu, güven, açıklama ve Tut / Ele (Bölüm 9.3). Karar durumu karodan
+/// (<see cref="PhotoTileViewModel.Decision"/>) okunur; aynı kare iki grupta görünse de tek karardır.
+/// </summary>
+public sealed partial class ReviewItemRow : ReviewRow
+{
+    private readonly ReviewViewModel _owner;
+
+    public ReviewItemRow(ReviewViewModel owner, PhotoTileViewModel tile, Finding? finding)
+    {
+        _owner = owner;
+        Tile = tile;
+        Finding = finding;
+    }
+
+    public PhotoTileViewModel Tile { get; }
+
+    public Finding? Finding { get; }
+
+    public string Name => Tile.Item.BaseName;
+
+    public string Title => Finding is { } f ? FindingText.Title(f) : "Elle elenen";
+
+    public string? ConfidenceLabel => Finding is { } f ? FindingText.Confidence(f.Confidence) : null;
+
+    /// <summary>Segmentteki diğer karelerin ne kadarının bu kareden iyi olduğu (0–1).</summary>
+    public double Severity => Finding?.Severity ?? 0;
+
+    public bool HasFinding => Finding is not null;
+
+    public string Explanation => Finding?.Explanation ?? "Artık eşiğe takılmıyor; elle elendi.";
+
+    [RelayCommand]
+    private void Keep() => _owner.ToggleDecision(Tile, ReviewDecision.Keep);
+
+    [RelayCommand]
+    private void Reject() => _owner.ToggleDecision(Tile, ReviewDecision.Reject);
+}
