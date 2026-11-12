@@ -16,8 +16,10 @@ namespace Ayikla.Infrastructure.Actions;
 /// (<c>Shell.Application</c>) "undelete" fiiliyle geri yüklenir (Gezgin'deki "Geri yükle" ile aynı).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsTrashService : ITrashService
+public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITrashService
 {
+    private readonly IRecycleBinPolicy _policy = policy ?? new WindowsRecycleBinPolicy();
+
     private const uint FoDelete = 0x0003;
     private const ushort FofSilent = 0x0004;
     private const ushort FofNoConfirmation = 0x0010;
@@ -34,6 +36,12 @@ public sealed class WindowsTrashService : ITrashService
         if (!IsFixedLocal(full))
         {
             throw new InvalidOperationException("Bu sürücüde çöp kutusu yok; dosya gönderilmedi.");
+        }
+
+        // Çöp kapalıysa ya da dosya kapasiteden büyükse Windows kalıcı silmeyi önerir: önceden reddet (kural 3).
+        if (!_policy.CanRecycle(full, new FileInfo(full).Length, out var reason))
+        {
+            throw new InvalidOperationException(reason);
         }
 
         var at = DateTime.UtcNow;
