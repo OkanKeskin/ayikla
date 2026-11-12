@@ -21,17 +21,22 @@ public static class PhotoGrouper
         foreach (var group in groups)
         {
             var raws = group.Where(SupportedFormats.IsRaw).Order(Comparer).ToList();
-            var jpegs = group.Where(SupportedFormats.IsJpeg).Order(Comparer).ToList();
 
-            if (raws.Count > 0 && jpegs.Count > 0)
+            // Eşlik eden görüntü: JPEG, yoksa HEIF (Canon RAW + HEIF), yoksa PNG; diğerleri ayrı öğe kalır.
+            var images = group.Where(SupportedFormats.IsImage)
+                .OrderBy(SupportedFormats.CompanionRank)
+                .ThenBy(path => path, Comparer)
+                .ToList();
+
+            if (raws.Count > 0 && images.Count > 0)
             {
-                items.Add(new PhotoItem(raws[0], jpegs[0]));
+                items.Add(new PhotoItem(raws[0], images[0]));
                 raws.RemoveAt(0);
-                jpegs.RemoveAt(0);
+                images.RemoveAt(0);
             }
 
             items.AddRange(raws.Select(raw => new PhotoItem(raw, null)));
-            items.AddRange(jpegs.Select(jpeg => new PhotoItem(null, jpeg)));
+            items.AddRange(images.Select(image => new PhotoItem(null, image)));
         }
 
         return items

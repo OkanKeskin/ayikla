@@ -14,6 +14,7 @@
   <ItemGroup Label="Görüntü işleme">
     <PackageVersion Include="OpenCvSharp4" Version="4.13.0.20260627" />
     <PackageVersion Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+    <PackageVersion Include="Magick.NET-Q8-AnyCPU" Version="14.17.2" />
     <PackageVersion Include="Sdcb.LibRaw" Version="0.21.1.7" />
     <PackageVersion Include="Sdcb.LibRaw.runtime.win64" Version="0.21.1" />
     <PackageVersion Include="MetadataExtractor" Version="2.9.3" />

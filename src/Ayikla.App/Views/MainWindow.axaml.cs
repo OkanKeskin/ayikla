@@ -26,7 +26,22 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm)
         {
             vm.PickFolders = PickFoldersAsync;
+            vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
+            vm.Import.PickTarget = PickTargetAsync;
+            vm.Actions.Report = (summary, lines) => new ReportDialog(summary, lines).ShowDialog(this);
         }
+    }
+
+    /// <summary>Dosya işlemi ya da içe aktarma sürerken pencere kapanmaz (yarım işlem günlüğü / yarım kopya kalmasın).</summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (ViewModel is { IsFileOperationRunning: true } vm)
+        {
+            e.Cancel = true;
+            vm.StatusText = "Dosya işlemi sürüyor; bitince kapatılabilir (içe aktarma Durdur ile kesilebilir).";
+        }
+
+        base.OnClosing(e);
     }
 
     private async Task<IReadOnlyList<string>> PickFoldersAsync()
@@ -38,6 +53,17 @@ public partial class MainWindow : Window
         });
 
         return LocalPaths(folders);
+    }
+
+    private async Task<string?> PickTargetAsync()
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            AllowMultiple = false,
+            Title = "İçe aktarma hedef klasörü",
+        });
+
+        return LocalPaths(folders).FirstOrDefault();
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

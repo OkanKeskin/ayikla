@@ -8,7 +8,8 @@ public enum PhotoKind
 }
 
 /// <summary>
-/// Kullanıcının tek bir fotoğraf olarak gördüğü öğe. RAW + JPEG çiftinde iki dosya birlikte taşınır;
+/// Kullanıcının tek bir fotoğraf olarak gördüğü öğe. RAW + eşlik eden görüntü (JPEG, yoksa HEIF / PNG) çiftinde iki
+/// dosya birlikte taşınır; <see cref="JpegPath"/> bu eşlik eden görüntüdür (adı geriye uyum için korunur);
 /// analiz ve işlemler ikisine birden uygulanır (Bölüm 7.1).
 /// </summary>
 public sealed record PhotoItem

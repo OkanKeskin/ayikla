@@ -10,9 +10,11 @@ using Ayikla.Core.Review;
 using Ayikla.Imaging.Analysis;
 using Ayikla.Imaging.Metadata;
 using Ayikla.Imaging.Preview;
+using Ayikla.Infrastructure.Actions;
 using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Caching;
 using Ayikla.Infrastructure.Files;
+using Ayikla.Infrastructure.Import;
 using OpenCvSharp;
 
 namespace Ayikla.App;
@@ -37,7 +39,9 @@ public partial class App : Application
             var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
             var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(), cache, cache, store, log);
 
-            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), log);
+            var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
+            var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
+            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) => cache.Dispose();
 

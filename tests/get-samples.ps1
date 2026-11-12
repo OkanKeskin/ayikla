@@ -14,6 +14,8 @@ $samples = @(
     @{ Name = 'panasonic_g9.RW2';  Source = 'Panasonic/DC-G9/P1000475.RW2';                                   Sha = '7c24fefb1f73ad45c42a0be0078e15b7e91deab1d623efceebfc3c4d0d06135c' }
     @{ Name = 'pentax_k1.PEF';     Source = 'Pentax/K-1/IMGP8550.PEF';                                        Sha = '068c902e7b38ac31c7c6eca5c55f69ca395ec6aa7170489281b692a893d0fee9' }
     @{ Name = 'pentax_k1.DNG';     Source = 'Pentax/K-1/IMGP8551.DNG';                                        Sha = '350ad3378e5ed048292640cc3bc3893d5bf4be3d186042161b4384fb1f1aa577' }
+    # HEIF örneği: libheif deposunun örnek görüntüsü (yalnız yerel test; dağıtılmaz).
+    @{ Name = 'libheif_example.heic'; Url = 'https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic'; Sha = '7f8b363e4936c0666a25f64f3a92fda10bd8e5453be4592530b65a55dd98f3f2' }
 )
 
 $target = Join-Path $PSScriptRoot 'samples'
@@ -26,7 +28,7 @@ foreach ($s in $samples) {
         continue
     }
 
-    $url = 'https://raw.pixls.us/data/' + ((($s.Source -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/')
+    $url = if ($s.Url) { $s.Url } else { 'https://raw.pixls.us/data/' + ((($s.Source -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/') }
     Write-Host "İndiriliyor: $($s.Name)"
     Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
 

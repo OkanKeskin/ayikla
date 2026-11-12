@@ -1,10 +1,13 @@
 using Avalonia.Threading;
 using Ayikla.Core;
+using Ayikla.Core.Actions;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
+using Ayikla.Infrastructure.Files;
+using Ayikla.Infrastructure.Import;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -28,12 +31,44 @@ public partial class MainWindowViewModel : ObservableObject
         IThumbnailService thumbnails,
         IAnalysisPipeline analysis,
         IThresholdEngine thresholds,
+        IFileActionService actions,
+        ICardImportService importer,
+        IDriveInfoProvider drives,
         IAppLog log)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
+        _drives = drives;
         _analysis = new AnalysisSession(analysis);
         Review = new ReviewViewModel(thresholds, log);
+        Actions = new ActionsViewModel(actions, log);
+
+        // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
+        Import = new ImportViewModel(importer, drives, log);
+        Actions.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ActionsViewModel.Message))
+            {
+                Notice = Actions.Message;
+            }
+        };
+        Import.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ImportViewModel.Message) && Import.Message is { } message)
+            {
+                Notice = message;
+            }
+        };
+        Import.Completed = async folders =>
+        {
+            await LoadPathsAsync(folders);
+        };
+
+        // Uygula (Ctrl+Enter): özet onay → işlem. Taşıma / çöpte dosyalar klasörden çıktığı için klasör yeniden taranır;
+        // analiz önbellekten gelir. Geri almada da aynı.
+        Review.ApplyHandler = () => Actions.ApplyAsync(Review.BuildRequests(), Review.ActionMode);
+        Actions.Applied += mode => AfterFileOperation(mode);
+        Actions.Undone += mode => AfterFileOperation(mode);
         Review.Compare.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CompareViewModel.IsOpen))
@@ -45,6 +80,31 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Eşik motoru sonuçları, filtreler ve kullanıcı kararları.</summary>
     public ReviewViewModel Review { get; }
+
+    /// <summary>Onaylananları uygula / son işlemi geri al.</summary>
+    public ActionsViewModel Actions { get; }
+
+    /// <summary>SD karttan doğrulamalı içe aktarma.</summary>
+    public ImportViewModel Import { get; }
+
+    /// <summary>Son dosya işleminin / içe aktarmanın sonucu (durum çubuğunun sağında kalıcı).</summary>
+    [ObservableProperty]
+    private string? _notice;
+
+    /// <summary>Uygulama / geri alma ya da içe aktarma sürüyor: pencere kapanmamalı.</summary>
+    public bool IsFileOperationRunning => Actions.IsBusy || Import.IsImporting;
+
+    private readonly IDriveInfoProvider _drives;
+
+    private IReadOnlyList<string> _loadedPaths = [];
+
+    private void AfterFileOperation(ActionMode mode)
+    {
+        if (mode != ActionMode.TagXmp && _loadedPaths.Count > 0)
+        {
+            _ = LoadPathsAsync(_loadedPaths);
+        }
+    }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
@@ -128,9 +188,16 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        if (paths.Any(_drives.IsRemovable))
+        {
+            await Import.OpenAsync(paths); // karta yazılmaz, kartta analiz yapılmaz
+            return;
+        }
+
         _scanCts?.Cancel();
         var cts = new CancellationTokenSource();
         _scanCts = cts;
+        _loadedPaths = paths;
 
         IsScanning = true;
         StatusText = "Klasörler taranıyor…";

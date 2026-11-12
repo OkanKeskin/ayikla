@@ -23,7 +23,7 @@ public class SupportedFormatsTests
     }
 
     [Theory]
-    [InlineData("a.heic"), InlineData("a.tif"), InlineData("README"), InlineData("a.mp4")]
+    [InlineData("a.tif"), InlineData("a.webp"), InlineData("README"), InlineData("a.mp4")]
     public void Rejects_other_files(string path)
     {
         Assert.False(SupportedFormats.IsSupported(path));
@@ -34,5 +34,21 @@ public class SupportedFormatsTests
     {
         Assert.Equal(9, SupportedFormats.RawExtensions.Count);
         Assert.Equal(2, SupportedFormats.JpegExtensions.Count);
+    }
+
+    [Theory]
+    [InlineData("a.png"), InlineData("a.PNG"), InlineData("a.heic"), InlineData("a.HEIF"), InlineData("a.hif"), InlineData("a.jpg")]
+    public void Recognizes_png_and_heif_as_images(string path)
+    {
+        Assert.True(SupportedFormats.IsImage(path));
+        Assert.False(SupportedFormats.IsRaw(path));
+        Assert.True(SupportedFormats.IsSupported(path));
+    }
+
+    [Theory]
+    [InlineData("a.heic", true), InlineData("a.HIF", true), InlineData("a.png", false), InlineData("a.jpg", false)]
+    public void Identifies_heif(string path, bool heif)
+    {
+        Assert.Equal(heif, SupportedFormats.IsHeif(path));
     }
 }

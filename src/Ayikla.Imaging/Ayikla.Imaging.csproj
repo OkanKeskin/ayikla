@@ -11,6 +11,7 @@
     <PackageReference Include="Sdcb.LibRaw" />
     <PackageReference Include="Sdcb.LibRaw.runtime.win64" />
     <PackageReference Include="MetadataExtractor" />
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ayikla.Imaging.Tests" />

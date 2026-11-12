@@ -7,7 +7,8 @@
 
   <!-- Ayarlar (Bölüm 9.3): kategori başına açık / kapalı ve hassasiyet; segment boşluğu.
        İşlem modu ve XMP seçenekleri Aşama 6'da, kalıcı saklama Aşama 7'de. -->
-  <StackPanel Margin="4" Spacing="14">
+  <ScrollViewer MaxHeight="720" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="4,4,12,4" Spacing="14">
     <StackPanel Spacing="2">
       <TextBlock Text="Hassasiyet" FontSize="15" FontWeight="SemiBold" />
       <TextBlock Classes="secondary"
@@ -107,5 +108,24 @@
                  TextWrapping="Wrap"
                  Text="Çekim zamanları arasında bu süreden uzun boşluk yeni bir bölüm başlatır. Her bölüm kendi içinde değerlendirilir." />
     </StackPanel>
+
+    <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+    <!-- Eleme işlemi (Bölüm 8.2, 9.3) -->
+    <StackPanel Spacing="6">
+      <TextBlock Text="Eleme işlemi" FontSize="15" FontWeight="SemiBold" />
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeMove}" Content="&quot;_Elenenler&quot; klasörüne taşı (varsayılan)" />
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeXmp}" Content="Yalnızca etiketle (XMP), dosyalara dokunma" />
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeTrash}" Content="Çöp kutusuna gönder" />
+      <TextBlock Classes="secondary"
+                 FontSize="11"
+                 TextWrapping="Wrap"
+                 Text="XMP: elenenler xmp:Rating=-1 ve kırmızı etiket, önerilenler yeşil etiket alır; var olan .xmp birleştirilir. Lightroom'un Reject (elendi) bayrağı XMP'de saklanmaz, Lightroom'da en güvenilir yol renk etiketidir. Lightroom JPEG / HEIC / PNG için yandaki .xmp dosyasını okumaz." />
+      <TextBlock Classes="secondary"
+                 FontSize="11"
+                 TextWrapping="Wrap"
+                 Text="Hiçbir dosya kalıcı olarak silinmez; her işlem Ctrl+Z ile geri alınabilir." />
+    </StackPanel>
   </StackPanel>
+  </ScrollViewer>
 </UserControl>

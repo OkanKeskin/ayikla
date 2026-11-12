@@ -1,0 +1,249 @@
+using System.Diagnostics;
+using System.Globalization;
+using Ayikla.Core;
+using Ayikla.Core.Actions;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+
+namespace Ayikla.Infrastructure.Import;
+
+/// <summary>
+/// SD karttan doğrulamalı içe aktarma (Bölüm 8.1). Kart yalnız okunur. Her dosya önce geçici adla kopyalanır, kaynak ve
+/// kopyanın XxHash64'ü karşılaştırılır; eşitse asıl ada alınır, değilse bir kez yeniden denenir, yine olmazsa geçici kopya
+/// çöpe gönderilir (kalıcı silme yok) ve hata raporlanır. Hedef: <c>Hedef/YYYY-MM-DD/</c> (çekim tarihi; yoksa dosya
+/// değiştirilme tarihi). Hedefte aynı içerikli dosya varsa atlanır.
+/// </summary>
+public sealed class CardImportService(
+    IFileDiscoveryService discovery,
+    IMetadataReader metadata,
+    IFileCopier copier,
+    ITrashService trash,
+    IAppLog log,
+    Func<string, CancellationToken, Task<ulong>>? hasher = null) : ICardImportService
+{
+    public const string TempSuffix = ".ayikla-kopya";
+
+    private readonly Func<string, CancellationToken, Task<ulong>> _hash = hasher ?? FileHasher.XxHash64Async;
+
+    private Task<ulong> Hash(string path, CancellationToken ct) => _hash(path, ct);
+
+    /// <summary>Kaynaktaki fotoğraf / dosya sayısı ve toplam boyut; hiçbir şey kopyalanmaz.</summary>
+    public async Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct)
+    {
+        var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
+        var files = found.Items.SelectMany(i => i.Files).ToList();
+        var bytes = files.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
+        return new ImportPlan(found.Items.Count, files.Count, bytes);
+    }
+
+    public async Task<ImportResult> ImportAsync(
+        IReadOnlyList<string> sources,
+        string targetRoot,
+        IProgress<ImportProgress>? progress,
+        CancellationToken ct)
+    {
+        // Karta asla yazılmaz (Bölüm 2.2): hedef kaynağın içindeyse hiçbir klasör oluşturulmadan reddedilir.
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot)) + Path.DirectorySeparatorChar;
+        if (sources.Any(s => target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("Hedef, kaynak klasörün içinde olamaz; karta yazılmaz.");
+        }
+
+        var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
+        var state = new State(found.Items.Sum(i => i.Files.Count));
+        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var watch = Stopwatch.StartNew();
+
+        try
+        {
+            foreach (var item in found.Items)
+            {
+                ct.ThrowIfCancellationRequested();
+                var folder = Path.Combine(targetRoot, CaptureDay(item).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                Directory.CreateDirectory(folder);
+                folders.Add(folder);
+
+                foreach (var file in item.Files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await ImportFileAsync(file, folder, state, ct).ConfigureAwait(false);
+                    progress?.Report(state.Snapshot(watch.Elapsed, null));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            state.Cancelled = true;
+        }
+
+        log.Info($"İçe aktarma: {state.Copied} kopyalandı, {state.Skipped} atlandı, {state.Failures.Count} hata, {state.Bytes / 1048576.0:F1} MB, {watch.Elapsed.TotalSeconds:F1} sn");
+        return new ImportResult(folders.ToList(), state.Copied, state.Skipped, state.Failures, state.Cancelled);
+    }
+
+    private DateTime CaptureDay(PhotoItem item) =>
+        (metadata.Read(item.PrimaryPath)?.CaptureTime ?? File.GetLastWriteTime(item.PrimaryPath)).Date;
+
+    private async Task ImportFileAsync(string source, string folder, State state, CancellationToken ct)
+    {
+        var sourceHash = await Hash(source, ct).ConfigureAwait(false);
+        var length = new FileInfo(source).Length;
+
+        var index = state.IndexOf(folder);
+        if (await AlreadyThereAsync(index, length, sourceHash, ct).ConfigureAwait(false))
+        {
+            state.Skipped++;
+            return;
+        }
+
+        var destination = FreeName(folder, Path.GetFileName(source));
+        var temp = destination + TempSuffix;
+        try
+        {
+            for (var attempt = 1; attempt <= 2; attempt++)
+            {
+                await copier.CopyAsync(source, temp, ct).ConfigureAwait(false);
+                if (await Hash(temp, ct).ConfigureAwait(false) == sourceHash)
+                {
+                    File.Move(temp, destination);
+                    index.Add(length, destination, sourceHash); // hash'i biliniyor: bir daha okunmaz
+                    state.Copied++;
+                    state.Bytes += length;
+                    return;
+                }
+
+                log.Warn($"{Path.GetFileName(source)}: kopya doğrulanamadı (deneme {attempt}).");
+            }
+
+            Discard(temp);
+            state.Failures.Add(new ImportFailure(source, "Kopya iki denemede de kaynakla aynı değil (XxHash64)."));
+        }
+        catch (OperationCanceledException)
+        {
+            Discard(temp);
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Discard(temp);
+            state.Failures.Add(new ImportFailure(source, $"Kopyalanamadı: {ex.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Hedef gün klasöründe aynı boyutlu dosyalardan biri aynı hash'e sahip mi? Klasör bir kez listelenir; var olan
+    /// dosyaların hash'i gerektiğinde bir kez hesaplanıp saklanır, bu içe aktarmada kopyalananlarınki zaten bilinir.
+    /// Sıkıştırılmamış RAW'larda (hepsi aynı boyut) karesel okumayı önler.
+    /// </summary>
+    private async Task<bool> AlreadyThereAsync(FolderIndex index, long length, ulong hash, CancellationToken ct)
+    {
+        foreach (var entry in index.WithLength(length))
+        {
+            entry.Hash ??= await Hash(entry.Path, ct).ConfigureAwait(false);
+            if (entry.Hash == hash)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Bir hedef klasörün boyut → dosyalar dizini.</summary>
+    private sealed class FolderIndex
+    {
+        private readonly Dictionary<long, List<Entry>> _bySize = [];
+
+        public FolderIndex(string folder)
+        {
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles())
+            {
+                if (!file.Name.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    Add(file.Length, file.FullName, null);
+                }
+            }
+        }
+
+        public IReadOnlyList<Entry> WithLength(long length) => _bySize.TryGetValue(length, out var list) ? list : [];
+
+        public void Add(long length, string path, ulong? hash)
+        {
+            if (!_bySize.TryGetValue(length, out var list))
+            {
+                _bySize[length] = list = [];
+            }
+
+            list.Add(new Entry(path) { Hash = hash });
+        }
+
+        public sealed class Entry(string path)
+        {
+            public string Path { get; } = path;
+
+            public ulong? Hash { get; set; }
+        }
+    }
+
+    private static string FreeName(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        for (var n = 1; File.Exists(path) || File.Exists(path + TempSuffix); n++)
+        {
+            path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)}_{n}{Path.GetExtension(name)}");
+        }
+
+        return path;
+    }
+
+    /// <summary>Bozuk ya da yarım kopya silinmez: çöpe gönderilir.</summary>
+    private void Discard(string temp)
+    {
+        if (!File.Exists(temp))
+        {
+            return;
+        }
+
+        try
+        {
+            trash.MoveToTrash(temp);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            log.Warn($"{temp}: geçici kopya çöpe gönderilemedi; elle kaldırılabilir.", ex);
+        }
+    }
+
+    private sealed class State(int total)
+    {
+        public int Copied { get; set; }
+
+        public int Skipped { get; set; }
+
+        public long Bytes { get; set; }
+
+        public bool Cancelled { get; set; }
+
+        public List<ImportFailure> Failures { get; } = [];
+
+        private readonly Dictionary<string, FolderIndex> _indexes = new(StringComparer.OrdinalIgnoreCase);
+
+        public FolderIndex IndexOf(string folder)
+        {
+            if (!_indexes.TryGetValue(folder, out var index))
+            {
+                _indexes[folder] = index = new FolderIndex(folder);
+            }
+
+            return index;
+        }
+
+        public ImportProgress Snapshot(TimeSpan elapsed, string? current) => new(
+            Copied,
+            Skipped,
+            Failures.Count,
+            total,
+            Bytes,
+            elapsed.TotalSeconds > 0 ? Bytes / 1048576.0 / elapsed.TotalSeconds : 0,
+            current);
+    }
+}

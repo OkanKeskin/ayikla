@@ -15,6 +15,8 @@
     <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
     <KeyBinding Gesture="Escape" Command="{Binding EscapeCommand}" />
     <KeyBinding Gesture="C" Command="{Binding CompareCommand}" />
+    <KeyBinding Gesture="Ctrl+Z" Command="{Binding Actions.UndoCommand}" />
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding Review.ApplyCommand}" />
   </Window.KeyBindings>
 
   <Grid RowDefinitions="48,*,28">
@@ -68,6 +70,14 @@
                   ToolTip.Tip="Küçük resim boyutu"
                   VerticalAlignment="Center"
                   Margin="0,0,12,0" />
+          <Button Command="{Binding Actions.UndoCommand}"
+                  ToolTip.Tip="Son işlemi geri al (Ctrl+Z)"
+                  AutomationProperties.Name="Son işlemi geri al">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:LucideIcon Data="{StaticResource IconUndo}" />
+              <TextBlock Text="Geri al" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Command="{Binding ImportCommand}" ToolTip.Tip="Klasör seç (Ctrl+O)">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconImport}" />
@@ -107,7 +117,7 @@
                      Text="SD kart klasörünü veya fotoğrafları buraya sürükle"
                      HorizontalAlignment="Center" />
           <TextBlock Classes="secondary"
-                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF) ve JPEG desteklenir"
+                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF), JPEG, HEIC / HEIF ve PNG desteklenir"
                      HorizontalAlignment="Center" />
           <Button Classes="accent"
                   Content="Klasör seç…"
@@ -143,6 +153,9 @@
                      HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
+
+      <!-- SD kart içe aktarma katmanı -->
+      <views:ImportView DataContext="{Binding Import}" />
     </Panel>
 
     <!-- Durum çubuğu -->
@@ -150,11 +163,20 @@
             Background="{StaticResource PanelBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,1,0,0">
-      <TextBlock Text="{Binding StatusText}"
-                 Classes="secondary"
-                 FontSize="12"
-                 Margin="16,0"
-                 VerticalAlignment="Center" />
+      <Grid ColumnDefinitions="*,Auto" Margin="16,0">
+        <TextBlock Text="{Binding StatusText}"
+                   Classes="secondary"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <!-- Son dosya işleminin sonucu: yeniden tarama ve analiz durum metnini değiştirse de görünür kalır -->
+        <TextBlock Grid.Column="1"
+                   Text="{Binding Notice}"
+                   FontSize="12"
+                   Foreground="{StaticResource TextBrush}"
+                   VerticalAlignment="Center"
+                   Margin="16,0,0,0" />
+      </Grid>
     </Border>
   </Grid>
 </Window>

@@ -13,14 +13,21 @@ public enum PreviewSource
 
     /// <summary>Kaynak dosyanın kendisi JPEG.</summary>
     JpegFile,
+
+    /// <summary>Kaynak dosyanın kendisi (PNG); baytlar JPEG değil, OpenCV çözer.</summary>
+    ImageFile,
+
+    /// <summary>HEIF (.heic, .heif, .hif) çözülüp JPEG'e dönüştürüldü; yön zaten uygulandı.</summary>
+    HeifDecoded,
 }
 
-/// <summary>Analiz ve küçük resim için kullanılan kodlanmış JPEG önizleme.</summary>
-/// <param name="JpegData">JPEG baytları.</param>
-/// <param name="Width">Döndürülmemiş JPEG genişliği.</param>
-/// <param name="Height">Döndürülmemiş JPEG yüksekliği.</param>
+/// <summary>Analiz ve küçük resim için kullanılan kodlanmış önizleme (çoğunlukla JPEG; PNG kaynakta PNG).</summary>
+/// <param name="JpegData">Kodlanmış görüntü baytları (JPEG ya da PNG; OpenCV ikisini de çözer).</param>
+/// <param name="Width">Döndürülmemiş genişlik.</param>
+/// <param name="Height">Döndürülmemiş yükseklik.</param>
 /// <param name="Source">Önizlemenin nereden alındığı.</param>
-public sealed record PreviewImage(byte[] JpegData, int Width, int Height, PreviewSource Source)
+/// <param name="IsOriented">Pikseller zaten doğru yönde (HEIF): çözücü EXIF yönünü uygulamaz.</param>
+public sealed record PreviewImage(byte[] JpegData, int Width, int Height, PreviewSource Source, bool IsOriented = false)
 {
     public int LongEdge => Math.Max(Width, Height);
 }

@@ -1,0 +1,107 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
+using Microsoft.Win32;
+
+namespace Ayikla.Infrastructure.Actions;
+
+/// <summary>Bir dosya bu sürücüde gerçekten çöpe gidebilir mi (yoksa Windows kalıcı silmeyi önerir)?</summary>
+public interface IRecycleBinPolicy
+{
+    /// <param name="reason">false ise kullanıcıya gösterilecek sebep.</param>
+    bool CanRecycle(string fullPath, long length, out string reason);
+}
+
+/// <summary>
+/// Windows çöp kutusu ayarları (Gezgin'deki "Geri Dönüşüm Kutusu Özellikleri"): sürücü başına
+/// <c>HKCU\…\Explorer\BitBucket\Volume\{GUID}</c> altında <c>NukeOnDelete</c> (1 = dosyalar hemen silinir) ve
+/// <c>MaxCapacity</c> (MB). Ayrıca grup ilkesi <c>NoRecycleFiles</c>. Bunlardan biri dosyanın çöpe gidemeyeceğini
+/// söylüyorsa gönderme reddedilir; Windows'un "kalıcı silinsin mi?" sorusu hiç sorulmaz.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
+{
+    private const string BitBucket = @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket";
+    private const string Policies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+
+    public bool CanRecycle(string fullPath, long length, out string reason)
+    {
+        reason = string.Empty;
+        if (ReadDword(Registry.CurrentUser, Policies, "NoRecycleFiles") == 1 || ReadDword(Registry.LocalMachine, Policies, "NoRecycleFiles") == 1)
+        {
+            reason = "Çöp kutusu bu bilgisayarda ilkeyle kapatılmış; dosya gönderilmedi.";
+            return false;
+        }
+
+        var volume = VolumeGuid(fullPath);
+        var key = volume is null ? null : $@"{BitBucket}\Volume\{volume}";
+
+        var nuke = (key is null ? null : ReadDword(Registry.CurrentUser, key, "NukeOnDelete")) ?? ReadDword(Registry.CurrentUser, BitBucket, "NukeOnDelete");
+        if (nuke == 1)
+        {
+            reason = "Bu sürücüde çöp kutusu kapalı (dosyalar hemen silinir); dosya gönderilmedi.";
+            return false;
+        }
+
+        // MaxCapacity MB cinsindendir; anahtar yoksa Windows varsayılanı (sürücünün ~%5'i) geçerlidir: o da sınırdır.
+        var capacityMb = key is null ? null : ReadDword(Registry.CurrentUser, key, "MaxCapacity");
+        var capacity = capacityMb is > 0 ? capacityMb.Value * 1048576L : DefaultCapacity(fullPath);
+        if (length > capacity)
+        {
+            reason = "Dosya çöp kutusu kapasitesinden büyük; Windows onu kalıcı silerdi, gönderilmedi.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static long DefaultCapacity(string fullPath)
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(fullPath)!).TotalSize / 20;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private static int? ReadDword(RegistryKey hive, string path, string name)
+    {
+        try
+        {
+            using var key = hive.OpenSubKey(path);
+            return key?.GetValue(name) is int value ? value : null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>"C:\" → "{GUID}" (<c>\\?\Volume{GUID}\</c> biçiminden).</summary>
+    private static string? VolumeGuid(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrEmpty(root))
+        {
+            return null;
+        }
+
+        var buffer = new StringBuilder(64);
+        if (!GetVolumeNameForVolumeMountPointW(root, buffer, buffer.Capacity))
+        {
+            return null;
+        }
+
+        var name = buffer.ToString();
+        var start = name.IndexOf('{', StringComparison.Ordinal);
+        var end = name.IndexOf('}', StringComparison.Ordinal);
+        return start >= 0 && end > start ? name[start..(end + 1)] : null;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetVolumeNameForVolumeMountPointW(string volumeMountPoint, StringBuilder volumeName, int bufferLength);
+}

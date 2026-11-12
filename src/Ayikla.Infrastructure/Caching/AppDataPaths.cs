@@ -13,4 +13,7 @@ public sealed class AppDataPaths(string root)
     public string ThumbnailDirectory => Path.Combine(Root, "thumbs");
 
     public string LogDirectory => Path.Combine(Root, "logs");
+
+    /// <summary>İşlem günlükleri (Bölüm 8.3): geri alma için JSON.</summary>
+    public string JournalDirectory => Path.Combine(Root, "journal");
 }

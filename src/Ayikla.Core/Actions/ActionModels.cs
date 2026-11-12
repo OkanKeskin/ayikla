@@ -1,0 +1,85 @@
+using Ayikla.Core.Files;
+using Ayikla.Core.Review;
+
+namespace Ayikla.Core.Actions;
+
+/// <summary>Eleme işlem modu (Bölüm 8.2). Varsayılan: <see cref="MoveToRejectFolder"/>.</summary>
+public enum ActionMode
+{
+    /// <summary>Dosyalara dokunulmaz, yanına .xmp sidecar yazılır (birleştirilerek).</summary>
+    TagXmp,
+
+    /// <summary>Aynı klasördeki "_Elenenler" alt klasörüne taşınır (RAW + JPEG + XMP birlikte).</summary>
+    MoveToRejectFolder,
+
+    /// <summary>İşletim sisteminin çöp kutusuna gönderilir.</summary>
+    MoveToTrash,
+}
+
+public enum ActionKind
+{
+    Reject,
+
+    /// <summary>Seri grubunun önerilen karesi: yalnız XMP modunda yeşil etiket.</summary>
+    Recommend,
+}
+
+/// <summary>Kullanıcının onayladığı bir fotoğraf; RAW + eşlik eden görüntü birlikte işlenir.</summary>
+/// <param name="Reasons">Eleme sebepleri (eşik motorundan); elle elenmişte boş.</param>
+public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons);
+
+public enum JournalStepKind
+{
+    Moved,
+    Trashed,
+    XmpCreated,
+    XmpUpdated,
+}
+
+/// <summary>Günlükteki tek adım; yalnız başarıyla tamamlanan adımlar yazılır.</summary>
+/// <param name="Source">Moved / Trashed: özgün yol. Xmp*: sidecar yolu.</param>
+/// <param name="Destination">Moved: yeni yol. Trashed: çöp konumu (biliniyorsa).</param>
+/// <param name="PreviousContent">XmpUpdated: önceki içerik (geri almada yazılır).</param>
+/// <param name="WrittenContent">Xmp*: bizim yazdığımız içerik (geri almada değişmiş mi kontrolü).</param>
+public sealed record JournalStep(
+    JournalStepKind Kind,
+    string Source,
+    string? Destination,
+    string? PreviousContent,
+    string? WrittenContent,
+    DateTime AtUtc);
+
+/// <summary>Bir uygulama işleminin günlüğü (Bölüm 8.3); JSON olarak uygulama veri klasöründe saklanır.</summary>
+public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode, IReadOnlyList<JournalStep> Steps, bool Undone);
+
+public sealed record ActionFailure(string Path, string Message);
+
+public sealed record ActionResult(ActionJournal Journal, int Processed, IReadOnlyList<ActionFailure> Failures);
+
+public sealed record UndoResult(int Restored, IReadOnlyList<ActionFailure> Failures);
+
+/// <summary>Onaylanan kararları dosyalara uygular ve geri alır (Bölüm 8.2–8.3). Hiçbir dosya kalıcı silinmez.</summary>
+public interface IFileActionService
+{
+    Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct);
+
+    Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct);
+
+    /// <summary>Geri alınmamış en son işlem (uygulama yeniden açıldıktan sonra da); yoksa null.</summary>
+    ActionJournal? LastUndoable();
+}
+
+/// <summary>Çöpe gönderme alındısı; geri yüklemede kullanılır.</summary>
+/// <param name="TrashLocation">Çöpteki konum (biliniyorsa; macOS'ta taşınan yol).</param>
+public sealed record TrashReceipt(string OriginalPath, DateTime TrashedAtUtc, string? TrashLocation);
+
+/// <summary>İşletim sisteminin çöp kutusu (Bölüm 8.2.3); Windows ve macOS için ayrı uygulama.</summary>
+public interface ITrashService
+{
+    TrashReceipt MoveToTrash(string path);
+
+    /// <exception cref="TrashRestoreException">Öğe çöpte bulunamadı ya da geri yüklenemedi.</exception>
+    void Restore(TrashReceipt receipt);
+}
+
+public sealed class TrashRestoreException(string message, Exception? inner = null) : Exception(message, inner);

@@ -113,4 +113,39 @@ public class PhotoGrouperTests
     {
         Assert.Throws<ArgumentException>(() => new PhotoItem(null, null));
     }
+
+    [Fact]
+    public void Pairs_raw_with_heif_companion()
+    {
+        var cr3 = P("a", "IMG_1.CR3");
+        var hif = P("a", "IMG_1.HIF");
+
+        var item = Assert.Single(PhotoGrouper.Group([hif, cr3]));
+
+        Assert.Equal(PhotoKind.RawPlusJpeg, item.Kind);
+        Assert.Equal("CR3 + HIF", item.FormatLabel);
+        Assert.Equal([cr3, hif], item.Files);
+    }
+
+    [Fact]
+    public void Prefers_jpeg_companion_over_heif_and_keeps_the_rest()
+    {
+        var nef = P("a", "IMG_2.NEF");
+        var jpg = P("a", "IMG_2.JPG");
+        var heic = P("a", "IMG_2.HEIC");
+
+        var items = PhotoGrouper.Group([heic, nef, jpg]);
+
+        Assert.Equal(2, items.Count);
+        Assert.Contains(items, i => i.RawPath == nef && i.JpegPath == jpg);
+        Assert.Contains(items, i => i.RawPath is null && i.JpegPath == heic);
+    }
+
+    [Fact]
+    public void Png_and_heif_alone_are_items()
+    {
+        var items = PhotoGrouper.Group([P("a", "ekran.png"), P("a", "telefon.heic")]);
+
+        Assert.Equal(["HEIC", "PNG"], items.Select(i => i.FormatLabel).Order(StringComparer.Ordinal));
+    }
 }
