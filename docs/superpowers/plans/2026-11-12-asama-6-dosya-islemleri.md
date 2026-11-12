@@ -22,6 +22,8 @@
 - İşlem öncesi özet onay: "143 fotoğraf _Elenenler klasörüne taşınacak (87 bulanık, 31 karanlık, 25 göz kapalı). Devam edilsin mi?" Kullanıcı onaylamadan hiçbir dosyaya işlem yapılmaz. `Ctrl+Enter` onaylananları uygular (önce onay penceresi).
 - Kabul: hiçbir kod yolunda `File.Delete` yok; geri alma **tüm modlarda** çalışır; taşı → geri al sonrası dosyalar ve hash'leri birebir aynı.
 
+- **Ek formatlar (kullanıcı isteği, 2026-11-12):** RAW ve JPEG'e ek olarak **PNG** ve **HEIC / HEIF** (`.heic`, `.heif`, `.hif`). Aşama 6 işlemleri bu formatları da kapsar.
+
 ## Review Focus
 
 1. **Geri almada hedef dolu** (aynı adda dosya yeniden oluşmuş): üzerine yazılmaz, o dosya atlanıp raporlanır, diğerleri geri alınır. → Task 3 testi.
@@ -29,6 +31,24 @@
 3. **Bozuk / geçersiz XML sidecar:** üzerine yazılmaz, hata raporlanır, işlem diğer dosyalarla sürer. → Task 2 testi.
 4. **Kart içe aktarmada kopya bozulması:** bozuk kopya "başarılı" sayılmaz, bir kez yeniden denenir; kalıcı hata raporlanır, bozuk kopya hedefte geçerli dosya gibi kalmaz. → Task 5 testi.
 5. **Kısmi başarısızlık** (dosya kilitli / salt okunur): işlem diğer dosyalarla sürer, günlüğe yalnız başarılı adımlar yazılır, geri alma yalnız onları geri alır. → Task 3 testi.
+
+---
+
+### Task 0: PNG ve HEIC / HEIF desteği (kullanıcı isteği)
+
+**Files:**
+- Modify: `src/Ayikla.Core/Files/SupportedFormats.cs`, `PhotoGrouper.cs`, `src/Ayikla.Core/Imaging/PreviewImage.cs`, `src/Ayikla.Imaging/Preview/CompositePreviewExtractor.cs`, `src/Ayikla.Imaging/Analysis/FrameDecoder.cs`, `Directory.Packages.props` (+ `Magick.NET-Q8-x64` **14.17.2**), `THIRD-PARTY-NOTICES.md`, boş durum metni (`MainWindow.axaml`)
+- Create: `src/Ayikla.Imaging/Preview/ImageFilePreviewExtractor.cs`
+- Test: `tests/Ayikla.Core.Tests/Files/SupportedFormatsTests.cs`, `PhotoGrouperTests.cs`, `tests/Ayikla.Imaging.Tests/Preview/ImageFilePreviewExtractorTests.cs`
+
+Kararlar:
+- `SupportedFormats.ImageExtensions` = `.jpg .jpeg .png .heic .heif .hif`; `IsImage`; `IsSupported = IsRaw || IsImage`. RAW ile aynı adlı **görüntü** (JPEG veya HEIF; Canon RAW + HEIF) çift olur; birden çok aday varsa JPEG önce, sonra HEIF, sonra PNG. `PhotoItem.JpegPath` adı korunur, anlamı "eşlik eden görüntü" olarak belgelenir (ruling: geniş yeniden adlandırma yerine).
+- `PreviewSource.ImageFile` (PNG), `PreviewSource.HeifDecoded`; `PreviewImage.IsOriented` (true → çözücü EXIF yönünü uygulamaz; HEIF'te yön dönüşümleri kapsayıcıda olduğundan çözülen pikseller zaten döndürülmüştür — çift döndürme olmasın).
+- PNG: dosyanın kendisi önizlemedir (OpenCV çözer; boyut PNG IHDR'den). HEIF: Magick.NET ile çözülüp tam çözünürlükte JPEG (kalite 92) olarak önizleme yapılır; HEIF okuma desteklenmiyorsa (`MagickFormatInfo`) kalıcı hata "HEIF çözücü yok".
+- Kaynak her zaman `FileAccess.Read, FileShare.Read` ile okunur.
+
+- [ ] **Step 1: Failing testler:** uzantılar (büyük / küçük harf); `IMG_1.CR3 + IMG_1.HIF` → tek öğe `CR3 + HIF`; `IMG_2.NEF + IMG_2.JPG + IMG_2.HEIC` → NEF + JPG çifti, HEIC ayrı öğe; PNG önizleme: 640×480 PNG → `ImageFile`, boyut doğru, `FrameAnalyzer` analiz eder; 16 bit ve alfa kanallı PNG de çözülür; HEIF: Magick.NET HEIC yazabiliyorsa testte üretilen 1200×800 HEIC → `HeifDecoded`, `IsOriented`, boyut doğru, kare çözülür; yazamıyorsa bu test `tests/samples` içindeki bir HEIC örneğiyle `SampleFact` olur (örnek `get-samples.ps1`'e SHA-256 ile eklenir); bozuk HEIC → kalıcı `PreviewExtractionException`.
+- [ ] **Step 2:** FAIL. **Step 3:** Uygula. **Step 4:** PASS (tüm çözüm). Commit: `feat: PNG ve HEIC / HEIF desteği`.
 
 ---
 
