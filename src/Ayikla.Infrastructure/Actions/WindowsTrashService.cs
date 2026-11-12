@@ -31,8 +31,7 @@ public sealed class WindowsTrashService : ITrashService
     public TrashReceipt MoveToTrash(string path)
     {
         var full = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(full);
-        if (string.IsNullOrEmpty(root) || new DriveInfo(root).DriveType != DriveType.Fixed)
+        if (!IsFixedLocal(full))
         {
             throw new InvalidOperationException("Bu sürücüde çöp kutusu yok; dosya gönderilmedi.");
         }
@@ -83,6 +82,20 @@ public sealed class WindowsTrashService : ITrashService
         if (!File.Exists(receipt.OriginalPath))
         {
             throw new TrashRestoreException("Çöp kutusundan geri yükleme tamamlanmadı.");
+        }
+    }
+
+    /// <summary>Sabit yerel sürücü mü? Ağ (UNC) kökünde <see cref="DriveInfo"/> istisna fırlatır: çöp yok sayılır.</summary>
+    private static bool IsFixedLocal(string full)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(full);
+            return !string.IsNullOrEmpty(root) && new DriveInfo(root).DriveType == DriveType.Fixed;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

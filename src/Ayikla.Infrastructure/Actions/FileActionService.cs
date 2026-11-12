@@ -1,19 +1,28 @@
 using System.Text;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
+using Ayikla.Core.Files;
 using Ayikla.Infrastructure.Files;
 
 namespace Ayikla.Infrastructure.Actions;
 
 /// <summary>
 /// Onaylanan kararları dosyalara uygular (Bölüm 8.2) ve geri alır (Bölüm 8.3). Hiçbir dosya kalıcı silinmez: taşınır,
-/// çöpe gönderilir ya da yanına sidecar yazılır. Her başarılı adım günlüğe eklenir; günlük işlem sonunda kaydedilir.
-/// Çıkarılabilir sürücüdeki dosyaya dokunulmaz.
+/// çöpe gönderilir ya da yanına sidecar yazılır. Her başarılı adım günlüğe eklenir; günlük işlem sürerken de diske yazılır
+/// (pencere işlem ortasında kapanırsa yapılanlar geri alınabilsin). Çıkarılabilir sürücüdeki dosyaya dokunulmaz. Tek bir
+/// fotoğraftaki beklenmeyen hata (ağ yolu, izin) yalnız o fotoğrafı başarısız sayar; işlem ve uygulama sürer.
 /// </summary>
-public sealed class FileActionService(OperationJournalStore journal, ITrashService trash, IDriveInfoProvider drives, IAppLog log)
+/// <param name="journalInterval">İşlem sürerken günlüğün yeniden yazılma aralığı; varsayılan 500 ms.</param>
+public sealed class FileActionService(
+    OperationJournalStore journal,
+    ITrashService trash,
+    IDriveInfoProvider drives,
+    IAppLog log,
+    TimeSpan? journalInterval = null)
     : IFileActionService
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private readonly TimeSpan _journalInterval = journalInterval ?? TimeSpan.FromMilliseconds(500);
 
     public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
     {
@@ -36,6 +45,8 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
         var steps = new List<JournalStep>();
         var failures = new List<ActionFailure>();
         var processed = 0;
+        var lastSave = DateTime.MinValue;
+        var savedSteps = 0;
 
         try
         {
@@ -57,12 +68,20 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
                     continue;
                 }
 
-                var error = mode switch
+                string? error;
+                try
                 {
-                    ActionMode.MoveToRejectFolder => Move(request, steps),
-                    ActionMode.MoveToTrash => SendToTrash(request, steps),
-                    _ => Tag(request, steps),
-                };
+                    error = mode switch
+                    {
+                        ActionMode.MoveToRejectFolder => Move(request, steps),
+                        ActionMode.MoveToTrash => SendToTrash(request, steps),
+                        _ => Tag(request, steps),
+                    };
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    error = $"Beklenmeyen hata: {ex.Message}";
+                }
 
                 if (error is null)
                 {
@@ -72,6 +91,13 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
                 {
                     failures.Add(new ActionFailure(request.Item.PrimaryPath, error));
                     log.Warn($"{Path.GetFileName(request.Item.PrimaryPath)}: {error}");
+                }
+
+                if (steps.Count > savedSteps && DateTime.UtcNow - lastSave >= _journalInterval)
+                {
+                    journal.Save(record with { Steps = steps.ToList() });
+                    savedSteps = steps.Count;
+                    lastSave = DateTime.UtcNow;
                 }
             }
         }
@@ -131,7 +157,7 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
                 receipts.Add(trash.MoveToTrash(file));
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             foreach (var receipt in Enumerable.Reverse(receipts))
             {
@@ -139,7 +165,7 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
                 {
                     trash.Restore(receipt);
                 }
-                catch (TrashRestoreException restoreError)
+                catch (Exception restoreError) when (restoreError is not OperationCanceledException)
                 {
                     log.Warn($"{receipt.OriginalPath}: çöpten geri yüklenemedi; çöp kutusundan elle geri alınabilir.", restoreError);
                 }
@@ -155,6 +181,11 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
     private static string? Tag(ActionRequest request, List<JournalStep> steps)
     {
         var path = XmpSidecar.SidecarPath(request.Item);
+        if (!OwnsSidecar(request.Item))
+        {
+            return $"{Path.GetFileName(path)} aynı adlı başka bir fotoğrafa (RAW) ait; o fotoğrafın etiketi değişmesin diye etiketlenmedi.";
+        }
+
         try
         {
             if (File.Exists(path))
@@ -261,16 +292,39 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
                         return "XMP işlemden sonra değişmiş; kaldırılmadı.";
                     }
 
-                    trash.MoveToTrash(step.Source); // bizim oluşturduğumuz sidecar bile silinmez, çöpe gider
+                    RemoveOwnSidecar(step.Source);
                     return null;
 
                 default:
                     return "Bilinmeyen adım.";
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TrashRestoreException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Bizim oluşturduğumuz sidecar bile silinmez: çöpe gider. Çöp yoksa (ağ sürücüsü) yanına
+    /// <c>.ayikla-geri-alindi</c> adıyla kenara alınır; geri alma yine tamamlanır.
+    /// </summary>
+    private void RemoveOwnSidecar(string path)
+    {
+        try
+        {
+            trash.MoveToTrash(path);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var aside = path + ".ayikla-geri-alindi";
+            for (var n = 1; File.Exists(aside); n++)
+            {
+                aside = $"{path}.ayikla-geri-alindi-{n}";
+            }
+
+            File.Move(path, aside);
+            log.Info($"{Path.GetFileName(path)}: çöpe gönderilemedi ({ex.Message}); {Path.GetFileName(aside)} olarak kenara alındı.");
         }
     }
 
@@ -278,12 +332,30 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
     {
         var files = request.Item.Files.ToList();
         var sidecar = XmpSidecar.SidecarPath(request.Item);
-        if (File.Exists(sidecar) && !files.Contains(sidecar, StringComparer.OrdinalIgnoreCase))
+        if (File.Exists(sidecar) && !files.Contains(sidecar, StringComparer.OrdinalIgnoreCase) && OwnsSidecar(request.Item))
         {
             files.Add(sidecar);
         }
 
         return files;
+    }
+
+    /// <summary>
+    /// <c>ad.xmp</c> kimin? Lightroom onu aynı adlı RAW'a bağlar. Öğede (DNG dışı) RAW varsa sidecar onundur; RAW
+    /// yoksa yalnız klasörde aynı adlı başka fotoğraf dosyası yoksa (örn. <c>IMG_2.NEF</c> yanında ayrı öğe
+    /// <c>IMG_2.HEIC</c>) bu öğenindir. Böylece başka bir fotoğrafın düzenlemeleri taşınmaz ya da "elendi" etiketlenmez.
+    /// </summary>
+    private static bool OwnsSidecar(PhotoItem item)
+    {
+        if (item.Files.Any(f => SupportedFormats.IsRaw(f) && !f.EndsWith(".dng", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var own = new HashSet<string>(item.Files, StringComparer.OrdinalIgnoreCase);
+        return !Directory.EnumerateFiles(item.DirectoryPath, Path.GetFileNameWithoutExtension(item.PrimaryPath) + ".*")
+            .Any(f => SupportedFormats.IsSupported(f) && !own.Contains(f)
+                && string.Equals(Path.GetFileNameWithoutExtension(f), Path.GetFileNameWithoutExtension(item.PrimaryPath), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Hedef adlar; çakışmada tüm dosyalar aynı soneki alır (<c>ad_1.ext</c>), çift adları birlikte kalır.</summary>

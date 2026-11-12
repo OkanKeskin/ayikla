@@ -35,7 +35,7 @@ public abstract class ActionTestBase : IDisposable
     }
 
     protected FileActionService Service() =>
-        new(new OperationJournalStore(JournalDirectory), Trash, Drives, NullAppLog.Instance);
+        new(new OperationJournalStore(JournalDirectory), Trash, Drives, NullAppLog.Instance, journalInterval: TimeSpan.Zero);
 
     /// <summary>Rastgele içerikli dosya yazar, içeriği döner.</summary>
     protected byte[] Write(string name, int size = 4096, int seed = 0)
@@ -67,8 +67,20 @@ public abstract class ActionTestBase : IDisposable
         /// <summary>Bu yollar çöpe gönderilemez (örn. kilitli): <see cref="IOException"/>.</summary>
         public Func<string, bool> FailOn { get; set; } = _ => false;
 
+        /// <summary>Verilirse çöpe göndermede bu istisna fırlatılır (ör. ağ yolunda DriveInfo'nun ArgumentException'ı).</summary>
+        public Func<Exception>? Throws { get; set; }
+
+        /// <summary>Her gönderimden önce çağrılır (işlem sürerken günlüğü incelemek için).</summary>
+        public Action<string>? BeforeTrash { get; set; }
+
         public TrashReceipt MoveToTrash(string path)
         {
+            BeforeTrash?.Invoke(path);
+            if (Throws is not null)
+            {
+                throw Throws();
+            }
+
             if (FailOn(path))
             {
                 throw new IOException("Dosya kullanımda.");
