@@ -16,3 +16,6 @@ tests/samples/
 
 # ExifTool (tools/get-exiftool.ps1 ile indirilir)
 tools/exiftool/
+
+# Yayın çıktısı (tools/publish.ps1)
+artifacts/

@@ -6,7 +6,18 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\ayikla.ico</ApplicationIcon>
+    <Version>0.7.0</Version>
+    <Product>Ayıkla</Product>
   </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <!-- Lisans metinleri yayın klasörüne -->
+  <ItemGroup>
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\docs\LICENSES\**\*" LinkBase="LICENSES" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ayikla.Core\Ayikla.Core.csproj" />
     <ProjectReference Include="..\Ayikla.Imaging\Ayikla.Imaging.csproj" />
@@ -19,8 +30,15 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Avalonia.Controls.ItemsRepeater" />
+    <PackageReference Include="Velopack" />
     <PackageReference Include="Avalonia.Diagnostics" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
+  <!-- OpenCV'nin video G/Ç eklentisi (FFmpeg, ~28 MB) kullanılmıyor: yayına girmez -->
+  <Target Name="RemoveUnusedNatives" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('opencv_videoio_ffmpeg'))" />
+    </ItemGroup>
+  </Target>
   <!-- ExifTool yedeği (tools/get-exiftool.ps1 ile indirilir): varsa çıktıya exiftool/ altında kopyalanır -->
   <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\tools\exiftool\exiftool.exe')">
     <None Include="..\..\tools\exiftool\**\*" LinkBase="exiftool" CopyToOutputDirectory="PreserveNewest" Visible="false" />
