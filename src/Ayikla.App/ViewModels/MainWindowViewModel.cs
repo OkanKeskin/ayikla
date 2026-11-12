@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using Avalonia.Threading;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
@@ -72,6 +73,11 @@ public partial class MainWindowViewModel : ObservableObject
             if (e.PropertyName == nameof(ImportViewModel.Message) && Import.Message is { } message)
             {
                 Notice = message;
+            }
+
+            if (e.PropertyName is nameof(ImportViewModel.IsOpen) or nameof(ImportViewModel.IsImporting))
+            {
+                EscapeCommand.NotifyCanExecuteChanged();
             }
         };
         Import.Completed = async folders =>
@@ -266,7 +272,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsAnalyzing))]
     private void StopAnalysis() => _analysis.Stop();
 
-    /// <summary>Esc: önce açık karşılaştırmayı kapatır, değilse analizi durdurur.</summary>
+    /// <summary>Esc sırası: karşılaştırma → içe aktarma katmanı (kopyalama sürmüyorsa) → analizi durdur.</summary>
     [RelayCommand(CanExecute = nameof(CanEscape))]
     private void Escape()
     {
@@ -274,13 +280,124 @@ public partial class MainWindowViewModel : ObservableObject
         {
             Review.Compare.Close();
         }
+        else if (CanCloseImport)
+        {
+            Import.CancelCommand.Execute(null);
+        }
         else
         {
             _analysis.Stop();
         }
     }
 
-    private bool CanEscape() => Review.Compare.IsOpen || IsAnalyzing;
+    private bool CanEscape() => Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
+
+    /// <summary>Kopyalama sürerken Esc katmanı kapatmaz: yarım içe aktarma yanlışlıkla kesilmesin (Durdur düğmesi var).</summary>
+    private bool CanCloseImport => Import.IsOpen && !Import.IsImporting;
+
+    /// <summary>Izgaradaki sütun sayısı (görünüm genişliğe göre atar): aşağı / yukarı ok bu kadar ilerler.</summary>
+    public int GridColumns { get; set; } = 1;
+
+    /// <summary>Ctrl+, : ayarlar açılsın (görünüm açılır paneli gösterir).</summary>
+    public event Action? OpenSettingsRequested;
+
+    /// <summary>
+    /// Klavye kısayolları (Bölüm 9.4). Görünüm tüneldeki KeyDown'ı buraya yönlendirir; true = tuş işlendi. Metin
+    /// kutusu odaktayken yalnız Esc çalışır; içe aktarma katmanı açıkken yalnız Esc (katman ızgarayı örter).
+    /// </summary>
+    public bool HandleKey(Key key, KeyModifiers modifiers, bool textInputFocused)
+    {
+        if (key == Key.Escape && modifiers == KeyModifiers.None)
+        {
+            if (!EscapeCommand.CanExecute(null))
+            {
+                return false;
+            }
+
+            EscapeCommand.Execute(null);
+            return true;
+        }
+
+        if (textInputFocused || Import.IsOpen)
+        {
+            return false;
+        }
+
+        switch (modifiers)
+        {
+            case KeyModifiers.Control:
+                return key switch
+                {
+                    Key.O => Run(ImportCommand),
+                    Key.Z => Run(Actions.UndoCommand),
+                    Key.Enter => Run(Review.ApplyCommand),
+                    Key.OemComma => Raise(OpenSettingsRequested),
+                    _ => false,
+                };
+
+            case KeyModifiers.Control | KeyModifiers.Shift:
+                return key == Key.A && Run(Review.ApproveAllCommand);
+
+            case KeyModifiers.None:
+                break;
+
+            default:
+                return false;
+        }
+
+        switch (key)
+        {
+            case Key.Left:
+                Review.MoveSelection(-1, 0, GridColumns);
+                return true;
+            case Key.Right:
+                Review.MoveSelection(1, 0, GridColumns);
+                return true;
+            case Key.Up:
+                Review.MoveSelection(0, -1, GridColumns);
+                return true;
+            case Key.Down:
+                Review.MoveSelection(0, 1, GridColumns);
+                return true;
+            case Key.P:
+                Review.SetSelectedDecision(ReviewDecision.Keep);
+                return true;
+            case Key.X:
+                Review.SetSelectedDecision(ReviewDecision.Reject);
+                return true;
+            case Key.U:
+                Review.SetSelectedDecision(ReviewDecision.None);
+                return true;
+            case Key.C:
+                Review.OpenCompareForSelection();
+                return true;
+            case >= Key.D1 and <= Key.D7:
+                Review.SelectFilterAt(key - Key.D1);
+                return true;
+            case >= Key.NumPad1 and <= Key.NumPad7:
+                Review.SelectFilterAt(key - Key.NumPad1);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Kısayol eşlendi: komut şu an çalışamasa da tuş yutulur (odaktaki düğmeye düşmesin).</summary>
+    private static bool Run(System.Windows.Input.ICommand command)
+    {
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        return true;
+    }
+
+    private static bool Raise(Action? handler)
+    {
+        handler?.Invoke();
+        return true;
+    }
 
     /// <summary>C: seçili karonun serisini karşılaştır.</summary>
     [RelayCommand]

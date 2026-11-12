@@ -11,13 +11,7 @@
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
 
-  <Window.KeyBindings>
-    <KeyBinding Gesture="Ctrl+O" Command="{Binding ImportCommand}" />
-    <KeyBinding Gesture="Escape" Command="{Binding EscapeCommand}" />
-    <KeyBinding Gesture="C" Command="{Binding CompareCommand}" />
-    <KeyBinding Gesture="Ctrl+Z" Command="{Binding Actions.UndoCommand}" />
-    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding Review.ApplyCommand}" />
-  </Window.KeyBindings>
+  <!-- Klavye kısayolları (Bölüm 9.4) görünüm modelinde: MainWindowViewModel.HandleKey -->
 
   <Grid RowDefinitions="48,*,28">
 
@@ -84,7 +78,7 @@
               <TextBlock Text="İçe aktar" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="icon" ToolTip.Tip="Ayarlar" AutomationProperties.Name="Ayarlar">
+          <Button x:Name="SettingsButton" Classes="icon" ToolTip.Tip="Ayarlar (Ctrl+,)" AutomationProperties.Name="Ayarlar">
             <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">

@@ -351,6 +351,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _session = NewSession();
         _metricsCount = 0;
         _selected = null;
+        OnPropertyChanged(nameof(SelectedTile));
         IsEvaluated = false;
 
         // Yeni klasörde sebep sayıları analiz bitene kadar yok; sebep filtresi açık kalırsa ızgara boş görünür.
@@ -374,6 +375,9 @@ public sealed partial class ReviewViewModel : ObservableObject
         _log.Info($"Eşikler değerlendirildi: {metrics.Count} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
     }
 
+    /// <summary>Seçili karo (klavye kararları, karşılaştırma ve büyük önizleme bunun üzerinde çalışır).</summary>
+    public PhotoTileViewModel? SelectedTile => _selected;
+
     public void Select(PhotoTileViewModel tile)
     {
         if (_selected is not null)
@@ -383,6 +387,67 @@ public sealed partial class ReviewViewModel : ObservableObject
 
         _selected = tile;
         tile.IsSelected = true;
+        OnPropertyChanged(nameof(SelectedTile));
+    }
+
+    /// <summary>
+    /// Ok tuşları (Bölüm 9.4): görünen karolar içinde yatayda bir, dikeyde <paramref name="columns"/> kadar ilerler;
+    /// kenarda durur. Seçim yoksa (ya da seçili karo filtre dışındaysa) ilk karo seçilir.
+    /// </summary>
+    public void MoveSelection(int dx, int dy, int columns)
+    {
+        var tiles = VisibleTiles;
+        if (tiles.Count == 0)
+        {
+            return;
+        }
+
+        columns = Math.Max(1, columns);
+        var index = _selected is null ? -1 : IndexOf(tiles, _selected);
+        var last = tiles.Count - 1;
+        var target = (index, dy) switch
+        {
+            (< 0, _) => 0,
+            (_, 0) => Math.Clamp(index + dx, 0, last),
+            _ when index + (dy * columns) < 0 => index, // ilk satırda yukarı: yerinde kalır
+            _ when index + (dy * columns) > last => last / columns > index / columns ? last : index, // son (kısmi) satıra iner
+            _ => index + (dy * columns),
+        };
+        if (index != target)
+        {
+            Reveal(tiles[target]);
+        }
+    }
+
+    /// <summary>P / X / U: seçili kareye kararı atar (tersine çevirmez; aynı tuşa tekrar basmak kararı korur).</summary>
+    public void SetSelectedDecision(ReviewDecision decision)
+    {
+        if (_selected is { } tile)
+        {
+            SetDecision(tile, decision);
+        }
+    }
+
+    /// <summary>1–7: sol paneldeki filtre (sırasıyla).</summary>
+    public void SelectFilterAt(int index)
+    {
+        if (index >= 0 && index < Filters.Count)
+        {
+            SelectFilter(Filters[index]);
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<PhotoTileViewModel> tiles, PhotoTileViewModel tile)
+    {
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            if (ReferenceEquals(tiles[i], tile))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>Karoyu seçer ve ızgarada gösterir; seçili filtre karoyu gizliyorsa filtre "Tümü"ne döner.</summary>
@@ -400,8 +465,13 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Panel satırındaki Tut / Ele: etkin karara tekrar basmak kararı kaldırır.</summary>
     public void ToggleDecision(PhotoTileViewModel tile, ReviewDecision decision)
     {
+        var next = _session.GetDecision(tile.Item.PrimaryPath) == decision ? ReviewDecision.None : decision;
+        SetDecision(tile, next);
+    }
+
+    private void SetDecision(PhotoTileViewModel tile, ReviewDecision next)
+    {
         var path = tile.Item.PrimaryPath;
-        var next = _session.GetDecision(path) == decision ? ReviewDecision.None : decision;
         var otherBefore = OtherRejectedCount();
 
         _session.SetDecision(path, next);

@@ -1,0 +1,262 @@
+using Avalonia.Input;
+using Ayikla.App.ViewModels;
+using Ayikla.Core;
+using Ayikla.Core.Actions;
+using Ayikla.Core.Caching;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
+using Ayikla.Infrastructure.Analysis;
+using Ayikla.Infrastructure.Files;
+using Ayikla.Infrastructure.Import;
+
+namespace Ayikla.App.Tests;
+
+/// <summary>Bölüm 9.4: fare kullanmadan tüm iş akışı. Tuşlar görünüm modeline yönlendirilir.</summary>
+public class KeyboardTests
+{
+    private sealed class Discovery(int count) : IFileDiscoveryService
+    {
+        public Task<DiscoveryResult> DiscoverAsync(IReadOnlyList<string> paths, CancellationToken ct) => Task.FromResult(
+            new DiscoveryResult(Enumerable.Range(0, count).Select(i => new PhotoItem(null, $@"C:\cekim\IMG_{i:0000}.JPG")).ToList(), 0, []));
+    }
+
+    private sealed class NoThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) => Task.FromResult(new ThumbnailResult(null, PhotoMetadata.Empty, null));
+    }
+
+    private sealed class NoPipeline : IAnalysisPipeline
+    {
+        public Task RunAsync(IReadOnlyList<PhotoItem> items, Action<AnalysisBatch> onBatch, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class RecordingActions : IFileActionService
+    {
+        private ActionJournal? _last;
+
+        public List<(IReadOnlyList<ActionRequest> Requests, ActionMode Mode)> Applied { get; } = [];
+
+        public int Undos { get; private set; }
+
+        public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
+        {
+            Applied.Add((approved, mode));
+            _last = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [], false);
+            return Task.FromResult(new ActionResult(_last, approved.Count, []));
+        }
+
+        public Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct)
+        {
+            Undos++;
+            _last = null;
+            return Task.FromResult(new UndoResult(0, []));
+        }
+
+        public ActionJournal? LastUndoable() => _last;
+    }
+
+    private sealed class NoImport : ICardImportService
+    {
+        public Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct) => Task.FromResult(new ImportPlan(1, 1, 1));
+
+        public Task<ImportResult> ImportAsync(IReadOnlyList<string> sources, string targetRoot, IProgress<ImportProgress>? progress, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class Drives : IDriveInfoProvider
+    {
+        public bool IsRemovable(string path) => path.StartsWith(@"E:\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<(MainWindowViewModel Main, RecordingActions Actions)> OpenAsync(int count = 10)
+    {
+        var actions = new RecordingActions();
+        var main = new MainWindowViewModel(
+            new Discovery(count), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), actions, new NoImport(), new Drives(), NullAppLog.Instance);
+        main.Actions.Confirm = _ => Task.FromResult(true); // onay penceresinde "Devam et"
+        await main.LoadPathsAsync([@"C:\cekim"]);
+        return (main, actions);
+    }
+
+    private static bool Press(MainWindowViewModel main, Key key, KeyModifiers modifiers = KeyModifiers.None, bool text = false) =>
+        main.HandleKey(key, modifiers, text);
+
+    private static int SelectedIndex(MainWindowViewModel main) =>
+        main.Review.SelectedTile is { } tile ? main.Review.VisibleTiles.ToList().IndexOf(tile) : -1;
+
+    [Fact]
+    public async Task Arrow_without_selection_selects_first_tile()
+    {
+        var (main, _) = await OpenAsync();
+
+        Assert.True(Press(main, Key.Right));
+
+        Assert.Equal(0, SelectedIndex(main));
+        Assert.True(main.Review.VisibleTiles[0].IsSelected);
+    }
+
+    [Fact]
+    public async Task Arrows_move_by_one_and_by_column_count_and_stop_at_edges()
+    {
+        var (main, _) = await OpenAsync();
+        main.GridColumns = 4;
+
+        Press(main, Key.Right); // ilk karo
+        Press(main, Key.Right);
+        Assert.Equal(1, SelectedIndex(main));
+
+        Press(main, Key.Down);
+        Assert.Equal(5, SelectedIndex(main));
+
+        Press(main, Key.Down);
+        Press(main, Key.Down);
+        Assert.Equal(9, SelectedIndex(main)); // son karoda durur
+
+        Press(main, Key.Right);
+        Assert.Equal(9, SelectedIndex(main));
+
+        Press(main, Key.Up);
+        Press(main, Key.Up);
+        Press(main, Key.Up);
+        Assert.Equal(1, SelectedIndex(main));
+
+        Press(main, Key.Left);
+        Press(main, Key.Left);
+        Assert.Equal(0, SelectedIndex(main));
+        Assert.False(main.Review.VisibleTiles[1].IsSelected);
+    }
+
+    [Fact]
+    public async Task Down_into_a_partial_last_row_goes_to_the_last_tile()
+    {
+        var (main, _) = await OpenAsync(); // 10 karo, 4 sütun: son satırda 8 ve 9
+        main.GridColumns = 4;
+        main.Review.Reveal(main.Review.VisibleTiles[6]);
+
+        Press(main, Key.Down);
+
+        Assert.Equal(9, SelectedIndex(main));
+    }
+
+    [Fact]
+    public void Arrows_on_empty_list_do_nothing()
+    {
+        var main = new MainWindowViewModel(
+            new Discovery(0), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new RecordingActions(), new NoImport(), new Drives(), NullAppLog.Instance);
+
+        Press(main, Key.Right);
+        Press(main, Key.Down);
+
+        Assert.Null(main.Review.SelectedTile);
+    }
+
+    [Fact]
+    public async Task X_rejects_without_toggling_and_U_clears()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        var tile = main.Review.SelectedTile!;
+
+        Press(main, Key.X);
+        Assert.Equal(ReviewDecision.Reject, tile.Decision);
+
+        Press(main, Key.X);
+        Assert.Equal(ReviewDecision.Reject, tile.Decision); // tersine çevirmez
+
+        Press(main, Key.P);
+        Assert.Equal(ReviewDecision.Keep, tile.Decision);
+
+        Press(main, Key.U);
+        Assert.Equal(ReviewDecision.None, tile.Decision);
+    }
+
+    [Fact]
+    public async Task Decision_keys_are_ignored_while_typing()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+
+        Assert.False(Press(main, Key.X, text: true));
+
+        Assert.Equal(ReviewDecision.None, main.Review.SelectedTile!.Decision);
+    }
+
+    [Fact]
+    public async Task Number_keys_select_filters()
+    {
+        var (main, _) = await OpenAsync();
+
+        Press(main, Key.D2);
+        Assert.Equal("Bulanık", main.Review.SelectedFilter.Label);
+
+        Press(main, Key.NumPad1);
+        Assert.Equal("Tümü", main.Review.SelectedFilter.Label);
+    }
+
+    [Fact]
+    public async Task Escape_closes_import_overlay_but_works_while_typing()
+    {
+        var (main, _) = await OpenAsync();
+        await main.LoadPathsAsync([@"E:\DCIM"]);
+        Assert.True(main.Import.IsOpen);
+
+        Assert.True(Press(main, Key.Escape, text: true));
+
+        Assert.False(main.Import.IsOpen);
+    }
+
+    [Fact]
+    public async Task Other_shortcuts_are_blocked_while_import_overlay_is_open()
+    {
+        var (main, _) = await OpenAsync();
+        await main.LoadPathsAsync([@"E:\DCIM"]);
+
+        Assert.False(Press(main, Key.Right));
+        Assert.Null(main.Review.SelectedTile);
+    }
+
+    [Fact]
+    public async Task Ctrl_shift_A_approves_all_and_plain_A_does_nothing()
+    {
+        var (main, _) = await OpenAsync();
+
+        Assert.False(Press(main, Key.A)); // yanlışlıkla basılıp tüm adaylar elenmesin
+        Assert.True(Press(main, Key.A, KeyModifiers.Control | KeyModifiers.Shift));
+    }
+
+    [Fact]
+    public async Task Ctrl_comma_requests_settings()
+    {
+        var (main, _) = await OpenAsync();
+        var opened = 0;
+        main.OpenSettingsRequested += () => opened++;
+
+        Assert.True(Press(main, Key.OemComma, KeyModifiers.Control));
+
+        Assert.Equal(1, opened);
+    }
+
+    [Fact]
+    public async Task Whole_workflow_without_a_mouse()
+    {
+        var (main, actions) = await OpenAsync(count: 3);
+
+        Press(main, Key.Right); // IMG_0000
+        Press(main, Key.X);
+        Press(main, Key.Right); // IMG_0001
+        Press(main, Key.P);
+        Assert.True(Press(main, Key.Enter, KeyModifiers.Control));
+        await Task.Delay(50);
+
+        var (requests, mode) = Assert.Single(actions.Applied);
+        Assert.Equal(ActionMode.MoveToRejectFolder, mode);
+        var request = Assert.Single(requests);
+        Assert.Equal("IMG_0000", request.Item.BaseName);
+        Assert.Equal(ActionKind.Reject, request.Kind);
+
+        Assert.True(Press(main, Key.Z, KeyModifiers.Control));
+        await Task.Delay(50);
+        Assert.Equal(1, actions.Undos);
+    }
+}

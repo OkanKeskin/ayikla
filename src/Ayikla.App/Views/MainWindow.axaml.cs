@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Ayikla.App.ViewModels;
 
@@ -15,16 +16,45 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
         AddHandler(DragDrop.DropEvent, OnDrop);
+
+        // Tünel: odaktaki düğme / kaydırıcı ok, Enter ve harf tuşlarını yutmadan önce kısayollar işlenir (Bölüm 9.4).
+        AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
     }
 
     private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
+
+    private MainWindowViewModel? _subscribed;
+
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        // Metin girilen alanlar (NumericUpDown dahil) harfleri ve okları kendisi kullanır.
+        var typing = FocusManager?.GetFocusedElement() is TextBox;
+        if (vm.HandleKey(e.Key, e.KeyModifiers, typing))
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnOpenSettingsRequested() => SettingsButton.Flyout?.ShowAt(SettingsButton);
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
 
+        if (_subscribed is not null)
+        {
+            _subscribed.OpenSettingsRequested -= OnOpenSettingsRequested;
+        }
+
+        _subscribed = ViewModel;
         if (ViewModel is { } vm)
         {
+            vm.OpenSettingsRequested += OnOpenSettingsRequested;
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;

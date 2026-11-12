@@ -23,6 +23,24 @@ public partial class PhotoGrid : UserControl
         Repeater.ElementPrepared += (_, e) => (e.Element.DataContext as PhotoTileViewModel)?.Realize();
         Repeater.ElementClearing += (_, e) => (e.Element.DataContext as PhotoTileViewModel)?.Release();
         Repeater.Tapped += OnTapped;
+
+        // Ok tuşlarıyla dikey gezinme için sütun sayısı (Bölüm 9.4).
+        Repeater.SizeChanged += (_, _) => UpdateColumns();
+    }
+
+    /// <summary>UniformGridLayout'un yerleştirdiği sütun sayısı: (genişlik + aralık) / (en küçük hücre + aralık).</summary>
+    private void UpdateColumns()
+    {
+        if (_viewModel is null || Repeater.Layout is not UniformGridLayout layout)
+        {
+            return;
+        }
+
+        var width = Repeater.Bounds.Width;
+        var cell = layout.MinItemWidth + layout.MinColumnSpacing;
+        _viewModel.GridColumns = cell > 0 && width > 0
+            ? Math.Max(1, (int)Math.Floor((width + layout.MinColumnSpacing) / cell))
+            : 1;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -96,5 +114,6 @@ public partial class PhotoGrid : UserControl
 
         layout.MinItemWidth = size;
         layout.MinItemHeight = size + CaptionHeight;
+        UpdateColumns();
     }
 }
