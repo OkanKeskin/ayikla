@@ -12,8 +12,10 @@ namespace Ayikla.Imaging.Analysis;
 /// <item>HoughCircles: içi çevresinden koyu dairesel iris (ek kanıt; kapalı gözün kavisli çizgisi yanıltmasın).</item>
 /// </list>
 /// </summary>
-public sealed class EyeStateAnalyzer : IEyeStateAnalyzer
+public sealed class EyeStateAnalyzer(FaceDetectionOptions? options = null) : IEyeStateAnalyzer
 {
+    private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
+
     public const int ScleraSaturationMax = 50;
     public const int ScleraValueMin = 160;
 
@@ -53,7 +55,7 @@ public sealed class EyeStateAnalyzer : IEyeStateAnalyzer
         return grown & face & new Rect(0, 0, image.Width, image.Height);
     }
 
-    private static EyeMeasure Measure(Mat bgr, Rect region)
+    private EyeMeasure Measure(Mat bgr, Rect region)
     {
         if (region.Width < 4 || region.Height < 4)
         {
@@ -78,13 +80,27 @@ public sealed class EyeStateAnalyzer : IEyeStateAnalyzer
         return new EyeMeasure(sclera, aspect, iris, band, Math.Clamp(openness, 0, 1));
     }
 
-    private static double ScleraRatio(Mat bgr)
+    /// <summary>
+    /// Göz akı: düşük doygunluk ve yüksek parlaklık; ancak ten maskesine giren pikseller sayılmaz. Parlak ışıkta açık ten
+    /// (ör. BGR 200, 220, 240 → S ≈ 42, V = 240) aksi halde göz akı sayılır ve kapalı göz "açık" okunurdu.
+    /// </summary>
+    private double ScleraRatio(Mat bgr)
     {
         using var hsv = new Mat();
         Cv2.CvtColor(bgr, hsv, ColorConversionCodes.BGR2HSV);
-        using var mask = new Mat();
-        Cv2.InRange(hsv, new Scalar(0, 0, ScleraValueMin + 1), new Scalar(180, ScleraSaturationMax - 1, 255), mask);
-        return Cv2.CountNonZero(mask) / (double)(bgr.Width * bgr.Height);
+        using var bright = new Mat();
+        Cv2.InRange(hsv, new Scalar(0, 0, ScleraValueMin + 1), new Scalar(180, ScleraSaturationMax - 1, 255), bright);
+
+        using var ycrcb = new Mat();
+        Cv2.CvtColor(bgr, ycrcb, ColorConversionCodes.BGR2YCrCb);
+        using var skin = new Mat();
+        Cv2.InRange(ycrcb, new Scalar(_options.YMin, _options.CrMin, _options.CbMin), new Scalar(255, _options.CrMax, _options.CbMax), skin);
+
+        using var notSkin = new Mat();
+        Cv2.BitwiseNot(skin, notSkin);
+        using var sclera = new Mat();
+        Cv2.BitwiseAnd(bright, notSkin, sclera);
+        return Cv2.CountNonZero(sclera) / (double)(bgr.Width * bgr.Height);
     }
 
     /// <summary>En koyu ile medyan arasının yarısından koyu piksellerin en büyük bileşeninin yükseklik / genişlik oranı.</summary>

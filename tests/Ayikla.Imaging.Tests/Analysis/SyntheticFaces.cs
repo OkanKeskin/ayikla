@@ -24,12 +24,12 @@ public static class SyntheticFaces
     private static readonly Scalar Lips = new(60, 60, 150);
 
     /// <summary>Yüzü çizer; gerçek göz merkezlerini döner (sol, sağ).</summary>
-    public static (Point Left, Point Right) Draw(Mat canvas, Rect face, EyeState eyes)
+    public static (Point Left, Point Right) Draw(Mat canvas, Rect face, EyeState eyes, Scalar? skin = null)
     {
         var w = face.Width;
         var h = face.Height;
         var center = new Point(face.X + (w / 2), face.Y + (h / 2));
-        Cv2.Ellipse(canvas, center, new Size(w / 2, h / 2), 0, 0, 360, Skin, -1, LineTypes.AntiAlias);
+        Cv2.Ellipse(canvas, center, new Size(w / 2, h / 2), 0, 0, 360, skin ?? Skin, -1, LineTypes.AntiAlias);
 
         var eyeY = face.Y + (int)(0.42 * h);
         var left = new Point(face.X + (int)(0.32 * w), eyeY);
@@ -37,7 +37,7 @@ public static class SyntheticFaces
         foreach (var eye in new[] { left, right })
         {
             DrawBrow(canvas, eye, w);
-            DrawEye(canvas, eye, w, eyes);
+            DrawEye(canvas, eye, w, eyes, skin);
         }
 
         // Burun ve ağız alt yarıda: onay yalnız üst yarıdaki boşluklara bakar.
@@ -47,7 +47,7 @@ public static class SyntheticFaces
     }
 
     /// <summary>Tek göz çizimi (göz analizörü testleri için): <paramref name="faceWidth"/> göz boyutunu belirler.</summary>
-    public static void DrawEye(Mat canvas, Point eye, int faceWidth, EyeState state)
+    public static void DrawEye(Mat canvas, Point eye, int faceWidth, EyeState state, Scalar? skin = null)
     {
         var a = (int)(0.10 * faceWidth); // yarı genişlik
         var b = (int)(0.045 * faceWidth); // yarı yükseklik
@@ -71,7 +71,7 @@ public static class SyntheticFaces
             using var lid = new Mat(canvas.Size(), MatType.CV_8UC1, Scalar.All(0));
             Cv2.Ellipse(lid, eye, new Size(a + 2, b + 2), 0, 0, 360, Scalar.All(255), -1);
             Cv2.Rectangle(lid, new Rect(0, eye.Y, canvas.Width, canvas.Height - eye.Y), Scalar.All(0), -1);
-            canvas.SetTo(Skin, lid);
+            canvas.SetTo(skin ?? Skin, lid);
             Cv2.Line(canvas, new Point(eye.X - a, eye.Y), new Point(eye.X + a, eye.Y), Lid, lidThickness, LineTypes.AntiAlias);
         }
     }

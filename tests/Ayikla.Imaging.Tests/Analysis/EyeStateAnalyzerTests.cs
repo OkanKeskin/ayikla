@@ -13,11 +13,11 @@ public class EyeStateAnalyzerTests
     public static TheoryData<int> FaceWidths => new() { 200, 400, 800 };
 
     /// <summary>Yüzü çizer, yüz bulucuyla bulur (analizör gerçekte bulucunun dikdörtgenlerini alır) ve gözü ölçer.</summary>
-    private EyeResult Measure(int faceWidth, EyeState state, double blurSigma = 0)
+    private EyeResult Measure(int faceWidth, EyeState state, double blurSigma = 0, Scalar? skin = null)
     {
         using var canvas = Canvas(faceWidth * 2, (int)(faceWidth * 2.2));
         var face = new Rect(faceWidth / 2, faceWidth / 3, faceWidth, (int)(faceWidth * 1.3));
-        Draw(canvas, face, state);
+        Draw(canvas, face, state, skin);
         if (blurSigma > 0)
         {
             Cv2.GaussianBlur(canvas, canvas, new Size(0, 0), blurSigma);
@@ -71,6 +71,20 @@ public class EyeStateAnalyzerTests
         var closed = Measure(faceWidth, EyeState.Closed, blurSigma: 1).Openness;
 
         Assert.True(open > closed + 0.3, $"açık {open:F2}, kapalı {closed:F2}");
+    }
+
+    [Theory]
+    [MemberData(nameof(FaceWidths))]
+    public void Fair_skin_in_bright_light_is_not_mistaken_for_sclera(int faceWidth)
+    {
+        // Açık ten, parlak ışık: BGR (200, 220, 240) → S ≈ 42, V = 240; göz akı eşiğini (S < 50, V > 160) de geçer.
+        var fair = new Scalar(200, 220, 240);
+
+        var open = Measure(faceWidth, EyeState.Open, skin: fair).Openness;
+        var closed = Measure(faceWidth, EyeState.Closed, skin: fair).Openness;
+
+        Assert.True(open >= 0.6, $"açık {open:F2}");
+        Assert.True(closed <= 0.25, $"kapalı {closed:F2}");
     }
 
     [Fact]
