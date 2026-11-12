@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Media;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -52,7 +53,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     private bool _hasUndecidedCandidates;
 
     // Hassasiyet ayarları (Bölüm 9.3): kaydırıcı 0 = Düşük, 1 = Orta, 2 = Yüksek. Değişiklik yalnızca eşik motorunu
-    // yeniden çalıştırır (Bölüm 6.7). Bu aşamada kalıcı değil (Aşama 7).
+    // yeniden çalıştırır (Bölüm 6.7). Kalıcıdır: ana görünüm modeli SettingsChanged ile kaydeder.
     [ObservableProperty]
     private bool _blurEnabled = true;
 
@@ -85,7 +86,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _similarEnabled;
 
-    /// <summary>Eleme işlem modu (Bölüm 8.2); varsayılan "_Elenenler" klasörüne taşı. Kalıcı saklama Aşama 7'de.</summary>
+    /// <summary>Eleme işlem modu (Bölüm 8.2); varsayılan "_Elenenler" klasörüne taşı.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsModeXmp), nameof(IsModeMove), nameof(IsModeTrash))]
     [NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
@@ -95,12 +96,130 @@ public sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     private decimal? _segmentGapMinutes = 15;
 
+    // Ten maskesi eşikleri (Bölüm 5.4: "ayarlardan değiştirilebilir olmalı"). Yüz / göz sonuçları analiz sırasında
+    // üretildiği için değişiklik uygulama yeniden açıldığında geçerli olur (önbellek anahtarı değişir, yeniden analiz).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    private int _skinCrMin = 133;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    private int _skinCrMax = 173;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    private int _skinCbMin = 77;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    private int _skinCbMax = 127;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    private int _skinYMin = 50;
+
+    /// <summary>Açılışta yürürlükte olan yüz seçenekleri (analiz bunlarla yapılıyor); ten alanları dışındakiler korunur.</summary>
+    private FaceDetectionOptions _startupFace = new();
+
+    /// <summary>LoadSettings sırasında değişiklik bildirimi (kaydetme) üretilmez.</summary>
+    private bool _loadingSettings;
+
     private int _metricsCount;
 
     private readonly HashSet<ReviewGroupKind> _collapsed = [];
     private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
 
     public bool HasRows => Rows.Count > 0;
+
+    /// <summary>Ayarlardaki ten maskesi alanlarından kurulan yüz seçenekleri (kaydedilen değer).</summary>
+    public FaceDetectionOptions FaceOptions => _startupFace with
+    {
+        CrMin = SkinCrMin,
+        CrMax = SkinCrMax,
+        CbMin = SkinCbMin,
+        CbMax = SkinCbMax,
+        YMin = SkinYMin,
+    };
+
+    /// <summary>Ten maskesi açılıştakinden farklı: "yeniden açınca geçerli olur" notu gösterilir.</summary>
+    public bool SkinChangedSinceStart => FaceOptions != _startupFace;
+
+    /// <summary>Kalıcı bir ayar değişti (kaydırıcı, mod, ten maskesi); ana görünüm modeli kaydeder.</summary>
+    public event Action? SettingsChanged;
+
+    /// <summary>Eşik motorunun kullandığı ayarlar (kaydedilen değer).</summary>
+    public CullSettings CurrentSettings => _settings;
+
+    /// <summary>Açılışta kaydedilmiş ayarları yükler; <paramref name="face"/> bu çalıştırmada yürürlükteki seçeneklerdir.</summary>
+    public void LoadSettings(CullSettings cull, ActionMode mode, FaceDetectionOptions face)
+    {
+        _loadingSettings = true;
+        try
+        {
+            BlurEnabled = cull.Blurry.Enabled;
+            BlurSensitivity = ToSlider(cull.Blurry.Sensitivity);
+            DarkEnabled = cull.Dark.Enabled;
+            DarkSensitivity = ToSlider(cull.Dark.Sensitivity);
+            BrightEnabled = cull.Bright.Enabled;
+            BrightSensitivity = ToSlider(cull.Bright.Sensitivity);
+            ClosedEyesEnabled = cull.ClosedEyes.Enabled;
+            ClosedEyesSensitivity = ToSlider(cull.ClosedEyes.Sensitivity);
+            SimilarEnabled = cull.SimilarEnabled;
+            SegmentGapMinutes = (decimal)Math.Clamp(cull.SegmentGap.TotalMinutes, 1, 240);
+            ActionMode = Enum.IsDefined(mode) ? mode : ActionMode.MoveToRejectFolder;
+
+            _startupFace = face;
+            SkinCrMin = face.CrMin;
+            SkinCrMax = face.CrMax;
+            SkinCbMin = face.CbMin;
+            SkinCbMax = face.CbMax;
+            SkinYMin = face.YMin;
+            OnPropertyChanged(nameof(SkinChangedSinceStart));
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    /// <summary>"Varsayılana dön": ten maskesi Bölüm 5.4 değerlerine.</summary>
+    [RelayCommand]
+    private void ResetSkin()
+    {
+        var defaults = new FaceDetectionOptions();
+        SkinCrMin = defaults.CrMin;
+        SkinCrMax = defaults.CrMax;
+        SkinCbMin = defaults.CbMin;
+        SkinCbMax = defaults.CbMax;
+        SkinYMin = defaults.YMin;
+    }
+
+    partial void OnSkinCrMinChanged(int value) => RaiseSettingsChanged();
+
+    partial void OnSkinCrMaxChanged(int value) => RaiseSettingsChanged();
+
+    partial void OnSkinCbMinChanged(int value) => RaiseSettingsChanged();
+
+    partial void OnSkinCbMaxChanged(int value) => RaiseSettingsChanged();
+
+    partial void OnSkinYMinChanged(int value) => RaiseSettingsChanged();
+
+    partial void OnActionModeChanged(ActionMode value) => RaiseSettingsChanged();
+
+    private void RaiseSettingsChanged()
+    {
+        if (!_loadingSettings)
+        {
+            SettingsChanged?.Invoke();
+        }
+    }
+
+    private static double ToSlider(Sensitivity sensitivity) => sensitivity switch
+    {
+        Sensitivity.Low => 0,
+        Sensitivity.High => 2,
+        _ => 1,
+    };
 
     public string BlurLevelText => LevelText(BlurSensitivity);
 
@@ -386,6 +505,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _session.UpdateSettings(settings);
         Refresh();
         _log.Info($"Eşikler güncellendi: {_metricsCount} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
+        RaiseSettingsChanged();
     }
 
     private static Sensitivity ToSensitivity(double slider) => Math.Round(slider) switch

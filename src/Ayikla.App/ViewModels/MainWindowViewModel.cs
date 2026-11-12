@@ -8,6 +8,7 @@ using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
+using Ayikla.Infrastructure.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -34,17 +35,31 @@ public partial class MainWindowViewModel : ObservableObject
         IFileActionService actions,
         ICardImportService importer,
         IDriveInfoProvider drives,
-        IAppLog log)
+        IAppLog log,
+        ISettingsStore? settings = null,
+        TimeSpan? saveDelay = null)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
         _drives = drives;
         _analysis = new AnalysisSession(analysis);
+        _settingsStore = settings;
+        _saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(300);
         Review = new ReviewViewModel(thresholds, log);
         Actions = new ActionsViewModel(actions, log);
 
         // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
         Import = new ImportViewModel(importer, drives, log);
+
+        RestoreSettings();
+        Review.SettingsChanged += ScheduleSave;
+        Import.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ImportViewModel.TargetRoot))
+            {
+                ScheduleSave();
+            }
+        };
         Actions.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ActionsViewModel.Message))
@@ -96,7 +111,101 @@ public partial class MainWindowViewModel : ObservableObject
 
     private readonly IDriveInfoProvider _drives;
 
+    private readonly ISettingsStore? _settingsStore;
+    private readonly TimeSpan _saveDelay;
+    private readonly Lock _saveLock = new();
+    private AppSettings? _pendingSave;
+    private int _saveGeneration;
+    private bool _restoring;
+
     private IReadOnlyList<string> _loadedPaths = [];
+
+    /// <summary>Kaydedilmiş ayarları kaydırıcılara, moda, küçük resim boyutuna ve içe aktarma hedefine uygular.</summary>
+    private void RestoreSettings()
+    {
+        if (_settingsStore is null)
+        {
+            return;
+        }
+
+        var stored = _settingsStore.Load();
+        _restoring = true;
+        try
+        {
+            Review.LoadSettings(stored.Cull, stored.Mode, stored.Face);
+            TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
+            Import.TargetRoot = stored.ImportTarget;
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
+    private AppSettings SnapshotSettings() => new(
+        AppSettings.CurrentVersion,
+        Review.CurrentSettings,
+        Review.ActionMode,
+        TileSize,
+        Import.TargetRoot,
+        Review.FaceOptions);
+
+    partial void OnTileSizeChanged(double value) => ScheduleSave();
+
+    /// <summary>
+    /// Kaydırıcı sürüklenirken her adımda diske yazılmaz: son değer <see cref="_saveDelay"/> sonra kaydedilir. Anlık
+    /// görüntü arayüz iş parçacığında alınır, yazma arka planda.
+    /// </summary>
+    private void ScheduleSave()
+    {
+        if (_settingsStore is null || _restoring)
+        {
+            return;
+        }
+
+        var snapshot = SnapshotSettings();
+        if (_saveDelay <= TimeSpan.Zero)
+        {
+            _settingsStore.Save(snapshot);
+            return;
+        }
+
+        int generation;
+        lock (_saveLock)
+        {
+            _pendingSave = snapshot;
+            generation = ++_saveGeneration;
+        }
+
+        _ = Task.Delay(_saveDelay).ContinueWith(_ =>
+        {
+            lock (_saveLock)
+            {
+                if (generation != _saveGeneration)
+                {
+                    return; // arkadan yeni bir değişiklik geldi; o kaydedecek
+                }
+            }
+
+            FlushSettings();
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>Bekleyen kaydı hemen yazar (uygulama kapanırken).</summary>
+    public void FlushSettings()
+    {
+        AppSettings? snapshot;
+        lock (_saveLock)
+        {
+            snapshot = _pendingSave;
+            _pendingSave = null;
+        }
+
+        if (snapshot is not null)
+        {
+            _settingsStore?.Save(snapshot);
+        }
+    }
 
     private void AfterFileOperation(ActionMode mode)
     {

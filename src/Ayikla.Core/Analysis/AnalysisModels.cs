@@ -72,6 +72,33 @@ public static class AnalysisVersion
     /// <summary>Analiz algoritması değişince artırılır; eski sonuçlar yeniden hesaplanır.</summary>
     /// <remarks>2: yüz bulma, yüz ağırlıklı keskinlik ve göz açıklığı (Aşama 5).</remarks>
     public const int Current = 2;
+
+    /// <summary>
+    /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /
+    /// göz sonuçları kullanılmaz (yeniden analiz); değişmeyince tam isabet.
+    /// </summary>
+    public static int Key(FaceDetectionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var text = string.Join(
+            ';',
+            options.CrMin, options.CrMax, options.CbMin, options.CbMax, options.YMin,
+            options.MinAreaRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MinAspect.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MaxAspect.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MinFill.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MinEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MaxEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MinEyeAnalysisWidth);
+
+        var hash = 2166136261u; // FNV-1a: süreçler arası kararlı (string.GetHashCode değil)
+        foreach (var c in text)
+        {
+            hash = (hash ^ c) * 16777619u;
+        }
+
+        return (Current * 100000) + (int)(hash % 100000);
+    }
 }
 
 public static class DHash

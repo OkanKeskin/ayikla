@@ -16,4 +16,7 @@ public sealed class AppDataPaths(string root)
 
     /// <summary>İşlem günlükleri (Bölüm 8.3): geri alma için JSON.</summary>
     public string JournalDirectory => Path.Combine(Root, "journal");
+
+    /// <summary>Kalıcı kullanıcı ayarları (JSON).</summary>
+    public string SettingsFile => Path.Combine(Root, "settings.json");
 }

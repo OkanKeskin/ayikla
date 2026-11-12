@@ -129,6 +129,24 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Changing_skin_thresholds_invalidates_cached_analysis()
+    {
+        // Ten maskesi değişince yüz / göz sonuçları geçersiz: yeniden analiz edilmeli. Değişmeyince tam isabet.
+        using (var cache = new SqlitePhotoCache(DatabasePath))
+        {
+            await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+        }
+
+        using (var same = new SqlitePhotoCache(DatabasePath, new FaceDetectionOptions()))
+        {
+            Assert.NotNull(await same.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+        }
+
+        using var changed = new SqlitePhotoCache(DatabasePath, new FaceDetectionOptions(CrMin: 140));
+        Assert.Null(await changed.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Roundtrips_faces_with_eye_measures()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

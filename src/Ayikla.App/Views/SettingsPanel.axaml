@@ -6,7 +6,7 @@
              Width="320">
 
   <!-- Ayarlar (Bölüm 9.3): kategori başına açık / kapalı ve hassasiyet; segment boşluğu.
-       İşlem modu ve XMP seçenekleri Aşama 6'da, kalıcı saklama Aşama 7'de. -->
+       işlem modu ve ten maskesi. Tümü kalıcıdır (settings.json). -->
   <ScrollViewer MaxHeight="720" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="4,4,12,4" Spacing="14">
     <StackPanel Spacing="2">
@@ -126,6 +126,40 @@
                  TextWrapping="Wrap"
                  Text="Hiçbir dosya kalıcı olarak silinmez; her işlem Ctrl+Z ile geri alınabilir." />
     </StackPanel>
+
+    <Border Height="1" Background="{StaticResource BorderBrush}" />
+
+    <!-- Gelişmiş: ten maskesi (Bölüm 5.4, YCrCb). Yüz / göz sonuçları analizde üretilir: yeniden açılışta geçerli. -->
+    <Expander Header="Gelişmiş: ten maskesi" HorizontalAlignment="Stretch" AutomationProperties.Name="Gelişmiş: ten maskesi">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
+                   Text="Yüz bulma için ten rengi aralığı (YCrCb, 0–255). Karışık ışıkta ten rengi kayıyorsa genişletin." />
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+          <TextBlock Text="Cr" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Column="1" Value="{Binding SkinCrMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+                         AutomationProperties.Name="Cr alt" />
+          <TextBlock Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Column="3" Value="{Binding SkinCrMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+                         AutomationProperties.Name="Cr üst" />
+
+          <TextBlock Grid.Row="1" Text="Cb" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding SkinCbMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+                         AutomationProperties.Name="Cb alt" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding SkinCbMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+                         AutomationProperties.Name="Cb üst" />
+
+          <TextBlock Grid.Row="2" Text="Y en az" VerticalAlignment="Center" />
+          <NumericUpDown Grid.Row="2" Grid.Column="3" Value="{Binding SkinYMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="96"
+                         AutomationProperties.Name="Y alt" />
+        </Grid>
+        <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
+                   IsVisible="{Binding SkinChangedSinceStart}"
+                   Text="Değişiklik uygulama yeniden açıldığında geçerli olur ve fotoğraflar yeniden analiz edilir." />
+        <Button Content="Varsayılana dön" Command="{Binding ResetSkinCommand}" HorizontalAlignment="Left"
+                AutomationProperties.Name="Ten maskesini varsayılana döndür" />
+      </StackPanel>
+    </Expander>
   </StackPanel>
   </ScrollViewer>
 </UserControl>

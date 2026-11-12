@@ -15,6 +15,7 @@ using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Caching;
 using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
+using Ayikla.Infrastructure.Settings;
 using OpenCvSharp;
 
 namespace Ayikla.App;
@@ -32,18 +33,26 @@ public partial class App : Application
 
             var paths = AppDataPaths.Default;
             var log = new FileAppLog(paths.LogDirectory);
-            var cache = new SqlitePhotoCache(paths.CacheDatabase);
+
+            // Ten maskesi eşikleri analizi değiştirir: önbellek anahtarı ve analizör aynı seçeneklerle kurulur.
+            var settings = new SettingsStore(paths.SettingsFile, log);
+            var face = settings.Load().Face;
+            var cache = new SqlitePhotoCache(paths.CacheDatabase, face);
             var store = new FileThumbnailStore(paths.ThumbnailDirectory);
             var extractor = CreatePreviewExtractor(log);
             var metadata = new MetadataReader();
             var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
-            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(), cache, cache, store, log);
+            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face), cache, cache, store, log);
 
             var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
             var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
-            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log);
+            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
-            desktop.Exit += (_, _) => cache.Dispose();
+            desktop.Exit += (_, _) =>
+            {
+                viewModel.FlushSettings();
+                cache.Dispose();
+            };
 
             // "Birlikte aç" ve geliştirme için: komut satırında verilen klasör/dosyalar açılışta taranır.
             if (desktop.Args is { Length: > 0 } args)

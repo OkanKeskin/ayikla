@@ -17,9 +17,12 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly int _analysisKey;
 
-    public SqlitePhotoCache(string databasePath)
+    /// <param name="face">Yüz bulma eşikleri: analiz satırlarının anahtarına girer (değişince yeniden analiz).</param>
+    public SqlitePhotoCache(string databasePath, FaceDetectionOptions? face = null)
     {
+        _analysisKey = AnalysisVersion.Key(face ?? new FaceDetectionOptions());
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
         _connectionString = new SqliteConnectionStringBuilder
         {
@@ -123,7 +126,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         command.Parameters.AddWithValue("$path", stamp.Path);
         command.Parameters.AddWithValue("$size", stamp.Size);
         command.Parameters.AddWithValue("$mtime", stamp.LastWriteUtcTicks);
-        command.Parameters.AddWithValue("$version", AnalysisVersion.Current);
+        command.Parameters.AddWithValue("$version", _analysisKey);
 
         await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await r.ReadAsync(ct).ConfigureAwait(false))
@@ -171,7 +174,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             p.AddWithValue("$path", analysis.Stamp.Path);
             p.AddWithValue("$size", analysis.Stamp.Size);
             p.AddWithValue("$mtime", analysis.Stamp.LastWriteUtcTicks);
-            p.AddWithValue("$version", AnalysisVersion.Current);
+            p.AddWithValue("$version", _analysisKey);
             p.AddWithValue("$width", frame.Width);
             p.AddWithValue("$height", frame.Height);
             p.AddWithValue("$sharpness", s.Score);

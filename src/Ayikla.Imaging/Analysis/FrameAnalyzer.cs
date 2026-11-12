@@ -28,8 +28,8 @@ public sealed class FrameAnalyzer(
     /// <summary>Tam çözünürlükte yapılan ikinci çözme sayısı (testler için).</summary>
     internal int FullDecodeCount => Volatile.Read(ref _fullDecodeCount);
 
-    public static FrameAnalyzer CreateDefault() =>
-        new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(), new EyeStateAnalyzer());
+    public static FrameAnalyzer CreateDefault(FaceDetectionOptions? options = null) =>
+        new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(options), new EyeStateAnalyzer(options), options);
 
     public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
     {
