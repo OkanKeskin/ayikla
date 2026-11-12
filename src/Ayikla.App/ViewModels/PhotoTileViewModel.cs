@@ -41,8 +41,12 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     /// <summary>Eşik motorunun bu kare için kararı; aday değilse null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBlurry), nameof(IsDark), nameof(IsBright), nameof(HasIssues))]
+    [NotifyPropertyChangedFor(nameof(IsBlurry), nameof(IsDark), nameof(IsBright), nameof(IsClosedEyes), nameof(IsSimilar), nameof(HasIssues))]
     private Verdict? _verdict;
+
+    /// <summary>Seri grubunun önerilen karesi (⭐ Önerilen).</summary>
+    [ObservableProperty]
+    private bool _isRecommended;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRejected), nameof(IsKept))]
@@ -69,6 +73,10 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     public bool IsDark => Has(CullReason.Dark);
 
     public bool IsBright => Has(CullReason.Bright);
+
+    public bool IsClosedEyes => Has(CullReason.ClosedEyes);
+
+    public bool IsSimilar => Has(CullReason.Similar);
 
     public bool HasIssues => Verdict is not null;
 

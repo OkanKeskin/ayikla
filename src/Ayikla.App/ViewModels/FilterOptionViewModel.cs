@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Ayikla.App.ViewModels;
 
-/// <summary>Sol filtre panelindeki seçenek (Bölüm 9.2): Tümü, Bulanık, Karanlık, Patlak; Aşama 5'in seçenekleri pasif.</summary>
+/// <summary>Sol filtre panelindeki seçenek (Bölüm 9.2): Tümü, sebepler ve Önerilen.</summary>
 public sealed partial class FilterOptionViewModel : ObservableObject
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
@@ -17,27 +17,42 @@ public sealed partial class FilterOptionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    public FilterOptionViewModel(string label, Geometry? icon, CullReason? reason, bool isAvailable, bool hasSeparatorBefore = false)
+    /// <summary>İpucu: kategori kapalıyken nasıl açılacağını söyler.</summary>
+    [ObservableProperty]
+    private string? _toolTip;
+
+    public FilterOptionViewModel(
+        string label,
+        Geometry? icon,
+        CullReason? reason,
+        bool isAvailable = true,
+        bool hasSeparatorBefore = false,
+        bool isRecommendedFilter = false)
     {
         Label = label;
         Icon = icon;
         Reason = reason;
         IsAvailable = isAvailable;
         HasSeparatorBefore = hasSeparatorBefore;
+        IsRecommendedFilter = isRecommendedFilter;
+        _toolTip = isAvailable ? null : "Yakında";
     }
 
     public string Label { get; }
 
     public Geometry? Icon { get; }
 
-    /// <summary>Null: "Tümü" (ya da henüz olmayan bir kategori, bkz. <see cref="IsAvailable"/>).</summary>
+    /// <summary>Sebep filtresi; null ve <see cref="IsRecommendedFilter"/> değilse "Tümü".</summary>
     public CullReason? Reason { get; }
 
     public bool IsAvailable { get; }
 
     public bool HasSeparatorBefore { get; }
 
-    public string? ToolTip => IsAvailable ? null : "Yakında";
+    /// <summary>Seri gruplarının önerilen kareleri (⭐).</summary>
+    public bool IsRecommendedFilter { get; }
+
+    public bool IsAll => Reason is null && !IsRecommendedFilter;
 
     public string CountText => Count?.ToString("N0", Turkish) ?? string.Empty;
 }

@@ -187,6 +187,15 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
   </Style>
+  <Style Selector="Border.badge.recommended > TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource RecommendedBrush}" />
+  </Style>
+  <Style Selector="Border.issue.recommended > c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource RecommendedBrush}" />
+  </Style>
+  <Style Selector="Border.issue.similar > c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+  </Style>
   <Style Selector="Border.badge.pair > TextBlock">
     <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
   </Style>
