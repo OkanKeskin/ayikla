@@ -1,11 +1,11 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
              x:Class="Ayikla.App.Views.PhotoGrid"
              x:DataType="vm:MainWindowViewModel">
 
-  <!-- SanallaÅŸtÄ±rÄ±lmÄ±ÅŸ Ä±zgara (BÃ¶lÃ¼m 7.4): yalnÄ±zca gÃ¶rÃ¼nen hÃ¼creler oluÅŸturulur. -->
+  <!-- Sanallaştırılmış ızgara (Bölüm 7.4): yalnızca görünen hücreler oluşturulur. -->
   <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <ItemsRepeater x:Name="Repeater" ItemsSource="{Binding Review.VisibleTiles}" Margin="12">
       <ItemsRepeater.Layout>
@@ -19,22 +19,22 @@
             <Border Classes="tile" ToolTip.Tip="{Binding ToolTip}">
               <Grid RowDefinitions="*,26">
                 <Panel Margin="6,6,6,0">
-                  <!-- OrtalanmÄ±ÅŸ panel resmin boyutunu alÄ±r: rozetler resmin kÃ¶ÅŸesine oturur -->
+                  <!-- Ortalanmış panel resmin boyutunu alır: rozetler resmin köşesine oturur -->
                   <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Image Source="{Binding Thumbnail}"
                            Stretch="Uniform"
                            Classes.rejected="{Binding IsRejected}" />
 
-                    <!-- Sorun rozetleri (BÃ¶lÃ¼m 9.3): sol alt kÃ¶ÅŸe -->
+                    <!-- Sorun rozetleri (Bölüm 9.3): sol alt köşe -->
                     <StackPanel Orientation="Horizontal"
                                 Spacing="4"
                                 Margin="4"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Bottom">
-                      <Border Classes="issue" IsVisible="{Binding IsBlurry}" ToolTip.Tip="BulanÄ±k">
+                      <Border Classes="issue" IsVisible="{Binding IsBlurry}" ToolTip.Tip="Bulanık">
                         <c:LucideIcon Data="{StaticResource IconFocus}" />
                       </Border>
-                      <Border Classes="issue" IsVisible="{Binding IsDark}" ToolTip.Tip="KaranlÄ±k">
+                      <Border Classes="issue" IsVisible="{Binding IsDark}" ToolTip.Tip="Karanlık">
                         <c:LucideIcon Data="{StaticResource IconMoon}" />
                       </Border>
                       <Border Classes="issue" IsVisible="{Binding IsBright}" ToolTip.Tip="Patlak">
@@ -42,7 +42,7 @@
                       </Border>
                     </StackPanel>
 
-                    <!-- KullanÄ±cÄ± kararÄ±: saÄŸ alt kÃ¶ÅŸe -->
+                    <!-- Kullanıcı kararı: sağ alt köşe -->
                     <Panel Margin="4" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                       <Border Classes="issue reject" IsVisible="{Binding IsRejected}" ToolTip.Tip="Elenecek">
                         <c:LucideIcon Data="{StaticResource IconX}" />

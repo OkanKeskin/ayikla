@@ -1,0 +1,38 @@
+using Ayikla.App.ViewModels;
+using Ayikla.Core;
+using Ayikla.Core.Caching;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
+
+namespace Ayikla.App.Tests;
+
+public class ReviewViewModelTests
+{
+    private sealed class NoThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) =>
+            Task.FromResult(new ThumbnailResult(null, PhotoMetadata.Empty, null));
+    }
+
+    private static List<PhotoTileViewModel> Tiles(string prefix, int count) => Enumerable.Range(0, count)
+        .Select(i => new PhotoTileViewModel(new PhotoItem($@"C:\{prefix}\{i:D4}.NEF", null), new NoThumbnails()))
+        .ToList();
+
+    [Fact]
+    public void New_folder_resets_the_reason_filter_to_all()
+    {
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+        review.Load(Tiles("a", 5));
+        review.SelectFilterCommand.Execute(review.Filters.Single(f => f.Reason == CullReason.Blurry));
+        Assert.Empty(review.VisibleTiles);
+
+        var next = Tiles("b", 7);
+        review.Load(next);
+
+        Assert.Same(review.Filters[0], review.SelectedFilter);
+        Assert.True(review.Filters[0].IsSelected);
+        Assert.False(review.Filters.Single(f => f.Reason == CullReason.Blurry).IsSelected);
+        Assert.Equal(next, review.VisibleTiles);
+    }
+}

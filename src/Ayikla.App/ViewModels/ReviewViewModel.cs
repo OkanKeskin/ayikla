@@ -130,6 +130,9 @@ public sealed partial class ReviewViewModel : ObservableObject
         _metricsCount = 0;
         _selected = null;
         IsEvaluated = false;
+
+        // Yeni klasörde sebep sayıları analiz bitene kadar yok; sebep filtresi açık kalırsa ızgara boş görünür.
+        SelectedFilter = Filters[0];
         Refresh();
     }
 
