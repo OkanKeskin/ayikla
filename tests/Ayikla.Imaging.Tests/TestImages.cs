@@ -20,6 +20,77 @@ public static class TestImages
         return orientation is { } o ? WithExifOrientation(jpeg, o) : jpeg;
     }
 
+    /// <summary>
+    /// Kenar yönleri dağınık (izotropik) sentetik doku: daireler, rastgele açılı çizgiler ve üçgenler.
+    /// Eksene paralel dikdörtgen kullanılmaz; yatay/dikey kenarlar yön ölçümünü yanıltır.
+    /// </summary>
+    public static Mat Texture(int width, int height, int seed = 7)
+    {
+        var random = new Random(seed);
+        var image = new Mat(height, width, MatType.CV_8UC3, new Scalar(128, 128, 128));
+        Scalar Gray() { var v = random.Next(20, 236); return new Scalar(v, v, v); }
+        Point P() => new(random.Next(width), random.Next(height));
+
+        for (var i = 0; i < 260; i++)
+        {
+            switch (i % 3)
+            {
+                case 0:
+                    Cv2.Circle(image, P(), random.Next(4, 60), Gray(), -1, LineTypes.AntiAlias);
+                    break;
+                case 1:
+                    Cv2.Line(image, P(), P(), Gray(), random.Next(1, 5), LineTypes.AntiAlias);
+                    break;
+                default:
+                    var c = P();
+                    Point Near() => new(c.X + random.Next(-70, 71), c.Y + random.Next(-70, 71));
+                    Cv2.FillConvexPoly(image, [c, Near(), Near()], Gray(), LineTypes.AntiAlias);
+                    break;
+            }
+        }
+
+        return image;
+    }
+
+    public static Mat ToGray(Mat bgr)
+    {
+        var gray = new Mat();
+        Cv2.CvtColor(bgr, gray, ColorConversionCodes.BGR2GRAY);
+        return gray;
+    }
+
+    public static Mat GaussianBlurred(Mat source, double sigma)
+    {
+        var result = new Mat();
+        if (sigma <= 0)
+        {
+            source.CopyTo(result);
+        }
+        else
+        {
+            Cv2.GaussianBlur(source, result, new Size(0, 0), sigma);
+        }
+
+        return result;
+    }
+
+    /// <summary>Doğrusal hareket çekirdeği: <paramref name="angleDegrees"/> yönünde (görüntü koordinatlarında, y aşağı) uzunluk boyunca ortalama.</summary>
+    public static Mat MotionBlurred(Mat source, int length, double angleDegrees)
+    {
+        using var kernel = new Mat(length, length, MatType.CV_32F, Scalar.All(0));
+        var center = new Point2f((length - 1) / 2f, (length - 1) / 2f);
+        var radians = angleDegrees * Math.PI / 180;
+        var dx = (float)Math.Cos(radians) * (length - 1) / 2f;
+        var dy = (float)Math.Sin(radians) * (length - 1) / 2f;
+        Cv2.Line(kernel, new Point(center.X - dx, center.Y - dy), new Point(center.X + dx, center.Y + dy), Scalar.All(1), 1);
+        var sum = Cv2.Sum(kernel).Val0;
+        kernel.ConvertTo(kernel, MatType.CV_32F, 1 / sum);
+
+        var result = new Mat();
+        Cv2.Filter2D(source, result, -1, kernel);
+        return result;
+    }
+
     /// <summary>SOI'den hemen sonra yalnızca Orientation etiketi içeren bir APP1/EXIF segmenti ekler.</summary>
     public static byte[] WithExifOrientation(byte[] jpeg, ExifOrientation orientation)
     {

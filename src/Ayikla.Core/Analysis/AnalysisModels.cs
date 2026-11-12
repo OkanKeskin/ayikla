@@ -1,0 +1,73 @@
+using System.Numerics;
+using Ayikla.Core.Caching;
+
+namespace Ayikla.Core.Analysis;
+
+/// <summary>
+/// Bulanıklık türü; yalnızca keskinlik düşük olarak değerlendirildiğinde anlam taşır (Bölüm 5.2). Bilgi amaçlıdır:
+/// gerçek fotoğraflarda hareket vakalarının yaklaşık %95'i ve güçlü odak dışının tamamı doğru etiketlenir; hafif odak
+/// dışı (σ 1–2) yapılı sahnelerde "Motion" okunabilir (bkz. SharpnessAnalyzerTests.Motion_label_accuracy_floor_on_real_photos).
+/// </summary>
+public enum BlurKind
+{
+    /// <summary>Odak dışı: gradyanlar her yönde benzer şekilde zayıflamış.</summary>
+    Defocus,
+
+    /// <summary>Hareket bulanıklığı: gradyanlar tek bir yönde baskın.</summary>
+    Motion,
+}
+
+/// <param name="Score">Kare skoru: en keskin 3 hücrenin Laplacian varyansı ortalaması (yüz varsa ağırlıklı).</param>
+/// <param name="CellScores">6×6 ızgaranın satır öncelikli hücre skorları (odak haritası).</param>
+/// <param name="Directionality">Yön başına ince/kaba ölçek enerji oranının yöne göre değişimi: 1 − min/max (0–1).</param>
+/// <param name="MotionAngleDegrees">Tahmini hareket yönü (0–180°, y aşağı). Bilgi amaçlı: gerçek fotoğrafta ±25° sapabilir.</param>
+public sealed record SharpnessResult(
+    double Score,
+    IReadOnlyList<double> CellScores,
+    int GridSize,
+    double? FaceScore,
+    double Directionality,
+    double MotionAngleDegrees,
+    BlurKind Kind);
+
+public enum ExposureFlag
+{
+    None,
+    Overexposed,
+    Underexposed,
+}
+
+/// <param name="ClippedRatio">Y ≥ 250 piksel oranı.</param>
+/// <param name="DarkRatio">Y ≤ 5 piksel oranı.</param>
+/// <param name="Histogram">256 kutulu Y histogramı.</param>
+/// <param name="Flag">Mutlak uç değer bayrağı (Bölüm 5.3); göreceli kurallar eşik motorundadır.</param>
+public sealed record ExposureResult(
+    double MeanLuma,
+    double ClippedRatio,
+    double DarkRatio,
+    double ClippedRed,
+    double ClippedGreen,
+    double ClippedBlue,
+    IReadOnlyList<int> Histogram,
+    ExposureFlag Flag);
+
+/// <summary>Analiz çözünürlüğündeki (uzun kenar 1024) bir karenin tüm metrikleri.</summary>
+public sealed record FrameAnalysis(SharpnessResult Sharpness, ExposureResult Exposure, ulong DHash, int Width, int Height);
+
+/// <summary>Önbellekte saklanan analiz sonucu.</summary>
+public sealed record PhotoAnalysis(FileStamp Stamp, FrameAnalysis Frame);
+
+/// <summary>Kare analizörünün çıktısı: metrikler ve aynı kareden üretilen küçük resim.</summary>
+public sealed record AnalyzedFrame(FrameAnalysis Analysis, byte[] ThumbnailJpeg);
+
+public static class AnalysisVersion
+{
+    /// <summary>Analiz algoritması değişince artırılır; eski sonuçlar yeniden hesaplanır.</summary>
+    public const int Current = 1;
+}
+
+public static class DHash
+{
+    /// <summary>Hamming mesafesi: farklı bit sayısı (Bölüm 5.6).</summary>
+    public static int Distance(ulong a, ulong b) => BitOperations.PopCount(a ^ b);
+}

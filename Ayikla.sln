@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayikla.Imaging.Tests", "tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayikla.Infrastructure.Tests", "tests\Ayikla.Infrastructure.Tests\Ayikla.Infrastructure.Tests.csproj", "{DC2935FC-6799-42CC-89E0-592E17C02DB6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Ayikla.Benchmark", "src\Ayikla.Benchmark\Ayikla.Benchmark.csproj", "{437E169F-97B2-4A0F-B068-EA3291A7733D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{DC2935FC-6799-42CC-89E0-592E17C02DB6}.Release|x64.Build.0 = Release|Any CPU
 		{DC2935FC-6799-42CC-89E0-592E17C02DB6}.Release|x86.ActiveCfg = Release|Any CPU
 		{DC2935FC-6799-42CC-89E0-592E17C02DB6}.Release|x86.Build.0 = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|x64.Build.0 = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Debug|x86.Build.0 = Debug|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|x64.ActiveCfg = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|x64.Build.0 = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|x86.ActiveCfg = Release|Any CPU
+		{437E169F-97B2-4A0F-B068-EA3291A7733D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,5 +141,6 @@ Global
 		{BFA8DEB6-0B68-49A4-B301-828252353739} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{EB664B6B-D565-4716-945A-13D9A7E89B1D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{DC2935FC-6799-42CC-89E0-592E17C02DB6} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{437E169F-97B2-4A0F-B068-EA3291A7733D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

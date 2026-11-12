@@ -1,2 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Yalnızca yönetilen tipler (Mat, Rect): analizör arayüzleri Bölüm 4'te Mat alır. Yerel çalışma zamanı Imaging'de. -->
+    <PackageReference Include="OpenCvSharp4" />
+  </ItemGroup>
 </Project>

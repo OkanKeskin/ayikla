@@ -10,7 +10,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class FileThumbnailStore(string directory) : IThumbnailStore
 {
-    private const int MoveAttempts = 3;
+    private const int MoveAttempts = 5;
 
     public string GetPath(string photoPath)
     {
@@ -23,7 +23,9 @@ public sealed class FileThumbnailStore(string directory) : IThumbnailStore
     {
         Directory.CreateDirectory(directory);
         var target = GetPath(photoPath);
-        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
+        // Sabit geçici ad: taşıma son denemede de başarısız olursa geride en çok bir .tmp kalır ve bir sonraki
+        // yazmada üzerine yazılır (dosya silinmediği için rastgele adlar birikirdi).
+        var temporary = $"{target}.tmp";
 
         // Önce geçici dosyaya yaz, sonra yerine taşı: okuyan taraf hiçbir zaman yarım dosya görmez.
         await File.WriteAllBytesAsync(temporary, jpeg, ct).ConfigureAwait(false);
@@ -35,9 +37,10 @@ public sealed class FileThumbnailStore(string directory) : IThumbnailStore
                 File.Move(temporary, target, overwrite: true);
                 return;
             }
-            catch (IOException) when (attempt < MoveAttempts)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < MoveAttempts)
             {
-                // Hedef o an arayüz tarafından okunuyor olabilir; kısa bir bekleme yeterli.
+                // Hedef o an ızgara tarafından okunuyor olabilir (FileShare.Read ile açık dosyanın üzerine taşıma
+                // UnauthorizedAccessException verir); kısa bir bekleme yeterli.
                 await Task.Delay(50 * attempt, ct).ConfigureAwait(false);
             }
         }
