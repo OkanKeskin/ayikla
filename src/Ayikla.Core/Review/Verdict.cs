@@ -1,0 +1,46 @@
+using Ayikla.Core.Analysis;
+
+namespace Ayikla.Core.Review;
+
+/// <summary>Eleme sebebi. Aşama 5'te göz kapalı ve benzer kare eklenecek.</summary>
+public enum CullReason
+{
+    Blurry,
+    Dark,
+    Bright,
+}
+
+public enum Confidence
+{
+    Low,
+    Medium,
+    High,
+}
+
+/// <summary>Bir karenin tek bir sebepten aday olması.</summary>
+/// <param name="RawScore">Keskinlikte ham skor, parlaklıkta ortalama luminans.</param>
+/// <param name="ZScore">Segmente göre robust z-skoru (keskinlikte log uzayında).</param>
+/// <param name="Severity">Segmentteki diğer karelerden bu kareden "daha iyi" olanların oranı (0–1).</param>
+/// <param name="IsAbsolute">Mutlak uç değer kuralıyla işaretlendi (Bölüm 5.3).</param>
+/// <param name="BlurKind">Yalnızca bulanıklıkta: hareket / odak dışı.</param>
+/// <param name="Explanation">Kullanıcıya gösterilen açıklama ("Keskinlik bu segmentin %94'ünden düşük").</param>
+public sealed record Finding(
+    CullReason Reason,
+    double RawScore,
+    double ZScore,
+    double Severity,
+    Confidence Confidence,
+    bool IsAbsolute,
+    BlurKind? BlurKind,
+    string Explanation);
+
+/// <param name="Segment">Karenin değerlendirildiği segmentin sırası.</param>
+/// <param name="Findings">Sebepler; sırası Blurry, Dark, Bright.</param>
+public sealed record Verdict(string Path, int Segment, IReadOnlyList<Finding> Findings);
+
+/// <summary>Göreceli eşik motoru (Bölüm 6). Yalnızca önbellekteki metriklerle çalışır, yeniden analiz yapmaz.</summary>
+public interface IThresholdEngine
+{
+    /// <summary>Yalnızca en az bir sebebi olan kareler döner.</summary>
+    IReadOnlyList<Verdict> Evaluate(IReadOnlyList<PhotoMetrics> batch, CullSettings s);
+}
