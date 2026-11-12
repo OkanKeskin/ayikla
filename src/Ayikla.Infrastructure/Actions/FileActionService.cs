@@ -120,12 +120,36 @@ public sealed class FileActionService(OperationJournalStore journal, ITrashServi
         return null;
     }
 
+    /// <summary>Dosyaları (RAW + JPEG + XMP) çöpe gönderir. Çift bölünmez: biri gönderilemezse gönderilenler geri yüklenir.</summary>
     private string? SendToTrash(ActionRequest request, List<JournalStep> steps)
     {
-        _ = request;
-        _ = steps;
-        _ = trash;
-        return "Çöp kutusu modu henüz yok.";
+        var receipts = new List<TrashReceipt>();
+        try
+        {
+            foreach (var file in FilesWithSidecar(request))
+            {
+                receipts.Add(trash.MoveToTrash(file));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            foreach (var receipt in Enumerable.Reverse(receipts))
+            {
+                try
+                {
+                    trash.Restore(receipt);
+                }
+                catch (TrashRestoreException restoreError)
+                {
+                    log.Warn($"{receipt.OriginalPath}: çöpten geri yüklenemedi; çöp kutusundan elle geri alınabilir.", restoreError);
+                }
+            }
+
+            return $"Çöpe gönderilemedi: {ex.Message}";
+        }
+
+        steps.AddRange(receipts.Select(r => new JournalStep(JournalStepKind.Trashed, r.OriginalPath, r.TrashLocation, null, null, r.TrashedAtUtc)));
+        return null;
     }
 
     private static string? Tag(ActionRequest request, List<JournalStep> steps)

@@ -22,7 +22,7 @@ USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## Magick.NET / ImageMagick (HEIC / HEIF çözme)
 
-`Magick.NET-Q8-x64` paketi yalnız HEIC / HEIF dosyalarını çözmek için kullanılır.
+`Magick.NET-Q8-AnyCPU` paketi yalnız HEIC / HEIF dosyalarını çözmek için kullanılır.
 
 - Magick.NET — Apache License 2.0, Copyright Dirk Lemstra (https://github.com/dlemstra/Magick.NET).
 - ImageMagick — ImageMagick License (Apache 2.0 tabanlı), Copyright ImageMagick Studio LLC (https://imagemagick.org/script/license.php).

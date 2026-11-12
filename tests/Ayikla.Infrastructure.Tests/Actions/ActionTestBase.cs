@@ -64,8 +64,16 @@ public abstract class ActionTestBase : IDisposable
     {
         public List<string> Trashed { get; } = [];
 
+        /// <summary>Bu yollar çöpe gönderilemez (örn. kilitli): <see cref="IOException"/>.</summary>
+        public Func<string, bool> FailOn { get; set; } = _ => false;
+
         public TrashReceipt MoveToTrash(string path)
         {
+            if (FailOn(path))
+            {
+                throw new IOException("Dosya kullanımda.");
+            }
+
             var target = Path.Combine(folder, $"{Guid.NewGuid():N}{Path.GetExtension(path)}");
             File.Move(path, target);
             Trashed.Add(path);
