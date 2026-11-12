@@ -24,7 +24,8 @@ public static class FrameDecoder
         }
 
         using var scaled = Resize(decoded, longEdge);
-        return Orient(scaled, orientation);
+        // HEIF gibi kaynaklarda yön çözülürken uygulanmıştır; EXIF yönü bir kez daha uygulanırsa görüntü iki kez döner.
+        return Orient(scaled, preview.IsOriented ? ExifOrientation.Normal : orientation);
     }
 
     /// <summary>Uzun kenarı <paramref name="longEdge"/>'e küçültür; asla büyütmez (o durumda kopya döner).</summary>

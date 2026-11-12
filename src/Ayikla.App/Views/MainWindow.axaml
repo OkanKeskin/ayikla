@@ -107,7 +107,7 @@
                      Text="SD kart klasörünü veya fotoğrafları buraya sürükle"
                      HorizontalAlignment="Center" />
           <TextBlock Classes="secondary"
-                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF) ve JPEG desteklenir"
+                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF), JPEG, HEIC / HEIF ve PNG desteklenir"
                      HorizontalAlignment="Center" />
           <Button Classes="accent"
                   Content="Klasör seç…"
