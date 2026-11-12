@@ -114,6 +114,27 @@ public class CardImportServiceTests : ActionTestBase
     }
 
     [Fact]
+    public async Task Same_size_raw_files_are_hashed_once_each_not_quadratically()
+    {
+        // Sıkıştırılmamış ARW / NEF / RAF aynı boyuttadır: her dosya için hedefteki tüm aynı boyutlu dosyalar yeniden
+        // hash'lenirse 1.000 kare ~500.000 hash demektir.
+        for (var i = 0; i < 30; i++)
+        {
+            OnCard($"DSC_{i:D4}.ARW", Day1, size: 8 * 1024);
+        }
+
+        var calls = 0;
+        var importer = new CardImportService(
+            new FileDiscoveryService(), new NoExif(), new FileCopier(), Trash, NullAppLog.Instance,
+            hasher: (path, ct) => { Interlocked.Increment(ref calls); return FileHasher.XxHash64Async(path, ct); });
+
+        var result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(30, result.Copied);
+        Assert.Equal(60, calls); // dosya başına: kaynak + kopya doğrulaması
+    }
+
+    [Fact]
     public async Task Second_import_skips_identical_files()
     {
         OnCard("IMG_0001.CR3", Day1);

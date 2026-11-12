@@ -18,9 +18,14 @@ public sealed class CardImportService(
     IMetadataReader metadata,
     IFileCopier copier,
     ITrashService trash,
-    IAppLog log) : ICardImportService
+    IAppLog log,
+    Func<string, CancellationToken, Task<ulong>>? hasher = null) : ICardImportService
 {
     public const string TempSuffix = ".ayikla-kopya";
+
+    private readonly Func<string, CancellationToken, Task<ulong>> _hash = hasher ?? FileHasher.XxHash64Async;
+
+    private Task<ulong> Hash(string path, CancellationToken ct) => _hash(path, ct);
 
     /// <summary>Kaynaktaki fotoğraf / dosya sayısı ve toplam boyut; hiçbir şey kopyalanmaz.</summary>
     public async Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct)
@@ -80,10 +85,11 @@ public sealed class CardImportService(
 
     private async Task ImportFileAsync(string source, string folder, State state, CancellationToken ct)
     {
-        var sourceHash = await FileHasher.XxHash64Async(source, ct).ConfigureAwait(false);
+        var sourceHash = await Hash(source, ct).ConfigureAwait(false);
         var length = new FileInfo(source).Length;
 
-        if (await AlreadyThereAsync(folder, length, sourceHash, ct).ConfigureAwait(false))
+        var index = state.IndexOf(folder);
+        if (await AlreadyThereAsync(index, length, sourceHash, ct).ConfigureAwait(false))
         {
             state.Skipped++;
             return;
@@ -96,9 +102,10 @@ public sealed class CardImportService(
             for (var attempt = 1; attempt <= 2; attempt++)
             {
                 await copier.CopyAsync(source, temp, ct).ConfigureAwait(false);
-                if (await FileHasher.XxHash64Async(temp, ct).ConfigureAwait(false) == sourceHash)
+                if (await Hash(temp, ct).ConfigureAwait(false) == sourceHash)
                 {
                     File.Move(temp, destination);
+                    index.Add(length, destination, sourceHash); // hash'i biliniyor: bir daha okunmaz
                     state.Copied++;
                     state.Bytes += length;
                     return;
@@ -122,20 +129,59 @@ public sealed class CardImportService(
         }
     }
 
-    /// <summary>Hedef gün klasöründe aynı boyutlu dosyalardan biri aynı hash'e sahip mi?</summary>
-    private static async Task<bool> AlreadyThereAsync(string folder, long length, ulong hash, CancellationToken ct)
+    /// <summary>
+    /// Hedef gün klasöründe aynı boyutlu dosyalardan biri aynı hash'e sahip mi? Klasör bir kez listelenir; var olan
+    /// dosyaların hash'i gerektiğinde bir kez hesaplanıp saklanır, bu içe aktarmada kopyalananlarınki zaten bilinir.
+    /// Sıkıştırılmamış RAW'larda (hepsi aynı boyut) karesel okumayı önler.
+    /// </summary>
+    private async Task<bool> AlreadyThereAsync(FolderIndex index, long length, ulong hash, CancellationToken ct)
     {
-        foreach (var candidate in new DirectoryInfo(folder).EnumerateFiles())
+        foreach (var entry in index.WithLength(length))
         {
-            if (candidate.Length == length
-                && !candidate.Name.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase)
-                && await FileHasher.XxHash64Async(candidate.FullName, ct).ConfigureAwait(false) == hash)
+            entry.Hash ??= await Hash(entry.Path, ct).ConfigureAwait(false);
+            if (entry.Hash == hash)
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Bir hedef klasörün boyut → dosyalar dizini.</summary>
+    private sealed class FolderIndex
+    {
+        private readonly Dictionary<long, List<Entry>> _bySize = [];
+
+        public FolderIndex(string folder)
+        {
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles())
+            {
+                if (!file.Name.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    Add(file.Length, file.FullName, null);
+                }
+            }
+        }
+
+        public IReadOnlyList<Entry> WithLength(long length) => _bySize.TryGetValue(length, out var list) ? list : [];
+
+        public void Add(long length, string path, ulong? hash)
+        {
+            if (!_bySize.TryGetValue(length, out var list))
+            {
+                _bySize[length] = list = [];
+            }
+
+            list.Add(new Entry(path) { Hash = hash });
+        }
+
+        public sealed class Entry(string path)
+        {
+            public string Path { get; } = path;
+
+            public ulong? Hash { get; set; }
+        }
     }
 
     private static string FreeName(string folder, string name)
@@ -178,6 +224,18 @@ public sealed class CardImportService(
         public bool Cancelled { get; set; }
 
         public List<ImportFailure> Failures { get; } = [];
+
+        private readonly Dictionary<string, FolderIndex> _indexes = new(StringComparer.OrdinalIgnoreCase);
+
+        public FolderIndex IndexOf(string folder)
+        {
+            if (!_indexes.TryGetValue(folder, out var index))
+            {
+                _indexes[folder] = index = new FolderIndex(folder);
+            }
+
+            return index;
+        }
 
         public ImportProgress Snapshot(TimeSpan elapsed, string? current) => new(
             Copied,
