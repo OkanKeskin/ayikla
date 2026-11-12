@@ -1,0 +1,288 @@
+using System.Text;
+using Ayikla.Core;
+using Ayikla.Core.Actions;
+using Ayikla.Infrastructure.Files;
+
+namespace Ayikla.Infrastructure.Actions;
+
+/// <summary>
+/// Onaylanan kararları dosyalara uygular (Bölüm 8.2) ve geri alır (Bölüm 8.3). Hiçbir dosya kalıcı silinmez: taşınır,
+/// çöpe gönderilir ya da yanına sidecar yazılır. Her başarılı adım günlüğe eklenir; günlük işlem sonunda kaydedilir.
+/// Çıkarılabilir sürücüdeki dosyaya dokunulmaz.
+/// </summary>
+public sealed class FileActionService(OperationJournalStore journal, ITrashService trash, IDriveInfoProvider drives, IAppLog log)
+    : IFileActionService
+{
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(approved);
+        return Task.Run(() => Apply(approved, mode, ct), CancellationToken.None);
+    }
+
+    public Task<UndoResult> UndoAsync(ActionJournal toUndo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(toUndo);
+        return Task.Run(() => Undo(toUndo), CancellationToken.None);
+    }
+
+    public ActionJournal? LastUndoable() =>
+        journal.LoadAll().Where(j => !j.Undone && j.Steps.Count > 0).OrderByDescending(j => j.StartedUtc).FirstOrDefault();
+
+    private ActionResult Apply(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
+    {
+        var record = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [], false);
+        var steps = new List<JournalStep>();
+        var failures = new List<ActionFailure>();
+        var processed = 0;
+
+        try
+        {
+            foreach (var request in approved)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    break; // yapılanlar günlüğe yazılır, geri alınabilir
+                }
+
+                if (request.Kind == ActionKind.Recommend && mode != ActionMode.TagXmp)
+                {
+                    continue; // önerilen kare yalnız XMP'de yeşil etiket alır
+                }
+
+                if (request.Item.Files.Any(drives.IsRemovable))
+                {
+                    failures.Add(new ActionFailure(request.Item.PrimaryPath, "Çıkarılabilir sürücüdeki dosyaya işlem yapılmaz."));
+                    continue;
+                }
+
+                var error = mode switch
+                {
+                    ActionMode.MoveToRejectFolder => Move(request, steps),
+                    ActionMode.MoveToTrash => SendToTrash(request, steps),
+                    _ => Tag(request, steps),
+                };
+
+                if (error is null)
+                {
+                    processed++;
+                }
+                else
+                {
+                    failures.Add(new ActionFailure(request.Item.PrimaryPath, error));
+                    log.Warn($"{Path.GetFileName(request.Item.PrimaryPath)}: {error}");
+                }
+            }
+        }
+        finally
+        {
+            record = record with { Steps = steps };
+            if (steps.Count > 0)
+            {
+                journal.Save(record);
+            }
+        }
+
+        log.Info($"İşlem {record.Id:N} ({mode}): {processed} fotoğraf, {steps.Count} adım, {failures.Count} hata");
+        return new ActionResult(record, processed, failures);
+    }
+
+    /// <summary>Dosyaları (RAW + JPEG + XMP) "_Elenenler"e taşır. Çift bölünmez: bir dosya taşınamazsa taşınanlar geri döner.</summary>
+    private static string? Move(ActionRequest request, List<JournalStep> steps)
+    {
+        var files = FilesWithSidecar(request);
+        var folder = Path.Combine(request.Item.DirectoryPath, AppConstants.RejectFolderName);
+        var targets = FreeTargets(folder, files);
+        var done = new List<(string From, string To)>();
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            foreach (var (from, to) in files.Zip(targets))
+            {
+                File.Move(from, to);
+                done.Add((from, to));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            foreach (var (from, to) in Enumerable.Reverse(done))
+            {
+                File.Move(to, from); // çift bölünmesin
+            }
+
+            return $"Taşınamadı: {ex.Message}";
+        }
+
+        var now = DateTime.UtcNow;
+        steps.AddRange(done.Select(d => new JournalStep(JournalStepKind.Moved, d.From, d.To, null, null, now)));
+        return null;
+    }
+
+    private string? SendToTrash(ActionRequest request, List<JournalStep> steps)
+    {
+        _ = request;
+        _ = steps;
+        _ = trash;
+        return "Çöp kutusu modu henüz yok.";
+    }
+
+    private static string? Tag(ActionRequest request, List<JournalStep> steps)
+    {
+        var path = XmpSidecar.SidecarPath(request.Item);
+        try
+        {
+            if (File.Exists(path))
+            {
+                var previous = File.ReadAllText(path);
+                var merged = XmpSidecar.Merge(previous, request.Kind);
+                WriteAtomic(path, merged);
+                steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
+            }
+            else
+            {
+                var created = XmpSidecar.Create(request.Kind);
+                WriteAtomic(path, created);
+                steps.Add(new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow));
+            }
+
+            return null;
+        }
+        catch (XmpFormatException ex)
+        {
+            return $"XMP birleştirilemedi, dosyaya dokunulmadı: {ex.Message}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"XMP yazılamadı: {ex.Message}";
+        }
+    }
+
+    private UndoResult Undo(ActionJournal toUndo)
+    {
+        if (toUndo.Undone)
+        {
+            return new UndoResult(0, [new ActionFailure(string.Empty, "Bu işlem zaten geri alındı.")]);
+        }
+
+        var restored = 0;
+        var failures = new List<ActionFailure>();
+        foreach (var step in Enumerable.Reverse(toUndo.Steps))
+        {
+            var error = UndoStep(step);
+            if (error is null)
+            {
+                restored++;
+            }
+            else
+            {
+                failures.Add(new ActionFailure(step.Source, error));
+                log.Warn($"Geri alma: {Path.GetFileName(step.Source)}: {error}");
+            }
+        }
+
+        journal.Save(toUndo with { Undone = true });
+        log.Info($"İşlem {toUndo.Id:N} geri alındı: {restored} adım, {failures.Count} hata");
+        return new UndoResult(restored, failures);
+    }
+
+    private string? UndoStep(JournalStep step)
+    {
+        try
+        {
+            switch (step.Kind)
+            {
+                case JournalStepKind.Moved:
+                    if (File.Exists(step.Source))
+                    {
+                        return "Özgün konumda artık başka bir dosya var; üzerine yazılmadı.";
+                    }
+
+                    if (step.Destination is null || !File.Exists(step.Destination))
+                    {
+                        return "Taşınan dosya bulunamadı.";
+                    }
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(step.Source)!);
+                    File.Move(step.Destination, step.Source);
+                    return null;
+
+                case JournalStepKind.Trashed:
+                    if (File.Exists(step.Source))
+                    {
+                        return "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
+                    }
+
+                    trash.Restore(new TrashReceipt(step.Source, step.AtUtc, step.Destination));
+                    return null;
+
+                case JournalStepKind.XmpUpdated:
+                    if (!File.Exists(step.Source) || File.ReadAllText(step.Source) != step.WrittenContent)
+                    {
+                        return "XMP işlemden sonra değişmiş; üzerine yazılmadı.";
+                    }
+
+                    WriteAtomic(step.Source, step.PreviousContent ?? string.Empty);
+                    return null;
+
+                case JournalStepKind.XmpCreated:
+                    if (!File.Exists(step.Source))
+                    {
+                        return null; // zaten yok
+                    }
+
+                    if (File.ReadAllText(step.Source) != step.WrittenContent)
+                    {
+                        return "XMP işlemden sonra değişmiş; kaldırılmadı.";
+                    }
+
+                    trash.MoveToTrash(step.Source); // bizim oluşturduğumuz sidecar bile silinmez, çöpe gider
+                    return null;
+
+                default:
+                    return "Bilinmeyen adım.";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TrashRestoreException)
+        {
+            return ex.Message;
+        }
+    }
+
+    private static List<string> FilesWithSidecar(ActionRequest request)
+    {
+        var files = request.Item.Files.ToList();
+        var sidecar = XmpSidecar.SidecarPath(request.Item);
+        if (File.Exists(sidecar) && !files.Contains(sidecar, StringComparer.OrdinalIgnoreCase))
+        {
+            files.Add(sidecar);
+        }
+
+        return files;
+    }
+
+    /// <summary>Hedef adlar; çakışmada tüm dosyalar aynı soneki alır (<c>ad_1.ext</c>), çift adları birlikte kalır.</summary>
+    private static List<string> FreeTargets(string folder, IReadOnlyList<string> files)
+    {
+        for (var n = 0; ; n++)
+        {
+            var targets = files
+                .Select(f => Path.Combine(folder, n == 0
+                    ? Path.GetFileName(f)
+                    : $"{Path.GetFileNameWithoutExtension(f)}_{n}{Path.GetExtension(f)}"))
+                .ToList();
+            if (!targets.Any(File.Exists))
+            {
+                return targets;
+            }
+        }
+    }
+
+    private static void WriteAtomic(string path, string content)
+    {
+        var temp = path + ".ayikla-tmp";
+        File.WriteAllText(temp, content, Utf8NoBom);
+        File.Move(temp, path, overwrite: true);
+    }
+}
