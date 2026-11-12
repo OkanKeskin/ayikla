@@ -6,6 +6,7 @@ using Ayikla.App.ViewModels;
 using Ayikla.App.Views;
 using Ayikla.Core;
 using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
 using Ayikla.Imaging.Analysis;
 using Ayikla.Imaging.Metadata;
 using Ayikla.Imaging.Preview;
@@ -36,7 +37,7 @@ public partial class App : Application
             var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
             var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(), cache, cache, store, log);
 
-            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis);
+            var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), log);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) => cache.Dispose();
 

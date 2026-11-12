@@ -6,4 +6,16 @@
   <StreamGeometry x:Key="IconImageOff">M2 2 L22 22 M10.41 10.41 A2 2 0 1 1 7.58 7.58 M13.5 13.5 L6 21 M18 12 L21 15 M3.59 3.59 A1.99 1.99 0 0 0 3 5 V19 A2 2 0 0 0 5 21 H19 C19.55 21 20.052 20.78 20.41 20.41 M21 15 V5 A2 2 0 0 0 19 3 H9</StreamGeometry>
   <StreamGeometry x:Key="IconStop">M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z</StreamGeometry>
   <StreamGeometry x:Key="IconSettings">M12.22 2 H11.78 A2 2 0 0 0 9.78 4 V4.18 A2 2 0 0 1 8.78 5.91 L8.35 6.16 A2 2 0 0 1 6.35 6.16 L6.2 6.08 A2 2 0 0 0 3.47 6.81 L3.25 7.19 A2 2 0 0 0 3.98 9.92 L4.13 10.02 A2 2 0 0 1 5.13 11.74 V12.25 A2 2 0 0 1 4.13 13.99 L3.98 14.08 A2 2 0 0 0 3.25 16.81 L3.47 17.19 A2 2 0 0 0 6.2 17.92 L6.35 17.84 A2 2 0 0 1 8.35 17.84 L8.78 18.09 A2 2 0 0 1 9.78 19.82 V20 A2 2 0 0 0 11.78 22 H12.22 A2 2 0 0 0 14.22 20 V19.82 A2 2 0 0 1 15.22 18.09 L15.65 17.84 A2 2 0 0 1 17.65 17.84 L17.8 17.92 A2 2 0 0 0 20.53 17.19 L20.75 16.8 A2 2 0 0 0 20.02 14.07 L19.87 13.99 A2 2 0 0 1 18.87 12.25 V11.75 A2 2 0 0 1 19.87 10.01 L20.02 9.92 A2 2 0 0 0 20.75 7.19 L20.53 6.81 A2 2 0 0 0 17.8 6.08 L17.65 6.16 A2 2 0 0 1 15.65 6.16 L15.22 5.91 A2 2 0 0 1 14.22 4.18 V4 A2 2 0 0 0 12.22 2 Z M15 12 A3 3 0 1 1 9 12 A3 3 0 1 1 15 12 Z</StreamGeometry>
+  <!-- Aşama 4: sorun rozetleri ve filtreler (Bölüm 9.3: bulanık, güneş, ay, göz, katmanlar) -->
+  <StreamGeometry x:Key="IconFocus">M15 12 A3 3 0 1 1 9 12 A3 3 0 1 1 15 12 Z M3 7 V5 A2 2 0 0 1 5 3 H7 M17 3 H19 A2 2 0 0 1 21 5 V7 M21 17 V19 A2 2 0 0 1 19 21 H17 M7 21 H5 A2 2 0 0 1 3 19 V17</StreamGeometry>
+  <StreamGeometry x:Key="IconSun">M16 12 A4 4 0 1 1 8 12 A4 4 0 1 1 16 12 Z M12 2 V4 M12 20 V22 M4.93 4.93 L6.34 6.34 M17.66 17.66 L19.07 19.07 M2 12 H4 M20 12 H22 M6.34 17.66 L4.93 19.07 M19.07 4.93 L17.66 6.34</StreamGeometry>
+  <StreamGeometry x:Key="IconMoon">M12 3 A6 6 0 0 0 21 12 A9 9 0 1 1 12 3 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconEye">M2.06 12.35 A1 1 0 0 1 2.06 11.65 A10.75 10.75 0 0 1 21.94 11.65 A1 1 0 0 1 21.94 12.35 A10.75 10.75 0 0 1 2.06 12.35 Z M15 12 A3 3 0 1 1 9 12 A3 3 0 1 1 15 12 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconLayers">M12.83 2.18 A2 2 0 0 0 11.17 2.18 L2.6 6.08 A1 1 0 0 0 2.6 7.91 L11.18 11.82 A2 2 0 0 0 12.84 11.82 L21.42 7.92 A1 1 0 0 0 21.42 6.09 Z M2 12 L11.17 16.17 A2 2 0 0 0 12.83 16.17 L22 12 M2 17 L11.17 21.17 A2 2 0 0 0 12.83 21.17 L22 17</StreamGeometry>
+  <StreamGeometry x:Key="IconStar">M12 2 L15.09 8.26 L22 9.27 L17 14.14 L18.18 21.02 L12 17.77 L5.82 21.02 L7 14.14 L2 9.27 L8.91 8.26 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconLayoutGrid">M4 3 H9 A1 1 0 0 1 10 4 V9 A1 1 0 0 1 9 10 H4 A1 1 0 0 1 3 9 V4 A1 1 0 0 1 4 3 Z M15 3 H20 A1 1 0 0 1 21 4 V9 A1 1 0 0 1 20 10 H15 A1 1 0 0 1 14 9 V4 A1 1 0 0 1 15 3 Z M15 14 H20 A1 1 0 0 1 21 15 V20 A1 1 0 0 1 20 21 H15 A1 1 0 0 1 14 20 V15 A1 1 0 0 1 15 14 Z M4 14 H9 A1 1 0 0 1 10 15 V20 A1 1 0 0 1 9 21 H4 A1 1 0 0 1 3 20 V15 A1 1 0 0 1 4 14 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconCheck">M20 6 L9 17 L4 12</StreamGeometry>
+  <StreamGeometry x:Key="IconX">M18 6 L6 18 M6 6 L18 18</StreamGeometry>
+  <StreamGeometry x:Key="IconChevronDown">M6 9 L12 15 L18 9</StreamGeometry>
+  <StreamGeometry x:Key="IconChevronRight">M9 18 L15 12 L9 6</StreamGeometry>
 </ResourceDictionary>

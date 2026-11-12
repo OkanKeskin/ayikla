@@ -4,13 +4,15 @@ using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Ayikla.App.ViewModels;
 
 /// <summary>
 /// Izgaradaki tek hücre. Küçük resim yalnızca hücre görünürken bellekte tutulur: 5.000 karede
-/// hepsini tutmak gigabaytlarca bellek demektir (Bölüm 7.4).
+/// hepsini tutmak gigabaytlarca bellek demektir (Bölüm 7.4). Aynı karo hem ızgarada hem inceleme panelinde
+/// görünebildiği için <see cref="Realize"/> / <see cref="Release"/> sayaçlıdır; son görünüm bırakınca bitmap serbest kalır.
 /// </summary>
 public sealed partial class PhotoTileViewModel : ObservableObject
 {
@@ -19,6 +21,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     private readonly IThumbnailService _thumbnails;
     private CancellationTokenSource? _request;
     private int _version;
+    private int _realizeCount;
 
     [ObservableProperty]
     private Bitmap? _thumbnail;
@@ -36,7 +39,17 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     [ObservableProperty]
     private PhotoAnalysis? _analysis;
 
-    private PhotoMetadata? _metadata;
+    /// <summary>Eşik motorunun bu kare için kararı; aday değilse null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlurry), nameof(IsDark), nameof(IsBright), nameof(HasIssues))]
+    private Verdict? _verdict;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRejected), nameof(IsKept))]
+    private ReviewDecision _decision;
+
+    [ObservableProperty]
+    private bool _isSelected;
 
     public PhotoTileViewModel(PhotoItem item, IThumbnailService thumbnails)
     {
@@ -47,12 +60,53 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     public PhotoItem Item { get; }
 
+    public PhotoMetadata? Metadata { get; private set; }
+
     public bool HasError => Error is not null;
+
+    public bool IsBlurry => Has(CullReason.Blurry);
+
+    public bool IsDark => Has(CullReason.Dark);
+
+    public bool IsBright => Has(CullReason.Bright);
+
+    public bool HasIssues => Verdict is not null;
+
+    public bool IsRejected => Decision == ReviewDecision.Reject;
+
+    public bool IsKept => Decision == ReviewDecision.Keep;
 
     private string Title => $"{Item.BaseName} · {Item.FormatLabel}";
 
-    /// <summary>Hücre ekrana geldi: küçük resmi iste (zaten varsa ya da yükleniyorsa bir şey yapma).</summary>
+    /// <summary>Bir görünüm (ızgara hücresi veya panel satırı) karoyu gösteriyor: küçük resmi iste.</summary>
     public void Realize()
+    {
+        _realizeCount++;
+        EnsureLoaded();
+    }
+
+    /// <summary>Bir görünüm karoyu bıraktı. Son görünüm de bırakınca bekleyen istek iptal edilir, bitmap serbest kalır.</summary>
+    public void Release()
+    {
+        if (_realizeCount == 0)
+        {
+            return;
+        }
+
+        if (--_realizeCount == 0)
+        {
+            Unload();
+        }
+    }
+
+    /// <summary>Liste değişti: tüm görünümlerden bağımsız olarak bitmap serbest bırakılır.</summary>
+    public void ReleaseAll()
+    {
+        _realizeCount = 0;
+        Unload();
+    }
+
+    private void EnsureLoaded()
     {
         if (Thumbnail is not null || _request is not null)
         {
@@ -66,8 +120,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         _ = LoadAsync(version, request);
     }
 
-    /// <summary>Hücre ekrandan çıktı: bekleyen isteği iptal et, bitmap'i serbest bırak.</summary>
-    public void Release()
+    private void Unload()
     {
         _version++; // sürmekte olan yüklemenin sonucu artık atanmaz
         _request?.Cancel();
@@ -97,12 +150,12 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
             Thumbnail = bitmap;
             Error = result.Error;
-            _metadata = result.Metadata;
+            Metadata = result.Metadata;
             ToolTip = BuildToolTip();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
-            // Hücre ekrandan çıktı.
+            // Karo ekrandan çıktı.
         }
         catch (OperationCanceledException)
         {
@@ -127,9 +180,9 @@ public sealed partial class PhotoTileViewModel : ObservableObject
             request.Dispose();
         }
 
-        if (retry && version == _version)
+        if (retry && version == _version && _realizeCount > 0)
         {
-            Realize();
+            EnsureLoaded();
         }
     }
 
@@ -143,7 +196,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     public void ApplyAnalysis(PhotoAnalysis? analysis, PhotoMetadata metadata, string? error)
     {
         Analysis = analysis;
-        _metadata = metadata;
+        Metadata = metadata;
         if (error is not null && Thumbnail is null)
         {
             Error = error;
@@ -152,9 +205,13 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         ToolTip = BuildToolTip();
     }
 
+    partial void OnVerdictChanged(Verdict? value) => ToolTip = BuildToolTip();
+
+    private bool Has(CullReason reason) => Verdict?.Findings.Any(f => f.Reason == reason) == true;
+
     private string BuildToolTip()
     {
-        var metadata = _metadata ?? PhotoMetadata.Empty;
+        var metadata = Metadata ?? PhotoMetadata.Empty;
         var lines = new List<string> { Title };
 
         var exposure = PhotoMetadataFormatter.Format(metadata);
@@ -175,13 +232,13 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
         if (Analysis?.Frame is { } frame)
         {
-            var line = $"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}";
-            if (frame.Sharpness.Kind == BlurKind.Motion)
-            {
-                line += " · hareket yönlü";
-            }
+            lines.Add($"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}");
+        }
 
-            lines.Add(line);
+        // Bulanıklık türü yalnızca kare bulanık sayıldığında anlamlıdır (Bölüm 5.2.5); başlık onu taşır.
+        foreach (var finding in Verdict?.Findings ?? [])
+        {
+            lines.Add($"{FindingText.Title(finding)} — {finding.Explanation}");
         }
 
         return string.Join(Environment.NewLine, lines);

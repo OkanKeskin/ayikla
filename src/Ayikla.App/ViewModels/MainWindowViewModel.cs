@@ -1,7 +1,9 @@
 using Avalonia.Threading;
+using Ayikla.Core;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
+using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,12 +23,21 @@ public partial class MainWindowViewModel : ObservableObject
     private string _discoverySummary = string.Empty;
     private int _analysisRun;
 
-    public MainWindowViewModel(IFileDiscoveryService discovery, IThumbnailService thumbnails, IAnalysisPipeline analysis)
+    public MainWindowViewModel(
+        IFileDiscoveryService discovery,
+        IThumbnailService thumbnails,
+        IAnalysisPipeline analysis,
+        IThresholdEngine thresholds,
+        IAppLog log)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
         _analysis = new AnalysisSession(analysis);
+        Review = new ReviewViewModel(thresholds, log);
     }
+
+    /// <summary>Eşik motoru sonuçları, filtreler ve kullanıcı kararları.</summary>
+    public ReviewViewModel Review { get; }
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
@@ -113,9 +124,10 @@ public partial class MainWindowViewModel : ObservableObject
                 var previous = Tiles;
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
                 _tilesByPath = Tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
+                Review.Load(Tiles);
                 foreach (var tile in previous)
                 {
-                    tile.Release(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
+                    tile.ReleaseAll(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
                 }
 
                 _ = RunAnalysisAsync(result.Items);
@@ -157,6 +169,16 @@ public partial class MainWindowViewModel : ObservableObject
             if (outcome == AnalysisRunOutcome.Cancelled && run == _analysisRun)
             {
                 StatusText = $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted:N0}/{items.Count:N0})";
+
+                // Durdurulan çalıştırma son bildirimi göndermez; o ana kadar gelenlerle değerlendir. Aynı öncelikle
+                // kuyruğa girdiği için bekleyen bildirimlerin arkasından çalışır.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (run == _analysisRun)
+                    {
+                        Review.Evaluate();
+                    }
+                });
             }
         }
         catch (Exception ex)
@@ -194,5 +216,11 @@ public partial class MainWindowViewModel : ObservableObject
         StatusText = batch.IsFinal
             ? $"{_discoverySummary} · {AnalysisProgressFormatter.Format(batch.Progress)}"
             : AnalysisProgressFormatter.Format(batch.Progress);
+
+        if (batch.IsFinal)
+        {
+            // Analiz sürerken değerlendirme yapılmaz: sonuçlar her bildirimde oynamasın.
+            Review.Evaluate();
+        }
     }
 }

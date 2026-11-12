@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.FilterPanel"
+             x:DataType="vm:ReviewViewModel">
+
+  <!-- Sol filtre paneli (Bölüm 9.2) -->
+  <Border Background="{StaticResource PanelBrush}"
+          BorderBrush="{StaticResource BorderBrush}"
+          BorderThickness="0,0,1,0">
+    <StackPanel Margin="8,12">
+      <TextBlock Text="Filtre"
+                 Classes="secondary"
+                 FontSize="12"
+                 FontWeight="SemiBold"
+                 Margin="10,0,0,8" />
+      <ItemsControl ItemsSource="{Binding Filters}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:FilterOptionViewModel">
+            <StackPanel>
+              <Border Height="1"
+                      Background="{StaticResource BorderBrush}"
+                      Margin="10,8"
+                      IsVisible="{Binding HasSeparatorBefore}" />
+              <Button Classes="filter"
+                      Classes.selected="{Binding IsSelected}"
+                      IsEnabled="{Binding IsAvailable}"
+                      ToolTip.Tip="{Binding ToolTip}"
+                      AutomationProperties.Name="{Binding Label}"
+                      Command="{Binding $parent[ItemsControl].((vm:ReviewViewModel)DataContext).SelectFilterCommand}"
+                      CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <c:LucideIcon Data="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="count" Text="{Binding CountText}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</UserControl>

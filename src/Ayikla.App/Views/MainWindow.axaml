@@ -111,8 +111,11 @@
         </StackPanel>
       </Panel>
 
-      <!-- Sanallaştırılmış küçük resim ızgarası -->
-      <views:PhotoGrid IsVisible="{Binding HasItems}" />
+      <!-- Sol filtre · orta ızgara · sağ inceleme paneli (Bölüm 9.2) -->
+      <Grid ColumnDefinitions="200,*,Auto" IsVisible="{Binding HasItems}">
+        <views:FilterPanel Grid.Column="0" DataContext="{Binding Review}" />
+        <views:PhotoGrid Grid.Column="1" />
+      </Grid>
 
       <!-- Liste görünürken sürükleme katmanı -->
       <Border IsVisible="{Binding ShowDropOverlay}"
