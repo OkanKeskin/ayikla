@@ -89,6 +89,19 @@ public class CardImportServiceTests : ActionTestBase
     }
 
     [Fact]
+    public async Task Plan_counts_photos_files_and_bytes_without_copying()
+    {
+        OnCard("IMG_0001.CR3", Day1, size: 1000);
+        OnCard("IMG_0001.JPG", Day1, size: 500);
+        OnCard("IMG_0002.CR3", Day2, size: 2000);
+
+        var plan = await Importer().PlanAsync([_card], CancellationToken.None);
+
+        Assert.Equal(new ImportPlan(Photos: 2, Files: 3, Bytes: 3500), plan);
+        Assert.False(Directory.Exists(_archive));
+    }
+
+    [Fact]
     public async Task Second_import_skips_identical_files()
     {
         OnCard("IMG_0001.CR3", Day1);

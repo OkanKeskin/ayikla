@@ -153,6 +153,9 @@
                      HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
+
+      <!-- SD kart içe aktarma katmanı -->
+      <views:ImportView DataContext="{Binding Import}" />
     </Panel>
 
     <!-- Durum çubuğu -->

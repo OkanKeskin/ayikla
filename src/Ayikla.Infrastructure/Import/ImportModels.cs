@@ -23,6 +23,17 @@ public sealed record ImportResult(
     IReadOnlyList<ImportFailure> Failures,
     bool Cancelled);
 
+/// <summary>İçe aktarma öncesi kaynak özeti ("412 fotoğraf · 18,4 GB").</summary>
+public sealed record ImportPlan(int Photos, int Files, long Bytes);
+
+/// <summary>SD karttan doğrulamalı içe aktarma (Bölüm 8.1).</summary>
+public interface ICardImportService
+{
+    Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct);
+
+    Task<ImportResult> ImportAsync(IReadOnlyList<string> sources, string targetRoot, IProgress<ImportProgress>? progress, CancellationToken ct);
+}
+
 /// <summary>Tek dosya kopyası; testte hata enjekte edilebilsin diye arayüz.</summary>
 public interface IFileCopier
 {

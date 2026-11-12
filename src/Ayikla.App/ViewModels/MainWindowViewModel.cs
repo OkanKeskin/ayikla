@@ -6,6 +6,8 @@ using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
+using Ayikla.Infrastructure.Files;
+using Ayikla.Infrastructure.Import;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -30,13 +32,24 @@ public partial class MainWindowViewModel : ObservableObject
         IAnalysisPipeline analysis,
         IThresholdEngine thresholds,
         IFileActionService actions,
+        ICardImportService importer,
+        IDriveInfoProvider drives,
         IAppLog log)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
+        _drives = drives;
         _analysis = new AnalysisSession(analysis);
         Review = new ReviewViewModel(thresholds, log);
         Actions = new ActionsViewModel(actions, log);
+
+        // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
+        Import = new ImportViewModel(importer, log);
+        Import.Completed = async folders =>
+        {
+            await LoadPathsAsync(folders);
+            StatusText = $"{Import.Message} · {StatusText}";
+        };
 
         // Uygula (Ctrl+Enter): özet onay → işlem. Taşıma / çöpte dosyalar klasörden çıktığı için klasör yeniden taranır;
         // analiz önbellekten gelir. Geri almada da aynı.
@@ -57,6 +70,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Onaylananları uygula / son işlemi geri al.</summary>
     public ActionsViewModel Actions { get; }
+
+    /// <summary>SD karttan doğrulamalı içe aktarma.</summary>
+    public ImportViewModel Import { get; }
+
+    private readonly IDriveInfoProvider _drives;
 
     private IReadOnlyList<string> _loadedPaths = [];
 
@@ -148,6 +166,12 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (paths.Count == 0)
         {
+            return;
+        }
+
+        if (paths.Any(_drives.IsRemovable))
+        {
+            await Import.OpenAsync(paths); // karta yazılmaz, kartta analiz yapılmaz
             return;
         }
 

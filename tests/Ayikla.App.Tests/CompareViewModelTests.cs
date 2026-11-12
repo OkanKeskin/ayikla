@@ -36,6 +36,19 @@ public class CompareViewModelTests
         public Ayikla.Core.Actions.ActionJournal? LastUndoable() => null;
     }
 
+    private sealed class NoImport : Ayikla.Infrastructure.Import.ICardImportService
+    {
+        public Task<Ayikla.Infrastructure.Import.ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<Ayikla.Infrastructure.Import.ImportResult> ImportAsync(IReadOnlyList<string> sources, string targetRoot, IProgress<Ayikla.Infrastructure.Import.ImportProgress>? progress, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class NoDrives : Ayikla.Infrastructure.Files.IDriveInfoProvider
+    {
+        public bool IsRemovable(string path) => false;
+    }
+
     private sealed class NoPipeline : IAnalysisPipeline
     {
         public Task RunAsync(IReadOnlyList<PhotoItem> items, Action<AnalysisBatch> onBatch, CancellationToken ct) => Task.CompletedTask;
@@ -100,7 +113,7 @@ public class CompareViewModelTests
     [Fact]
     public void Escape_closes_comparison_first()
     {
-        var main = new MainWindowViewModel(new NoDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), NullAppLog.Instance);
+        var main = new MainWindowViewModel(new NoDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(), NullAppLog.Instance);
         var tiles = Tiles();
         main.Review.Load(tiles);
         main.Review.Evaluate();

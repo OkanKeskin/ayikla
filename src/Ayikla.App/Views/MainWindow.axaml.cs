@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         {
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
+            vm.Import.PickTarget = PickTargetAsync;
         }
     }
 
@@ -39,6 +40,17 @@ public partial class MainWindow : Window
         });
 
         return LocalPaths(folders);
+    }
+
+    private async Task<string?> PickTargetAsync()
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            AllowMultiple = false,
+            Title = "İçe aktarma hedef klasörü",
+        });
+
+        return LocalPaths(folders).FirstOrDefault();
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

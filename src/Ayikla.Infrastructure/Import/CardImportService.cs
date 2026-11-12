@@ -18,9 +18,18 @@ public sealed class CardImportService(
     IMetadataReader metadata,
     IFileCopier copier,
     ITrashService trash,
-    IAppLog log)
+    IAppLog log) : ICardImportService
 {
     public const string TempSuffix = ".ayikla-kopya";
+
+    /// <summary>Kaynaktaki fotoğraf / dosya sayısı ve toplam boyut; hiçbir şey kopyalanmaz.</summary>
+    public async Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct)
+    {
+        var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
+        var files = found.Items.SelectMany(i => i.Files).ToList();
+        var bytes = files.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
+        return new ImportPlan(found.Items.Count, files.Count, bytes);
+    }
 
     public async Task<ImportResult> ImportAsync(
         IReadOnlyList<string> sources,
