@@ -10,11 +10,16 @@ namespace Ayikla.Core.Analysis;
 /// <param name="MinFill">Elips doluluk oranı: bileşen alanı / (π/4 · genişlik · yükseklik).</param>
 /// <param name="MinEyeGap">Göz boşluğu merkezleri arası mesafe / yüz genişliği alt sınırı.</param>
 /// <param name="MinEyeAnalysisWidth">Analiz çözünürlüğünde bundan dar yüzde göz analizi yapılmaz.</param>
+/// <param name="YMin">
+/// Parlaklık tabanı (spec'e ek): çok koyu piksellerin renk bilgisi güvenilmez; koyu kahve iris, kirpik ve kaş Cr/Cb'de ten
+/// aralığına düşüp göz boşluklarını siler. Gölgede kalan koyu ten bu sınırın altında kalabilir (bilinen sınırlama).
+/// </param>
 public sealed record FaceDetectionOptions(
     int CrMin = 133,
     int CrMax = 173,
     int CbMin = 77,
     int CbMax = 127,
+    int YMin = 50,
     double MinAreaRatio = 0.005,
     double MinAspect = 1.0,
     double MaxAspect = 1.8,
