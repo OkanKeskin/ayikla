@@ -154,6 +154,18 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public void Unusable_stored_settings_fall_back_to_defaults()
+    {
+        // Depo ne döndürürse döndürsün pencere açılmalı (her açılışta çöken uygulama kullanıcıyı kilitler).
+        var broken = AppSettings.Default with { Cull = CullSettings.Default with { Blurry = null! } };
+
+        var main = Create(new MemoryStore(broken));
+
+        Assert.Equal(1, main.Review.BlurSensitivity);
+        Assert.True(main.Review.BlurEnabled);
+    }
+
+    [Fact]
     public void Skin_defaults_can_be_restored()
     {
         var main = Create(new MemoryStore(Stored));

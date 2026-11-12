@@ -43,7 +43,9 @@ try {
     if ($missing) { throw "Yayında eksik: $($missing -join ', ')" }
 
     dotnet tool restore | Out-Null
-    dotnet tool run vpk pack --packId Ayikla --packVersion $Version --packDir $publish --mainExe Ayikla.exe `
+    # packId kurulum klasörünü belirler (%LocalAppData%\{packId}); Velopack kurulum / kaldırmada bu klasörü temizler.
+    # Uygulama verisi %LocalAppData%\Ayikla'da (Bölüm 7.3): aynı ad olursa ayarlar, önbellek ve geri alma günlüğü silinir.
+    dotnet tool run vpk pack --packId AyiklaApp --packVersion $Version --packDir $publish --mainExe Ayikla.exe `
         --packTitle 'Ayıkla' --packAuthors 'Ayıkla' --icon $icon --outputDir $release
     if ($LASTEXITCODE -ne 0) { throw 'vpk pack başarısız' }
 

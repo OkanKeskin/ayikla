@@ -70,6 +70,26 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Partial_file_keeps_what_it_has_and_defaults_the_rest()
+    {
+        // Ayrıştırılabilen ama eksik dosya (elle düzenleme, eski / yeni sürüm) açılışı çökertmemeli.
+        File.WriteAllText(File_, """
+            {"Version":1,"Cull":{"SegmentGap":"00:20:00","Blurry":null},"Mode":"TagXmp","TileSize":200,"Face":{"CrMin":140}}
+            """);
+
+        var loaded = new SettingsStore(File_, NullAppLog.Instance).Load();
+
+        Assert.Equal(CullSettings.Default.Blurry, loaded.Cull.Blurry);
+        Assert.Equal(CullSettings.Default.Dark, loaded.Cull.Dark);
+        Assert.Equal(CullSettings.Default.Bright, loaded.Cull.Bright);
+        Assert.Equal(CullSettings.Default.ClosedEyes, loaded.Cull.ClosedEyes);
+        Assert.Equal(TimeSpan.FromMinutes(20), loaded.Cull.SegmentGap);
+        Assert.Equal(ActionMode.TagXmp, loaded.Mode);
+        Assert.Equal(140, loaded.Face.CrMin);
+        Assert.Equal(new FaceDetectionOptions().CrMax, loaded.Face.CrMax);
+    }
+
+    [Fact]
     public void Unknown_version_gives_defaults()
     {
         var store = new SettingsStore(File_, NullAppLog.Instance);

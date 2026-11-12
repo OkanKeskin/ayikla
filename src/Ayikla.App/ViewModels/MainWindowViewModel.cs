@@ -63,7 +63,7 @@ public partial class MainWindowViewModel : ObservableObject
         // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
         Import = new ImportViewModel(importer, drives, log);
 
-        RestoreSettings();
+        RestoreSettings(log);
         Review.SettingsChanged += ScheduleSave;
         Import.PropertyChanged += (_, e) =>
         {
@@ -200,24 +200,34 @@ public partial class MainWindowViewModel : ObservableObject
     private IReadOnlyList<string> _loadedPaths = [];
 
     /// <summary>Kaydedilmiş ayarları kaydırıcılara, moda, küçük resim boyutuna ve içe aktarma hedefine uygular.</summary>
-    private void RestoreSettings()
+    private void RestoreSettings(IAppLog log)
     {
         if (_settingsStore is null)
         {
             return;
         }
 
-        var stored = _settingsStore.Load();
         _restoring = true;
         try
         {
-            Review.LoadSettings(stored.Cull, stored.Mode, stored.Face);
-            TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
-            Import.TargetRoot = stored.ImportTarget;
+            Apply(_settingsStore.Load());
+        }
+        catch (Exception ex)
+        {
+            // Kullanılamayan ayar her açılışta çökerse kullanıcı uygulamaya hiç giremez: varsayılanlarla açılır.
+            log.Warn("Kayıtlı ayarlar uygulanamadı; varsayılan ayarlar kullanılıyor.", ex);
+            Apply(AppSettings.Default);
         }
         finally
         {
             _restoring = false;
+        }
+
+        void Apply(AppSettings stored)
+        {
+            Review.LoadSettings(stored.Cull, stored.Mode, stored.Face);
+            TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
+            Import.TargetRoot = stored.ImportTarget;
         }
     }
 
@@ -382,8 +392,15 @@ public partial class MainWindowViewModel : ObservableObject
     /// Klavye kısayolları (Bölüm 9.4). Görünüm tüneldeki KeyDown'ı buraya yönlendirir; true = tuş işlendi. Metin
     /// kutusu odaktayken yalnız Esc çalışır; içe aktarma katmanı açıkken yalnız Esc (katman ızgarayı örter).
     /// </summary>
-    public bool HandleKey(Key key, KeyModifiers modifiers, bool textInputFocused)
+    public bool HandleKey(Key key, KeyModifiers modifiers, bool textInputFocused, bool inPopup = false)
     {
+        // Açılır panel (ayarlar) ayrı bir kök ama olayları ana pencereden tünelleşir: odaktaki anahtar, kaydırıcı ve
+        // düğme tuşlarını kendisi kullanır; Esc paneli kapatır.
+        if (inPopup)
+        {
+            return false;
+        }
+
         if (key == Key.Escape && modifiers == KeyModifiers.None)
         {
             if (!EscapeCommand.CanExecute(null))
@@ -425,6 +442,13 @@ public partial class MainWindowViewModel : ObservableObject
         if (Loupe.IsOpen && HandleLoupeKey(key))
         {
             return true;
+        }
+
+        // Karşılaştırma ızgarayı örter: altındaki görünmeyen seçim taşınmaz, ona karar verilmez. Tuşlar
+        // karşılaştırmadaki odaklı düğmeye kalır.
+        if (Review.Compare.IsOpen)
+        {
+            return false;
         }
 
         switch (key)

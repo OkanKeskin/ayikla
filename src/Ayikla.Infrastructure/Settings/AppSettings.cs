@@ -26,6 +26,28 @@ public sealed record AppSettings(
         180,
         null,
         new FaceDetectionOptions());
+
+    /// <summary>
+    /// Ayrıştırılabilen ama eksik dosya (elle düzenleme, başka sürüm): olmayan / boş alanlar varsayılanla doldurulur,
+    /// var olanlar korunur. JSON'daki açık <c>null</c> da eksik sayılır.
+    /// </summary>
+    public AppSettings WithDefaultsForMissing()
+    {
+        var defaults = Default.Cull;
+        var cull = Cull ?? defaults;
+        return this with
+        {
+            Cull = cull with
+            {
+                Blurry = cull.Blurry ?? defaults.Blurry,
+                Dark = cull.Dark ?? defaults.Dark,
+                Bright = cull.Bright ?? defaults.Bright,
+                ClosedEyes = cull.ClosedEyes ?? defaults.ClosedEyes,
+                SegmentGap = cull.SegmentGap > TimeSpan.Zero ? cull.SegmentGap : defaults.SegmentGap,
+            },
+            Face = Face ?? Default.Face,
+        };
+    }
 }
 
 public interface ISettingsStore
@@ -54,13 +76,13 @@ public sealed class SettingsStore(string path, IAppLog log) : ISettingsStore
         try
         {
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
-            if (settings is null || settings.Version != AppSettings.CurrentVersion || settings.Cull is null || settings.Face is null)
+            if (settings is null || settings.Version != AppSettings.CurrentVersion)
             {
                 log.Warn($"Ayar dosyası tanınmadı ({path}); varsayılan ayarlar kullanılıyor.");
                 return AppSettings.Default;
             }
 
-            return settings;
+            return settings.WithDefaultsForMissing();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {

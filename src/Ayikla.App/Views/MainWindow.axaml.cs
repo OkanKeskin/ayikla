@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -34,7 +35,10 @@ public partial class MainWindow : Window
 
         // Metin girilen alanlar (NumericUpDown dahil) harfleri ve okları kendisi kullanır.
         var typing = FocusManager?.GetFocusedElement() is TextBox;
-        if (vm.HandleKey(e.Key, e.KeyModifiers, typing))
+
+        // Açılır panelin (ayarlar) olayları da buradan geçer; kaynağı başka bir kökteyse tuş panelde kalır.
+        var inPopup = TopLevel.GetTopLevel(e.Source as Visual) is { } top && !ReferenceEquals(top, this);
+        if (vm.HandleKey(e.Key, e.KeyModifiers, typing, inPopup))
         {
             e.Handled = true;
         }

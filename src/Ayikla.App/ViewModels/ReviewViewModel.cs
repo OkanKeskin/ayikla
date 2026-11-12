@@ -334,7 +334,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>Seçili karonun serisini karşılaştırır (C kısayolu).</summary>
-    public bool OpenCompareForSelection() => _selected is { } tile && OpenCompare(tile);
+    public bool OpenCompareForSelection() => VisibleSelection is { } tile && OpenCompare(tile);
 
     /// <summary>Panel satırında "Karşılaştır" düğmesi: kare bir seride mi?</summary>
     public bool IsInBurst(PhotoTileViewModel tile) => _session.BurstOf(tile.Item.PrimaryPath) is not null;
@@ -422,11 +422,15 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>P / X / U: seçili kareye kararı atar (tersine çevirmez; aynı tuşa tekrar basmak kararı korur).</summary>
     public void SetSelectedDecision(ReviewDecision decision)
     {
-        if (_selected is { } tile)
+        if (VisibleSelection is { } tile)
         {
             SetDecision(tile, decision);
         }
     }
+
+    /// <summary>Seçili kare ızgarada görünüyorsa o; filtre onu gizlediyse null (görünmeyen kareye karar verilmez).</summary>
+    private PhotoTileViewModel? VisibleSelection =>
+        _selected is { } tile && IndexOf(VisibleTiles, tile) >= 0 ? tile : null;
 
     /// <summary>1–7: sol paneldeki filtre (sırasıyla).</summary>
     public void SelectFilterAt(int index)

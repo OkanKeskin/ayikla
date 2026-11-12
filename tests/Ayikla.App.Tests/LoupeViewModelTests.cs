@@ -110,6 +110,23 @@ public class LoupeViewModelTests
     }
 
     [Fact]
+    public async Task Moving_on_hides_the_previous_frame_until_the_new_one_loads()
+    {
+        // Önceki karenin pikselleri yeni karenin adı ve odak haritası altında kalırsa "→ X" yanlış kareyi eler.
+        var (loupe, loader, tiles) = Create();
+        loupe.Open(tiles[0]);
+        loader.Pending["a"].SetResult([1]);
+        await loupe.LoadTask;
+        Assert.Same(tiles[0], loupe.LoadedTile);
+
+        loupe.Next();
+
+        Assert.Null(loupe.LoadedTile);
+        Assert.Null(loupe.Image);
+        Assert.True(loupe.IsLoading);
+    }
+
+    [Fact]
     public void Navigation_stops_at_edges_and_moves_grid_selection()
     {
         var (loupe, _, tiles) = Create();

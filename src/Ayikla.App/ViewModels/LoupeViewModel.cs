@@ -146,6 +146,11 @@ public sealed partial class LoupeViewModel : ObservableObject
         _review.Reveal(tile);
         Tile = tile;
         Error = null;
+
+        // Önceki karenin pikselleri yeni karenin adı ve odak haritası altında kalmasın ("→ X" yanlış kareyi elerdi).
+        LoadedTile = null;
+        SetImage(null);
+        IsLoading = true;
         ExifText = FormatExif(tile.Metadata);
 
         var frame = tile.Analysis?.Frame;
@@ -165,7 +170,6 @@ public sealed partial class LoupeViewModel : ObservableObject
 
     private async Task LoadAsync(PhotoTileViewModel tile, int version, CancellationToken ct)
     {
-        IsLoading = true;
         Bitmap? bitmap = null;
         string? error = null;
         try

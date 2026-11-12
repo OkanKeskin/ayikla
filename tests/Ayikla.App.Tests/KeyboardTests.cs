@@ -183,6 +183,51 @@ public class KeyboardTests
     }
 
     [Fact]
+    public async Task Keys_pressed_in_a_popup_are_left_to_the_popup()
+    {
+        // Ayarlar açılır paneli ayrı bir kök; olayları ana pencereden tünelleşir. Odaktaki anahtar / kaydırıcı için
+        // X, oklar, Enter ve Esc panelde kalmalı (Esc paneli kapatır, analizi durdurmaz).
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        var tile = main.Review.SelectedTile!;
+
+        Assert.False(main.HandleKey(Key.X, KeyModifiers.None, textInputFocused: false, inPopup: true));
+        Assert.False(main.HandleKey(Key.Right, KeyModifiers.None, textInputFocused: false, inPopup: true));
+        Assert.False(main.HandleKey(Key.Escape, KeyModifiers.None, textInputFocused: false, inPopup: true));
+
+        Assert.Equal(ReviewDecision.None, tile.Decision);
+        Assert.Same(tile, main.Review.SelectedTile);
+    }
+
+    [Fact]
+    public async Task Decision_keys_ignore_a_selection_hidden_by_the_filter()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        var tile = main.Review.SelectedTile!;
+
+        Press(main, Key.D2); // Bulanık: analiz yok, liste boş — seçili kare görünmüyor
+        Press(main, Key.X);
+
+        Assert.Equal(ReviewDecision.None, tile.Decision);
+    }
+
+    [Fact]
+    public async Task Grid_keys_are_ignored_while_compare_is_open()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        var tile = main.Review.SelectedTile!;
+        main.Review.Compare.Show([new CompareItem(main.Review, main.Review.VisibleTiles[1], false)]);
+
+        Press(main, Key.Right);
+        Press(main, Key.X);
+
+        Assert.Same(tile, main.Review.SelectedTile); // karşılaştırmanın altında görünmeyen seçim taşınmaz
+        Assert.Equal(ReviewDecision.None, tile.Decision);
+    }
+
+    [Fact]
     public async Task Number_keys_select_filters()
     {
         var (main, _) = await OpenAsync();
