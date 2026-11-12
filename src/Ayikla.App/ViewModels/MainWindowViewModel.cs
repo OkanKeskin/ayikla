@@ -44,11 +44,24 @@ public partial class MainWindowViewModel : ObservableObject
         Actions = new ActionsViewModel(actions, log);
 
         // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
-        Import = new ImportViewModel(importer, log);
+        Import = new ImportViewModel(importer, drives, log);
+        Actions.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ActionsViewModel.Message))
+            {
+                Notice = Actions.Message;
+            }
+        };
+        Import.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ImportViewModel.Message) && Import.Message is { } message)
+            {
+                Notice = message;
+            }
+        };
         Import.Completed = async folders =>
         {
             await LoadPathsAsync(folders);
-            StatusText = $"{Import.Message} · {StatusText}";
         };
 
         // Uygula (Ctrl+Enter): özet onay → işlem. Taşıma / çöpte dosyalar klasörden çıktığı için klasör yeniden taranır;
@@ -74,13 +87,19 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>SD karttan doğrulamalı içe aktarma.</summary>
     public ImportViewModel Import { get; }
 
+    /// <summary>Son dosya işleminin / içe aktarmanın sonucu (durum çubuğunun sağında kalıcı).</summary>
+    [ObservableProperty]
+    private string? _notice;
+
+    /// <summary>Uygulama / geri alma ya da içe aktarma sürüyor: pencere kapanmamalı.</summary>
+    public bool IsFileOperationRunning => Actions.IsBusy || Import.IsImporting;
+
     private readonly IDriveInfoProvider _drives;
 
     private IReadOnlyList<string> _loadedPaths = [];
 
     private void AfterFileOperation(ActionMode mode)
     {
-        StatusText = Actions.Message ?? StatusText;
         if (mode != ActionMode.TagXmp && _loadedPaths.Count > 0)
         {
             _ = LoadPathsAsync(_loadedPaths);

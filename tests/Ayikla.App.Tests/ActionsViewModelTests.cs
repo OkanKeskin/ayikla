@@ -19,8 +19,15 @@ public class ActionsViewModelTests
 
         private ActionJournal? _last;
 
+        public Exception? Throw { get; set; }
+
         public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
         {
+            if (Throw is not null)
+            {
+                return Task.FromException<ActionResult>(Throw);
+            }
+
             Applied.Add((approved, mode));
             _last = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [new JournalStep(JournalStepKind.Moved, "a", "b", null, null, DateTime.UtcNow)], false);
             return Task.FromResult(new ActionResult(_last, approved.Count, [new ActionFailure("x.CR3", "kilitli")]));
@@ -28,6 +35,11 @@ public class ActionsViewModelTests
 
         public Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct)
         {
+            if (Throw is not null)
+            {
+                return Task.FromException<UndoResult>(Throw);
+            }
+
             Undos++;
             _last = null;
             return Task.FromResult(new UndoResult(1, []));
@@ -77,6 +89,51 @@ public class ActionsViewModelTests
         Assert.Equal(ActionMode.MoveToRejectFolder, appliedMode);
         Assert.Equal("2 fotoğraf _Elenenler klasörüne taşındı · 1 hata", actions.Message);
         Assert.True(actions.UndoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Failed_files_are_listed_to_the_user()
+    {
+        var service = new FakeActions();
+        (string Summary, IReadOnlyList<string> Lines)? report = null;
+        var actions = new ActionsViewModel(service, NullAppLog.Instance)
+        {
+            Confirm = _ => Task.FromResult(true),
+            Report = (summary, lines) => { report = (summary, lines); return Task.CompletedTask; },
+        };
+
+        await actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder);
+
+        Assert.NotNull(report);
+        Assert.Equal("2 fotoğraf _Elenenler klasörüne taşındı · 1 hata", report!.Value.Summary);
+        Assert.Equal(["x.CR3: kilitli"], report.Value.Lines);
+    }
+
+    [Fact]
+    public async Task Service_crash_does_not_escape_and_is_reported()
+    {
+        var service = new FakeActions { Throw = new ArgumentException("UNC kök") };
+        var actions = new ActionsViewModel(service, NullAppLog.Instance) { Confirm = _ => Task.FromResult(true) };
+
+        var applied = await actions.ApplyAsync(TwoRejects, ActionMode.MoveToTrash);
+
+        Assert.False(applied);
+        Assert.False(actions.IsBusy);
+        Assert.Equal("İşlem tamamlanamadı: UNC kök", actions.Message);
+    }
+
+    [Fact]
+    public async Task Undo_crash_does_not_escape()
+    {
+        var service = new FakeActions();
+        var actions = new ActionsViewModel(service, NullAppLog.Instance) { Confirm = _ => Task.FromResult(true) };
+        await actions.ApplyAsync(TwoRejects, ActionMode.TagXmp);
+        service.Throw = new InvalidOperationException("çöp yok");
+
+        await actions.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal("Geri alma tamamlanamadı: çöp yok", actions.Message);
+        Assert.False(actions.IsBusy);
     }
 
     [Fact]

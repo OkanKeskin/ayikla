@@ -102,6 +102,18 @@ public class CardImportServiceTests : ActionTestBase
     }
 
     [Fact]
+    public async Task Target_inside_the_source_is_refused_before_any_write()
+    {
+        OnCard("IMG_0001.CR3", Day1);
+        var inside = Path.Combine(_card, "kopya");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Importer().ImportAsync([_card], inside, null, CancellationToken.None));
+
+        Assert.False(Directory.Exists(inside));
+        Assert.Single(Directory.GetFiles(_card));
+    }
+
+    [Fact]
     public async Task Second_import_skips_identical_files()
     {
         OnCard("IMG_0001.CR3", Day1);

@@ -163,11 +163,20 @@
             Background="{StaticResource PanelBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,1,0,0">
-      <TextBlock Text="{Binding StatusText}"
-                 Classes="secondary"
-                 FontSize="12"
-                 Margin="16,0"
-                 VerticalAlignment="Center" />
+      <Grid ColumnDefinitions="*,Auto" Margin="16,0">
+        <TextBlock Text="{Binding StatusText}"
+                   Classes="secondary"
+                   FontSize="12"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" />
+        <!-- Son dosya işleminin sonucu: yeniden tarama ve analiz durum metnini değiştirse de görünür kalır -->
+        <TextBlock Grid.Column="1"
+                   Text="{Binding Notice}"
+                   FontSize="12"
+                   Foreground="{StaticResource TextBrush}"
+                   VerticalAlignment="Center"
+                   Margin="16,0,0,0" />
+      </Grid>
     </Border>
   </Grid>
 </Window>

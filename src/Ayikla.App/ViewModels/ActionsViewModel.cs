@@ -39,6 +39,9 @@ public sealed partial class ActionsViewModel : ObservableObject
     /// <summary>Özet onay penceresini gösterir (görünüm atar); "Devam et" → true.</summary>
     public Func<string, Task<bool>>? Confirm { get; set; }
 
+    /// <summary>Başarısız dosyaları kullanıcıya listeler (görünüm atar): özet ve "dosya: sebep" satırları.</summary>
+    public Func<string, IReadOnlyList<string>, Task>? Report { get; set; }
+
     /// <summary>İşlem uygulandı (taşıma / çöp modunda klasör yeniden taranır).</summary>
     public event Action<ActionMode>? Applied;
 
@@ -58,20 +61,37 @@ public sealed partial class ActionsViewModel : ObservableObject
         }
 
         IsBusy = true;
+        ActionResult result;
         try
         {
-            var result = await _actions.ApplyAsync(requests, mode, CancellationToken.None);
-            Message = $"{N(result.Processed)} fotoğraf {Done(mode)}{Errors(result.Failures.Count)}";
-            _log.Info(Message);
+            result = await _actions.ApplyAsync(requests, mode, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // Uygulama çökmesin; yapılan adımlar günlükte, geri alınabilir.
+            Message = $"İşlem tamamlanamadı: {ex.Message}";
+            _log.Warn(Message, ex);
             RefreshUndo();
-            Applied?.Invoke(mode);
-            return true;
+            return false;
         }
         finally
         {
             IsBusy = false;
         }
+
+        Message = $"{N(result.Processed)} fotoğraf {Done(mode)}{Errors(result.Failures.Count)}";
+        _log.Info(Message);
+        RefreshUndo();
+        Applied?.Invoke(mode);
+        await ReportFailuresAsync(result.Failures);
+        return true;
     }
+
+    /// <summary>Başarısız dosyalar yalnız günlükte kalmasın: kullanıcıya liste olarak gösterilir.</summary>
+    private Task ReportFailuresAsync(IReadOnlyList<ActionFailure> failures) =>
+        failures.Count == 0 || Report is null
+            ? Task.CompletedTask
+            : Report(Message ?? string.Empty, failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : "İşlem")}: {f.Message}").ToList());
 
     [RelayCommand(CanExecute = nameof(CanRunUndo))]
     private async Task UndoAsync()
@@ -83,18 +103,28 @@ public sealed partial class ActionsViewModel : ObservableObject
         }
 
         IsBusy = true;
+        UndoResult result;
         try
         {
-            var result = await _actions.UndoAsync(journal, CancellationToken.None);
-            Message = $"Son işlem geri alındı ({N(result.Restored)} dosya){Errors(result.Failures.Count)}";
-            _log.Info(Message);
+            result = await _actions.UndoAsync(journal, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Message = $"Geri alma tamamlanamadı: {ex.Message}";
+            _log.Warn(Message, ex);
             RefreshUndo();
-            Undone?.Invoke(journal.Mode);
+            return;
         }
         finally
         {
             IsBusy = false;
         }
+
+        Message = $"Son işlem geri alındı ({N(result.Restored)} dosya){Errors(result.Failures.Count)}";
+        _log.Info(Message);
+        RefreshUndo();
+        Undone?.Invoke(journal.Mode);
+        await ReportFailuresAsync(result.Failures);
     }
 
     private bool CanRunUndo() => CanUndo && !IsBusy;

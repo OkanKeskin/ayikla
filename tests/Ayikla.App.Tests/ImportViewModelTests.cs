@@ -41,8 +41,15 @@ public class ImportViewModelTests
         public Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct) =>
             Task.FromResult(new ImportPlan(412, 640, 19_756_849_152));
 
+        public Exception? Throw { get; set; }
+
         public Task<ImportResult> ImportAsync(IReadOnlyList<string> sources, string targetRoot, IProgress<ImportProgress>? progress, CancellationToken ct)
         {
+            if (Throw is not null)
+            {
+                return Task.FromException<ImportResult>(Throw);
+            }
+
             Imports.Add((sources, targetRoot));
             return Task.FromResult(Result);
         }
@@ -147,6 +154,39 @@ public class ImportViewModelTests
 
         Assert.Equal("İçe aktarma durduruldu: 2 kopyalandı · 1 hata", main.Import.Message);
         Assert.Single(discovery.Calls);
+    }
+
+    [Theory]
+    [InlineData(@"E:\Arşiv")]                    // hedef SD kartın kendisi
+    [InlineData(@"E:\DCIM\100CANON\kopya")]      // kaynağın içi
+    public async Task Target_on_the_card_is_refused(string target)
+    {
+        var (main, _, importer) = Create();
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(target);
+
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+
+        Assert.Null(main.Import.TargetRoot);
+        Assert.Equal("Hedef SD kartta ya da kaynak klasörün içinde olamaz; karta yazılmaz.", main.Import.Message);
+        Assert.False(main.Import.StartCommand.CanExecute(null));
+        Assert.Empty(importer.Imports);
+    }
+
+    [Fact]
+    public async Task Import_crash_is_reported_and_the_overlay_stays()
+    {
+        var (main, _, importer) = Create();
+        importer.Throw = new IOException("ağ koptu");
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+
+        await main.Import.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("İçe aktarma başarısız: ağ koptu", main.Import.Message);
+        Assert.True(main.Import.IsOpen);
+        Assert.False(main.Import.IsImporting);
     }
 
     [Fact]

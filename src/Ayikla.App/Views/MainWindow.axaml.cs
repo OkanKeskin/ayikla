@@ -28,7 +28,20 @@ public partial class MainWindow : Window
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
+            vm.Actions.Report = (summary, lines) => new ReportDialog(summary, lines).ShowDialog(this);
         }
+    }
+
+    /// <summary>Dosya işlemi ya da içe aktarma sürerken pencere kapanmaz (yarım işlem günlüğü / yarım kopya kalmasın).</summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (ViewModel is { IsFileOperationRunning: true } vm)
+        {
+            e.Cancel = true;
+            vm.StatusText = "Dosya işlemi sürüyor; bitince kapatılabilir (içe aktarma Durdur ile kesilebilir).";
+        }
+
+        base.OnClosing(e);
     }
 
     private async Task<IReadOnlyList<string>> PickFoldersAsync()

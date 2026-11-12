@@ -37,6 +37,13 @@ public sealed class CardImportService(
         IProgress<ImportProgress>? progress,
         CancellationToken ct)
     {
+        // Karta asla yazılmaz (Bölüm 2.2): hedef kaynağın içindeyse hiçbir klasör oluşturulmadan reddedilir.
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot)) + Path.DirectorySeparatorChar;
+        if (sources.Any(s => target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("Hedef, kaynak klasörün içinde olamaz; karta yazılmaz.");
+        }
+
         var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
         var state = new State(found.Items.Sum(i => i.Files.Count));
         var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);

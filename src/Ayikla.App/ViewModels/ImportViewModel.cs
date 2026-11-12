@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ayikla.Core;
+using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,7 +11,7 @@ namespace Ayikla.App.ViewModels;
 /// "Kopyala ve içe aktar" (Bölüm 8.1): kaynak çıkarılabilir sürücüdeyse kart üzerinde analiz yapılmaz; kullanıcı hedef
 /// klasör seçer, fotoğraflar <c>Hedef/YYYY-MM-DD/</c> altına doğrulanarak kopyalanır, bitince hedef klasörler analiz edilir.
 /// </summary>
-public sealed partial class ImportViewModel(ICardImportService importer, IAppLog log) : ObservableObject
+public sealed partial class ImportViewModel(ICardImportService importer, IDriveInfoProvider drives, IAppLog log) : ObservableObject
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -67,9 +68,30 @@ public sealed partial class ImportViewModel(ICardImportService importer, IAppLog
         SourceSummary = "SD kart algılandı · sayılıyor…";
         IsOpen = true;
 
-        var plan = await importer.PlanAsync(sources, CancellationToken.None);
-        SourceSummary = $"SD kart algılandı · {plan.Photos.ToString("N0", Turkish)} fotoğraf · {(plan.Bytes / 1073741824.0).ToString("0.0", Turkish)} GB";
-        ProgressMax = Math.Max(1, plan.Files);
+        try
+        {
+            var plan = await importer.PlanAsync(sources, CancellationToken.None);
+            SourceSummary = $"SD kart algılandı · {plan.Photos.ToString("N0", Turkish)} fotoğraf · {(plan.Bytes / 1073741824.0).ToString("0.0", Turkish)} GB";
+            ProgressMax = Math.Max(1, plan.Files);
+        }
+        catch (Exception ex)
+        {
+            SourceSummary = $"SD kart okunamadı: {ex.Message}";
+            log.Warn(SourceSummary, ex);
+        }
+    }
+
+    /// <summary>Hedef kartta ya da kaynak klasörün içinde olamaz (karta asla yazılmaz, Bölüm 2.2).</summary>
+    private bool IsAllowedTarget(string folder)
+    {
+        if (drives.IsRemovable(folder))
+        {
+            return false;
+        }
+
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        return !_sources.Any(source =>
+            target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(source)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     }
 
     public static string FormatProgress(ImportProgress p) =>
@@ -81,7 +103,15 @@ public sealed partial class ImportViewModel(ICardImportService importer, IAppLog
     {
         if (PickTarget is not null && await PickTarget() is { } folder)
         {
-            TargetRoot = folder;
+            if (IsAllowedTarget(folder))
+            {
+                TargetRoot = folder;
+                Message = null;
+            }
+            else
+            {
+                Message = "Hedef SD kartta ya da kaynak klasörün içinde olamaz; karta yazılmaz.";
+            }
         }
     }
 
@@ -106,7 +136,19 @@ public sealed partial class ImportViewModel(ICardImportService importer, IAppLog
                 ProgressText = FormatProgress(p);
             });
 
-            var result = await importer.ImportAsync(_sources, target, progress, _cts.Token);
+            ImportResult result;
+            try
+            {
+                result = await importer.ImportAsync(_sources, target, progress, _cts.Token);
+            }
+            catch (Exception ex)
+            {
+                // Uygulama çökmesin; katman açık kalır, kullanıcı yeniden deneyebilir.
+                Message = $"İçe aktarma başarısız: {ex.Message}";
+                log.Warn(Message, ex);
+                return;
+            }
+
             Message = Describe(result);
             log.Info(Message);
             IsOpen = false;
