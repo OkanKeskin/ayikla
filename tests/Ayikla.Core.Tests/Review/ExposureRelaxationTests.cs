@@ -41,7 +41,7 @@ public class ExposureRelaxationTests
         Assert.Equal([CullReason.Dark], Reasons(set, Sensitivity.Medium));
 
         var finding = _engine.Evaluate(set, At(Sensitivity.Medium)).Single(v => v.Path == "f999.JPG").Findings.Single();
-        Assert.Equal("Parlaklık segment ortancasından 2,1 EV koyu", finding.Explanation);
+        Assert.Equal("Parlaklık segment ortancasından %77 düşük", finding.Explanation);
         Assert.False(finding.IsAbsolute);
     }
 
@@ -63,7 +63,7 @@ public class ExposureRelaxationTests
 
         Assert.Equal([CullReason.Bright], Reasons(set, Sensitivity.Medium));
         var finding = _engine.Evaluate(set, At(Sensitivity.Medium)).Single(v => v.Path == "f999.JPG").Findings.Single();
-        Assert.Equal("Parlaklık segment ortancasından 0,3 EV açık", finding.Explanation);
+        Assert.Equal("Parlaklık segment ortancasından %27 yüksek", finding.Explanation);
     }
 
     [Fact]

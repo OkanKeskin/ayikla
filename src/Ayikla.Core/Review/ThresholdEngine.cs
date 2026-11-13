@@ -30,8 +30,9 @@ public sealed class ThresholdEngine : IThresholdEngine
 
     /// <summary>
     /// Göreceli pozlamada oran koşuluna alternatif (Aşama 7.1, kullanıcı onaylı sapma, Bölüm 5.3): kare segment
-    /// ortancasından en az bu kadar EV koyu / açıksa piksel oranı düşük olsa da işaretlenir. Düz pozlanmış gerçek
-    /// çekimde 1 EV eksik kare bile %20 simsiyah piksele ulaşmıyor. Değerler etiketli çekimden ölçüldü (ledger).
+    /// ortancasından en az bu kadar koyu / açıksa (log2 parlaklık oranı; ≈ 0,45 bir durak) piksel oranı düşük olsa da
+    /// işaretlenir. Düz pozlanmış gerçek çekimde belirgin eksik pozlu kare bile %20 simsiyah piksele ulaşmıyor. Değerler
+    /// etiketli çekimden ölçüldü (ledger).
     /// </summary>
     public static double RelativeEvGap(Sensitivity sensitivity) => sensitivity switch
     {
@@ -198,7 +199,7 @@ public sealed class ThresholdEngine : IThresholdEngine
                             : $"Ortalama parlaklık {Round(m.MeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} düşük"
-                            : $"Parlaklık segment ortancasından {Ev(evBelow)} EV koyu";
+                            : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük";
                     findings.Add(new Finding(
                         CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -217,7 +218,7 @@ public sealed class ThresholdEngine : IThresholdEngine
                         ? $"Patlamış piksel oranı %{Round(m.ClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} yüksek"
-                            : $"Parlaklık segment ortancasından {Ev(evAbove)} EV açık";
+                            : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} yüksek";
                     findings.Add(new Finding(
                         CullReason.Bright, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -231,10 +232,15 @@ public sealed class ThresholdEngine : IThresholdEngine
         }
     }
 
-    /// <summary>log2(üst / alt): iki ortalama parlaklık arasındaki fark (EV). Sıfır parlaklık tanımlı kalsın diye +1.</summary>
+    /// <summary>
+    /// log2(üst / alt): iki ortalama parlaklık (gama kodlu Y) arasındaki oran; sıfır tanımlı kalsın diye +1. Gerçek EV
+    /// değildir (bir pozlama durağı bu ölçekte ≈ 0,45), kullanıcıya gösterilmez.
+    /// </summary>
     private static double EvGap(double upper, double lower) => Math.Log2((Math.Max(0, upper) + 1) / (Math.Max(0, lower) + 1));
 
-    private static string Ev(double ev) => ev.ToString("0.0", CultureInfo.GetCultureInfo("tr-TR"));
+    /// <summary>Ortalama parlaklığın segment ortancasından yüzde farkı (açıklama metni).</summary>
+    private static string LumaPercent(double luma, double median) =>
+        Round(Math.Abs(1 - (luma / Math.Max(1, median))) * 100);
 
     /// <summary>Skor dağılımı çarpık olduğu için log kullanılır (Bölüm 5.2.7); +1 sıfır skoru tanımlı tutar.</summary>
     private static double LogSharpness(double score) => Math.Log(Math.Max(0, score) + 1);
