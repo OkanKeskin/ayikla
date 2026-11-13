@@ -38,35 +38,66 @@ public sealed class FrameAnalyzer(
         Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
 
         var candidates = faces.Find(frame);
+        var frameSharpness = sharpness.Analyze(gray, candidates.Count > 0 ? candidates.Select(c => c.Bounds).ToList() : null);
+        var (faceResults, faceScore) = AnalyzeFaces(preview, orientation, frame, candidates);
         var analysis = new FrameAnalysis(
-            sharpness.Analyze(gray, candidates.Count > 0 ? candidates.Select(c => c.Bounds).ToList() : null),
+            frameSharpness with { FaceScore = faceScore },
             exposure.Analyze(frame),
             hasher.ComputeDHash(gray),
             frame.Width,
             frame.Height,
-            AnalyzeFaces(preview, orientation, frame, candidates));
+            faceResults);
 
         using var thumbnail = FrameDecoder.Resize(frame, ThumbnailLongEdge);
         return new AnalyzedFrame(analysis, FrameDecoder.EncodeJpeg(thumbnail, ThumbnailRenderer.JpegQuality));
     }
 
-    private List<FaceAnalysis> AnalyzeFaces(PreviewImage preview, ExifOrientation orientation, Mat frame, IReadOnlyList<FaceCandidate> candidates)
+    /// <summary>
+    /// Gözler ve en büyük yüzün (özne) ölçek normalize keskinliği tam çözünürlükten ölçülür; ikisi aynı ikinci çözmeyi
+    /// paylaşır. Önizleme analiz çözünürlüğünden büyük değilse ikinci çözme yapılmaz, analiz karesi kullanılır.
+    /// </summary>
+    private (List<FaceAnalysis> Faces, double? FaceScore) AnalyzeFaces(
+        PreviewImage preview, ExifOrientation orientation, Mat frame, IReadOnlyList<FaceCandidate> candidates)
     {
         var result = candidates.Select(c => new FaceAnalysis(c.Bounds, null)).ToList();
+        if (candidates.Count == 0)
+        {
+            return (result, null);
+        }
+
+        var frameLongEdge = Math.Max(frame.Width, frame.Height);
+        var longEdge = Math.Max(preview.Width, preview.Height);
+        var upscale = longEdge > frameLongEdge;
+        var estimatedScale = upscale ? longEdge / (double)frameLongEdge : 1.0;
+        var largest = candidates.MaxBy(c => c.Bounds.Width * c.Bounds.Height)!;
+        var wantsFaceScore = largest.Bounds.Width * estimatedScale >= SharpnessAnalyzer.MinFaceSharpnessWidth;
         var eligible = Enumerable.Range(0, candidates.Count).Where(i => candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth).ToList();
-        if (eligible.Count == 0)
+        if (eligible.Count == 0 && !wantsFaceScore)
         {
-            return result;
+            return (result, null);
         }
 
-        Interlocked.Increment(ref _fullDecodeCount);
-        using var full = FrameDecoder.Decode(preview, orientation, int.MaxValue);
-        var scale = full.Width / (double)frame.Width;
-        foreach (var i in eligible)
+        Mat? decoded = null;
+        if (upscale)
         {
-            result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
+            Interlocked.Increment(ref _fullDecodeCount);
+            decoded = FrameDecoder.Decode(preview, orientation, int.MaxValue);
         }
 
-        return result;
+        try
+        {
+            var full = decoded ?? frame;
+            var scale = full.Width / (double)frame.Width;
+            foreach (var i in eligible)
+            {
+                result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
+            }
+
+            return (result, sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));
+        }
+        finally
+        {
+            decoded?.Dispose();
+        }
     }
 }

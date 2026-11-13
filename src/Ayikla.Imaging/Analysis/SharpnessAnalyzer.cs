@@ -36,6 +36,63 @@ public sealed class SharpnessAnalyzer : ISharpnessAnalyzer
     /// </summary>
     public const double MotionThreshold = 0.15;
 
+    /// <summary>Yüz keskinliği bu genişliğe ölçeklenmiş yüzde ölçülür (farklı boyuttaki yüzler karşılaştırılabilsin).</summary>
+    public const int FaceSharpnessWidth = 256;
+
+    /// <summary>Tam çözünürlükte bundan dar yüzde ayrıntı yok: yüz keskinliği ölçülmez.</summary>
+    public const int MinFaceSharpnessWidth = 128;
+
+    /// <summary>Yüz kutusunun ortadaki bu oranı ölçülür: kenardaki arka plan (keskin jaluzi, bambu) girmesin.</summary>
+    public const double FaceSharpnessCore = 0.8;
+
+    /// <summary>Normalizasyonda ortalama parlaklığın tabanı: neredeyse siyah yüzde oran patlamasın.</summary>
+    private const double MinFaceMean = 16;
+
+    /// <summary>
+    /// Ölçek: Laplacian varyansı / ortalama parlaklık² × 10⁴. Pozlama farkı (karanlık / parlak kare) parlaklığı ve
+    /// kontrastı birlikte ölçekler; oran bundan bağımsızdır (etiketli çekim: karanlık karelerin yüzü ham varyansta
+    /// bulanık kadar düşük çıkıyordu).
+    /// </summary>
+    private const double FaceSharpnessScale = 1e4;
+
+    public double? FaceSharpness(Mat fullBgr, Rect faceInFull)
+    {
+        ArgumentNullException.ThrowIfNull(fullBgr);
+        var face = faceInFull & new Rect(0, 0, fullBgr.Width, fullBgr.Height);
+        if (face.Width < MinFaceSharpnessWidth || face.Height < 2)
+        {
+            return null;
+        }
+
+        var height = Math.Max(2, (int)Math.Round(face.Height * (FaceSharpnessWidth / (double)face.Width)));
+        using var crop = new Mat(fullBgr, face);
+        using var scaled = new Mat();
+        Cv2.Resize(crop, scaled, new Size(FaceSharpnessWidth, height), 0, 0, InterpolationFlags.Area);
+        using var gray = new Mat();
+        if (scaled.Channels() == 1)
+        {
+            scaled.CopyTo(gray);
+        }
+        else
+        {
+            Cv2.CvtColor(scaled, gray, ColorConversionCodes.BGR2GRAY);
+        }
+
+        Cv2.GaussianBlur(gray, gray, new Size(3, 3), 0); // ISO gürültüsü skoru şişirmesin (Bölüm 5.2.1)
+        using var laplacian = new Mat();
+        Cv2.Laplacian(gray, laplacian, MatType.CV_64F);
+
+        var margin = (1 - FaceSharpnessCore) / 2;
+        var core = new Rect(
+            (int)(laplacian.Width * margin),
+            (int)(laplacian.Height * margin),
+            Math.Max(1, (int)(laplacian.Width * FaceSharpnessCore)),
+            Math.Max(1, (int)(laplacian.Height * FaceSharpnessCore)));
+        using var coreGray = new Mat(gray, core);
+        var mean = Math.Max(MinFaceMean, Cv2.Mean(coreGray).Val0);
+        return FaceSharpnessScale * Variance(laplacian, core) / (mean * mean);
+    }
+
     public SharpnessResult Analyze(Mat gray, IReadOnlyList<Rect>? faces)
     {
         ArgumentNullException.ThrowIfNull(gray);

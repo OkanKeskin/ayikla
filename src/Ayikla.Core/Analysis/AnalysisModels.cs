@@ -18,6 +18,10 @@ public enum BlurKind
 }
 
 /// <param name="Score">Kare skoru: en keskin 3 hücrenin Laplacian varyansı ortalaması (yüz varsa ağırlıklı).</param>
+/// <param name="FaceScore">
+/// En büyük yüzün ölçek normalize keskinliği (tam çözünürlükten 256 px genişliğe, Aşama 7.1); yüz yoksa ya da tam
+/// çözünürlükte 128 px'ten darsa null.
+/// </param>
 /// <param name="CellScores">6×6 ızgaranın satır öncelikli hücre skorları (odak haritası).</param>
 /// <param name="Directionality">Yön başına ince/kaba ölçek enerji oranının yöne göre değişimi: 1 − min/max (0–1).</param>
 /// <param name="MotionAngleDegrees">Tahmini hareket yönü (0–180°, y aşağı). Bilgi amaçlı: gerçek fotoğrafta ±25° sapabilir.</param>

@@ -141,6 +141,13 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
                 continue;
             }
 
+            // Yan kenara dayanan bileşen kadrajın dışına taşan arka plandır (Aşama 7.1: kenardaki kuru çiçek dekoru).
+            // Üst / alt kenar serbest: yakın planda saç ve boyun kadrajdan taşar.
+            if (rect.Left <= 0 || rect.Right >= bgr.Width)
+            {
+                continue;
+            }
+
             var aspect = rect.Height / (double)rect.Width;
             if (aspect < _options.MinAspect || aspect > _options.MaxAspect)
             {

@@ -70,11 +70,20 @@ public class LabeledShootTests
     [LabeledShootFact]
     public void Face_targets()
     {
-        // Hedef: yüzü görünen 29 karenin en az %70'i (21). Kalan tek sahte yüz "yüzü belli olmayan" karede (ledger).
+        // Hedef: yüzü görünen 29 karenin en az %70'i (21) ve çiçek / dekor / kazakta sahte yüz yok.
         var report = LabeledShoot.Evaluate(CullSettings.Default);
 
         Assert.True(report.FacesFound >= 21, $"yüz {report.FacesFound} / {report.FaceVisibleCount}");
-        Assert.True(report.FalseFaces <= 1, $"sahte yüz {report.FalseFaces}");
+        Assert.Equal(0, report.FalseFaces);
+    }
+
+    [LabeledShootFact]
+    public void Blur_targets()
+    {
+        var report = LabeledShoot.Evaluate(CullSettings.Default);
+
+        Assert.True(report.Hits(CullReason.Blurry) >= 4, $"bulanık isabet {report.Hits(CullReason.Blurry)} / 5");
+        Assert.DoesNotContain(report.MustNotViolations(), v => v.EndsWith("Blurry", StringComparison.Ordinal));
     }
 
     [LabeledShootFact]

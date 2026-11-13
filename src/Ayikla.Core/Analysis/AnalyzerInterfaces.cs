@@ -8,6 +8,13 @@ namespace Ayikla.Core.Analysis;
 public interface ISharpnessAnalyzer
 {
     SharpnessResult Analyze(Mat gray, IReadOnlyList<Rect>? faces);
+
+    /// <summary>
+    /// Yüz bölgesinin ölçek normalize keskinliği (Aşama 7.1): <paramref name="faceInFull"/> tam çözünürlüklü BGR
+    /// önizlemeden kırpılıp sabit genişliğe ölçeklenir; farklı boyuttaki yüzler karşılaştırılabilir. Yüz ayrıntı için
+    /// çok darsa null.
+    /// </summary>
+    double? FaceSharpness(Mat fullBgr, Rect faceInFull);
 }
 
 /// <summary>Pozlama (Bölüm 5.3). BGR kare alır.</summary>

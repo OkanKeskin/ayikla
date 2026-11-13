@@ -196,6 +196,17 @@ public class FaceRegionFinderTests
     }
 
     [Fact]
+    public void Skin_blob_cut_by_the_side_edge_is_not_a_face()
+    {
+        // Karenin yan kenarına dayanan bileşen kadrajın dışına taşan arka plandır (kenardaki kuru çiçek dekoru).
+        using var canvas = Canvas();
+        Draw(canvas, new Rect(-20, 250, 200, 260), EyeState.Open);
+        Draw(canvas, new Rect(844, 250, 200, 260), EyeState.Open);
+
+        Assert.Empty(_finder.Find(canvas));
+    }
+
+    [Fact]
     public void Low_chroma_decor_with_eye_like_gaps_is_not_a_face()
     {
         // Şeftali / krem çiçek: ten kutusunun kenarında (Cr ≈ 138), yaprak aralıkları göz gibi boşluk verir.

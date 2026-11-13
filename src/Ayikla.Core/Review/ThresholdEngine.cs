@@ -132,6 +132,15 @@ public sealed class ThresholdEngine : IThresholdEngine
         var sharpStats = Stats.Of(logSharpness);
         var lumaStats = Stats.Of(luma);
 
+        // Özne keskinliği (Aşama 7.1): kare skoru en keskin hücrelerden gelir; odak arka plana (jaluzi, bambu) kaçmış
+        // portrede yumuşak yüz sıradan görünür. Yüzü olan kareler yeterliyse yüz keskinliğinin kendi z-skoru da bakılır.
+        var faceLogs = indices
+            .Select(i => batch[i].FaceSharpness)
+            .OfType<double>()
+            .Select(LogSharpness)
+            .ToArray();
+        var faceStats = faceLogs.Length >= MinRelativeFrames ? Stats.Of(faceLogs) : null;
+
         // Bilinçli low-key / high-key: segmentin çoğunluğu aynı mutlak bayrağı taşıyorsa o bayrak tek kareyi işaretlemez,
         // göreceli kural geçerli olur (Bölüm 5.3). 5 kareden azında çoğunluk anlamsız: tek patlak kare yine işaretlenir.
         var relative = n >= MinRelativeFrames;
@@ -156,6 +165,19 @@ public sealed class ThresholdEngine : IThresholdEngine
                     findings.Add(new Finding(
                         CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
                         $"Keskinlik bu segmentin {Percent(severity)} düşük"));
+                }
+                else if (faceStats is not null && m.FaceSharpness is { } face)
+                {
+                    var logFace = LogSharpness(face);
+                    var faceZ = RobustStats.ZScore(logFace, faceStats.Median, faceStats.Mad, SharpnessLogFloor);
+                    if (faceZ < -s.Blurry.Sensitivity.K())
+                    {
+                        // Yüz yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer).
+                        var severity = faceStats.ShareAbove(logFace);
+                        findings.Add(new Finding(
+                            CullReason.Blurry, face, faceZ, severity, RelativeConfidence(faceZ), false, BlurKind.Defocus,
+                            $"Yüz keskinliği bu segmentin {Percent(severity)} düşük"));
+                    }
                 }
             }
 

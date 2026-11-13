@@ -92,14 +92,15 @@ public class FrameAnalyzerTests
     [Fact]
     public void Small_face_weights_sharpness_but_skips_eyes()
     {
-        // 640×480 önizleme: 44 px yüz alan sınırını geçer ama göz analizi için çok dar (< 60 px).
+        // 640×480 önizleme: 48 px yüz alan sınırını geçer ama göz analizi (< 60 px) ve ölçek normalize yüz keskinliği
+        // (tam çözünürlükte < 128 px, Aşama 7.1) için çok dar; kare skoru yine yüz ağırlıklıdır.
         var analyzer = FrameAnalyzer.CreateDefault();
 
         var frame = analyzer.Analyze(FacePreview(640, 480, new OpenCvSharp.Rect(300, 200, 48, 62)), ExifOrientation.Normal).Analysis;
 
         var face = Assert.Single(frame.Faces);
         Assert.Null(face.Eyes);
-        Assert.NotNull(frame.Sharpness.FaceScore);
+        Assert.Null(frame.Sharpness.FaceScore);
         Assert.Equal(0, analyzer.FullDecodeCount);
     }
 
