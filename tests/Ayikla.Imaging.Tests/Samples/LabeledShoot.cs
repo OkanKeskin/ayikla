@@ -23,11 +23,15 @@ public sealed record ShootLabel(
 
 /// <summary>Bir karenin değerlendirme satırı.</summary>
 /// <param name="LargestFaceWidth">En büyük yüzün genişliği / kare genişliği (yüz yoksa null).</param>
+/// <param name="TrueFaceFound">Elle işaretlenmiş yüz merkezini içeren bir yüz bulundu.</param>
+/// <param name="FalseFaceCount">Elle işaretlenmiş yüz merkezini içermeyen yüz sayısı (yüzü görünmeyen karede hepsi).</param>
 public sealed record LabeledRow(
     ShootLabel Label,
     IReadOnlyList<Finding> Findings,
     int FaceCount,
     int PlausibleFaceCount,
+    bool TrueFaceFound,
+    int FalseFaceCount,
     double? LargestFaceWidth,
     double? EyeOpenness,
     double? FaceSharpness,
@@ -46,8 +50,11 @@ public sealed class LabeledShootReport(CullSettings settings, IReadOnlyList<Labe
 
     public int FaceVisibleCount => Rows.Count(r => r.Label.FaceVisible);
 
-    /// <summary>Yüzü görünen ve en az bir akla yatan yüz bulunan kare sayısı.</summary>
-    public int FacesFound => Rows.Count(r => r.Label.FaceVisible && r.PlausibleFaceCount > 0);
+    /// <summary>Yüzü görünen ve elle işaretlenmiş yüz merkezini içeren bir yüz bulunan kare sayısı.</summary>
+    public int FacesFound => Rows.Count(r => r.Label.FaceVisible && r.TrueFaceFound);
+
+    /// <summary>Gerçek yüz olmayan (çiçek, dekor, kazak) bulunan yüz sayısı.</summary>
+    public int FalseFaces => Rows.Sum(r => r.FalseFaceCount);
 
     /// <summary>Tüm karelerdeki akla yatmayan yüz sayısı (dev ya da karenin alt %40'ında).</summary>
     public int ImplausibleFaces => Rows.Sum(r => r.FaceCount - r.PlausibleFaceCount);
@@ -79,7 +86,7 @@ public sealed class LabeledShootReport(CullSettings settings, IReadOnlyList<Labe
             sb.AppendLine(inv, $"- {reason}: isabet {Hits(reason)}, kaçan {Misses(reason)}, beklenmeyen {FalsePositives(reason)}");
         }
 
-        sb.AppendLine(inv, $"- Yüz: {FacesFound} / {FaceVisibleCount} (akla yatmayan {ImplausibleFaces})");
+        sb.AppendLine(inv, $"- Yüz: {FacesFound} / {FaceVisibleCount} (sahte {FalseFaces}, akla yatmayan {ImplausibleFaces})");
         sb.AppendLine(inv, $"- Orta'da olmamalı ihlalleri: {string.Join("; ", MustNotViolations())}");
         sb.AppendLine();
         sb.AppendLine("| dosya | beklenen | sonuç | yüz | en büyük yüz | göz | yüz keskinliği | keskinlik | ortY |");
@@ -88,7 +95,7 @@ public sealed class LabeledShootReport(CullSettings settings, IReadOnlyList<Labe
         {
             var expected = string.Join(",", r.Label.MediumExpected) + (r.Label.HighOnly.Count > 0 ? $" (Y: {string.Join(",", r.Label.HighOnly)})" : string.Empty);
             var found = string.Join(", ", r.Findings.Select(f => string.Create(inv, $"{f.Reason} z={f.ZScore:F1}")));
-            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {r.PlausibleFaceCount}/{r.FaceCount} | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.MeanLuma:F0} |");
+            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {(r.TrueFaceFound ? "✓" : "–")} {r.FaceCount} (sahte {r.FalseFaceCount}) | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.MeanLuma:F0} |");
         }
 
         return sb.ToString();
@@ -123,6 +130,43 @@ public static partial class LabeledShoot
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private static readonly Lazy<IReadOnlyList<Analyzed>> Analyses = new(AnalyzeAll);
+
+    /// <summary>
+    /// Yüzü görünen karelerde yüzün yaklaşık merkezi (burun kökü), analiz çözünürlüğünde (uzun kenar 1024, yön düzeltilmiş).
+    /// Elle işaretlendi ve kırpıntılarla doğrulandı (Aşama 7.1); bulunan yüz kutusu bu noktayı içermeli.
+    /// </summary>
+    private static readonly Dictionary<string, OpenCvSharp.Point> FaceCenters = new(StringComparer.Ordinal)
+    {
+        ["AĞIZ YÜZ YAMUK NET 5"] = new(519, 189),
+        ["AĞIZ YÜZ YAMUK NET1"] = new(326, 326),
+        ["AĞIZ YÜZ YAMUK NET2"] = new(326, 326),
+        ["AĞIZ YÜZ YAMUK NET3"] = new(276, 331),
+        ["AĞIZ YÜZ YAMUK NET4"] = new(528, 191),
+        ["AĞIZ YÜZ YAMUK NET6"] = new(553, 228),
+        ["AĞIZ YÜZ YAMUK NET7"] = new(496, 199),
+        ["BULANIK1"] = new(492, 484),
+        ["BULANIK2"] = new(359, 469),
+        ["BULANIK3"] = new(505, 267),
+        ["BULANIK4"] = new(382, 474),
+        ["BULANIK5"] = new(452, 672),
+        ["ELLER KOLLAR YÜZ KAPATMAMIŞ NET1"] = new(361, 392),
+        ["GÖZ AÇIK NET1"] = new(376, 371),
+        ["GÖZ AÇIK NET2"] = new(387, 341),
+        ["GÖZ AÇIK NET3"] = new(442, 376),
+        ["GÖZ AÇIK NET4"] = new(385, 372),
+        ["GÖZ KAPALI NET1"] = new(361, 326),
+        ["GÖZ KAPALI NET2"] = new(316, 321),
+        ["GÖZ KAPALI NET3"] = new(321, 321),
+        ["NET 1"] = new(505, 170),
+        ["NET2"] = new(361, 442),
+        ["YÜZÜ BELLİ OLAN NET1"] = new(515, 230),
+        ["YÜZÜ BELLİ OLAN NET2"] = new(543, 181),
+        ["ÇOK KARANLIK NET1"] = new(321, 299),
+        ["ÇOK KARANLIK NET2"] = new(344, 326),
+        ["ÇOK PARLAK NET1"] = new(326, 331),
+        ["ÇOK PARLAK NET2"] = new(281, 316),
+        ["ÇOK PARLAK NET3"] = new(331, 321),
+    };
 
     public static string Directory { get; } = Path.Combine(SampleFiles.Directory, "ayiklama");
 
@@ -210,12 +254,17 @@ public static partial class LabeledShoot
         {
             var frame = a.Frame;
             var plausible = frame.Faces.Count(f => Plausible(f, frame));
+            var key = Spaces().Replace(Path.GetFileNameWithoutExtension(a.Path).ToUpper(Turkish), " ").Trim();
+            var hasCenter = FaceCenters.TryGetValue(key, out var center);
+            var trueFaces = hasCenter ? frame.Faces.Count(f => f.Bounds.Contains(center)) : 0;
             var largest = frame.Faces.OrderByDescending(f => f.Bounds.Width).FirstOrDefault();
             return new LabeledRow(
                 Parse(a.Path),
                 verdicts.TryGetValue(a.Path, out var v) ? v.Findings : [],
                 frame.Faces.Count,
                 plausible,
+                trueFaces > 0,
+                frame.Faces.Count - trueFaces,
                 largest is null ? null : largest.Bounds.Width / (double)frame.Width,
                 largest?.Eyes?.Openness,
                 a.Metrics.FaceSharpness,

@@ -147,6 +147,30 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Cache_ignores_version_2_rows()
+    {
+        // Aşama 7.1: yüz bulma değişti (AnalysisVersion 3); aynı yüz eşikleriyle yazılmış sürüm 2 satırı okunmaz.
+        using (var cache = new SqlitePhotoCache(DatabasePath))
+        {
+            await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+        }
+
+        var fingerprint = AnalysisVersion.Key(new FaceDetectionOptions()) % 100000;
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            connection.Open();
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE analysis SET version = $version;";
+            update.Parameters.AddWithValue("$version", (2 * 100000) + fingerprint);
+            Assert.Equal(1, update.ExecuteNonQuery());
+        }
+
+        SqliteConnection.ClearAllPools();
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+        Assert.Null(await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Roundtrips_faces_with_eye_measures()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

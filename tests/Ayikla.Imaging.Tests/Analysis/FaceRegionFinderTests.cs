@@ -94,12 +94,21 @@ public class FaceRegionFinderTests
         Assert.Empty(_finder.Find(frame));
     }
 
+    [Samples.SampleFact]
+    public async Task Heic_sample_without_people_has_no_faces()
+    {
+        var preview = await new Ayikla.Imaging.Preview.ImageFilePreviewExtractor().ExtractAsync(Samples.SampleFiles.Path("libheif_example.heic"), CancellationToken.None);
+        using var frame = FrameDecoder.Decode(preview, Ayikla.Core.Imaging.ExifOrientation.Normal, 1024);
+
+        Assert.Empty(_finder.Find(frame));
+    }
+
     [Fact]
     public void Too_small_face_is_ignored()
     {
-        // 1024×768 karede %0,3: yaklaşık 44×58 piksellik elips.
+        // 1024×768 karede %0,12: 30×40 piksellik elips (alt sınır %0,2; Aşama 7.1).
         using var canvas = Canvas();
-        Draw(canvas, new Rect(500, 300, 44, 58), EyeState.Open);
+        Draw(canvas, new Rect(500, 300, 30, 40), EyeState.Open);
 
         Assert.Empty(_finder.Find(canvas));
     }
@@ -121,6 +130,79 @@ public class FaceRegionFinderTests
         Draw(canvas, new Rect(650, 220, 190, 250), EyeState.Closed);
 
         Assert.Equal(2, _finder.Find(canvas).Count);
+    }
+
+    /// <summary>Krem / şeftali dekor: ten kutusunun kenarında (Cr ≈ 138) düşük renkli yüzey.</summary>
+    private static readonly Scalar Cream = new(201, 214, 225); // YCrCb ≈ (215, 135, 120)
+
+    [Fact]
+    public void Face_touching_neck_and_warm_background_is_found()
+    {
+        // Gerçek çekim (Aşama 7.1): boyun ve krem kazak / sütunlar geniş ten kutusuna düşer, yüz bunlarla tek bileşen olurdu.
+        using var canvas = Canvas();
+        Cv2.Rectangle(canvas, new Rect(250, 440, 500, 328), Cream, -1); // kazak
+        Cv2.Rectangle(canvas, new Rect(330, 100, 72, 340), Cream, -1); // sütun (yüze değer)
+        Cv2.Rectangle(canvas, new Rect(598, 100, 72, 340), Cream, -1);
+        Cv2.Rectangle(canvas, new Rect(450, 380, 100, 62), Skin, -1); // boyun
+        var face = new Rect(400, 150, 200, 260);
+        var (left, right) = Draw(canvas, face, EyeState.Open);
+
+        var found = Assert.Single(_finder.Find(canvas));
+
+        Assert.True(IoU(found.Bounds, face) >= 0.7, $"IoU {IoU(found.Bounds, face):F2}, {found.Bounds}");
+        Assert.True(Contains(found.LeftEye, left) && Contains(found.RightEye, right));
+    }
+
+    [Fact]
+    public void Small_face_in_full_body_shot_is_found()
+    {
+        // Boy çekim: 1024 × 683 karede 45 × 56 px yüz (alanın ~%0,28'i).
+        using var canvas = Canvas(1024, 683);
+        var face = new Rect(490, 120, 45, 56);
+        Draw(canvas, face, EyeState.Open);
+
+        var found = Assert.Single(_finder.Find(canvas));
+        Assert.True(IoU(found.Bounds, face) >= 0.6, $"IoU {IoU(found.Bounds, face):F2}, {found.Bounds}");
+    }
+
+    [Fact]
+    public void Component_wider_than_60_percent_is_rejected()
+    {
+        // Karenin %62'si genişliğinde "yüz": yakın plan değil, ten renkli zemin / duvar.
+        using var canvas = Canvas(640, 480);
+        Draw(canvas, new Rect(120, 10, 400, 460), EyeState.Open);
+
+        Assert.Empty(_finder.Find(canvas));
+    }
+
+    [Fact]
+    public void Face_with_glasses_is_found()
+    {
+        // Gözlük çerçevesi iki gözün boşluğunu köprüden birleştirir; köprü kesilince göz çifti bulunur.
+        using var canvas = Canvas();
+        var face = new Rect(400, 200, 200, 260);
+        var (left, right) = Draw(canvas, face, EyeState.Open);
+        var frame = new Scalar(30, 30, 35);
+        var lens = new Size((int)(0.15 * face.Width), (int)(0.08 * face.Width));
+        Cv2.Ellipse(canvas, left, lens, 0, 0, 360, frame, 3, LineTypes.AntiAlias);
+        Cv2.Ellipse(canvas, right, lens, 0, 0, 360, frame, 3, LineTypes.AntiAlias);
+        Cv2.Line(canvas, new Point(left.X + lens.Width, left.Y), new Point(right.X - lens.Width, right.Y), frame, 3, LineTypes.AntiAlias);
+
+        var found = Assert.Single(_finder.Find(canvas));
+
+        Assert.True(IoU(found.Bounds, face) >= 0.7, $"IoU {IoU(found.Bounds, face):F2}, {found.Bounds}");
+        Assert.True(Contains(found.LeftEye, left), $"sol göz {found.LeftEye} ∌ {left}");
+        Assert.True(Contains(found.RightEye, right), $"sağ göz {found.RightEye} ∌ {right}");
+    }
+
+    [Fact]
+    public void Low_chroma_decor_with_eye_like_gaps_is_not_a_face()
+    {
+        // Şeftali / krem çiçek: ten kutusunun kenarında (Cr ≈ 138), yaprak aralıkları göz gibi boşluk verir.
+        using var canvas = Canvas();
+        Draw(canvas, new Rect(400, 200, 200, 260), EyeState.Open, new Scalar(138, 169, 184)); // YCrCb ≈ (170, 138, 110)
+
+        Assert.Empty(_finder.Find(canvas));
     }
 
     [Fact]

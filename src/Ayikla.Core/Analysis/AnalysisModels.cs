@@ -70,8 +70,11 @@ public sealed record AnalyzedFrame(FrameAnalysis Analysis, byte[] ThumbnailJpeg)
 public static class AnalysisVersion
 {
     /// <summary>Analiz algoritması değişince artırılır; eski sonuçlar yeniden hesaplanır.</summary>
-    /// <remarks>2: yüz bulma, yüz ağırlıklı keskinlik ve göz açıklığı (Aşama 5).</remarks>
-    public const int Current = 2;
+    /// <remarks>
+    /// 2: yüz bulma, yüz ağırlıklı keskinlik ve göz açıklığı (Aşama 5).
+    /// 3: gerçek çekimlerde yüz bulma (iki geçiş, gözlük köprüsü, dekor reddi) ve yüz keskinliği (Aşama 7.1).
+    /// </remarks>
+    public const int Current = 3;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /
@@ -89,7 +92,9 @@ public static class AnalysisVersion
             options.MinFill.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             options.MinEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             options.MaxEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-            options.MinEyeAnalysisWidth);
+            options.MinEyeAnalysisWidth,
+            options.MaxWidthRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            options.MinSkinCrMedian);
 
         var hash = 2166136261u; // FNV-1a: süreçler arası kararlı (string.GetHashCode değil)
         foreach (var c in text)

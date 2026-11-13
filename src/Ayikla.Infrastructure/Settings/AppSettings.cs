@@ -29,12 +29,16 @@ public sealed record AppSettings(
 
     /// <summary>
     /// Ayrıştırılabilen ama eksik dosya (elle düzenleme, başka sürüm): olmayan / boş alanlar varsayılanla doldurulur,
-    /// var olanlar korunur. JSON'daki açık <c>null</c> da eksik sayılır.
+    /// var olanlar korunur. JSON'daki açık <c>null</c> da eksik sayılır. Yüz seçeneklerinden yalnızca kullanıcının
+    /// değiştirebildiği ten maskesi alınır; iç eşikler (alan, doluluk...) her sürümün kendi varsayılanıdır.
     /// </summary>
     public AppSettings WithDefaultsForMissing()
     {
         var defaults = Default.Cull;
         var cull = Cull ?? defaults;
+        var face = Face is { } stored
+            ? Default.Face with { CrMin = stored.CrMin, CrMax = stored.CrMax, CbMin = stored.CbMin, CbMax = stored.CbMax, YMin = stored.YMin }
+            : Default.Face;
         return this with
         {
             Cull = cull with
@@ -45,7 +49,7 @@ public sealed record AppSettings(
                 ClosedEyes = cull.ClosedEyes ?? defaults.ClosedEyes,
                 SegmentGap = cull.SegmentGap > TimeSpan.Zero ? cull.SegmentGap : defaults.SegmentGap,
             },
-            Face = Face ?? Default.Face,
+            Face = face,
         };
     }
 }

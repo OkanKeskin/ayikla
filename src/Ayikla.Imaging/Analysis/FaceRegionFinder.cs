@@ -7,10 +7,16 @@ namespace Ayikla.Imaging.Analysis;
 /// Kural tabanlı yüz bölgesi bulma (Bölüm 5.4); eğitilmiş model yoktur.
 /// <list type="number">
 /// <item>YCrCb ten maskesi (<see cref="FaceDetectionOptions"/>), 3×3 açma (gürültü), bileşen için ayrıca 7×7 kapama.</item>
-/// <item>Bağlı bileşen filtreleri: alan, yükseklik / genişlik oranı, elips doluluğu.</item>
+/// <item>Bağlı bileşen filtreleri: alan, genişlik, yükseklik / genişlik oranı, elips doluluğu, ten Cr ortancası.</item>
 /// <item>Yüz onayı: bileşenin içinde, üst yarıda, yatayda simetrik, benzer büyüklükte iki ten olmayan boşluk (göz).
 /// Boşluklar yalnızca açılmış maskeden alınır; kapama kirpik çizgisi gibi ince boşlukları silerdi.</item>
 /// </list>
+/// <para>
+/// Aşama 7.1 (etiketli gerçek çekim): krem kazak, sütun ve şeftali çiçekler geniş ten kutusunun kenarına düşer ve yüzü
+/// boyunla birlikte tek dev bileşene bağlar. Maske ikinci kez dar kutuyla (<see cref="NarrowCrMin"/>…) çıkarılır, iki
+/// geçişin adayları birleştirilir. Gözlük çerçevesi iki gözün boşluğunu köprüden tek boşluğa bağlarsa, boşluklar köprüde
+/// kesilip göz çifti yeniden aranır.
+/// </para>
 /// </summary>
 public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFaceRegionFinder
 {
@@ -32,6 +38,26 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
     /// </summary>
     public const double MinEyeWidthRatio = 0.08;
 
+    /// <summary>İkinci geçişin dar ten kutusu (ayardaki kutuyla kesişimi kullanılır): insan teninin çekirdeği.</summary>
+    public const int NarrowCrMin = 138;
+
+    public const int NarrowCrMax = 168;
+
+    public const int NarrowCbMin = 85;
+
+    public const int NarrowCbMax = 122;
+
+    /// <summary>
+    /// Parlak ışıkta (bileşenin Y ortancası en az bu) ten doygunluğunu yitirir: Cr alt sınırı
+    /// <see cref="BrightSkinCrAllowance"/> kadar gevşer. Açık ten, parlak ışık ≈ Cr 139; krem kazak 130–132 yine elenir.
+    /// </summary>
+    public const int BrightSkinY = 200;
+
+    public const int BrightSkinCrAllowance = 3;
+
+    /// <summary>İki geçişte aynı yüz: kesişim / birleşim bundan büyükse büyük olan kalır.</summary>
+    public const double DuplicateIoU = 0.3;
+
     private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
 
     public IReadOnlyList<FaceCandidate> Find(Mat bgr)
@@ -44,8 +70,49 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
 
         using var ycrcb = new Mat();
         Cv2.CvtColor(bgr, ycrcb, ColorConversionCodes.BGR2YCrCb);
+
+        var wide = (_options.CrMin, _options.CrMax, _options.CbMin, _options.CbMax);
+        var narrow = (
+            CrMin: Math.Max(_options.CrMin, NarrowCrMin),
+            CrMax: Math.Min(_options.CrMax, NarrowCrMax),
+            CbMin: Math.Max(_options.CbMin, NarrowCbMin),
+            CbMax: Math.Min(_options.CbMax, NarrowCbMax));
+
+        var faces = FindIn(bgr, ycrcb, wide);
+        if (narrow != wide && narrow.CrMin <= narrow.CrMax && narrow.CbMin <= narrow.CbMax)
+        {
+            faces.AddRange(FindIn(bgr, ycrcb, narrow));
+        }
+
+        return Distinct(faces);
+    }
+
+    /// <summary>Örtüşen adaylardan büyüğü kalır (iki geçiş aynı yüzü bulur).</summary>
+    private static List<FaceCandidate> Distinct(List<FaceCandidate> faces)
+    {
+        var kept = new List<FaceCandidate>(faces.Count);
+        foreach (var face in faces.OrderByDescending(f => f.Bounds.Width * f.Bounds.Height))
+        {
+            if (!kept.Any(k => IoU(k.Bounds, face.Bounds) > DuplicateIoU))
+            {
+                kept.Add(face);
+            }
+        }
+
+        return kept;
+    }
+
+    private static double IoU(Rect a, Rect b)
+    {
+        var inter = a & b;
+        var i = (double)inter.Width * inter.Height;
+        return i / ((a.Width * a.Height) + (b.Width * b.Height) - i);
+    }
+
+    private List<FaceCandidate> FindIn(Mat bgr, Mat ycrcb, (int CrMin, int CrMax, int CbMin, int CbMax) box)
+    {
         using var skin = new Mat();
-        Cv2.InRange(ycrcb, new Scalar(_options.YMin, _options.CrMin, _options.CbMin), new Scalar(255, _options.CrMax, _options.CbMax), skin);
+        Cv2.InRange(ycrcb, new Scalar(_options.YMin, box.CrMin, box.CbMin), new Scalar(255, box.CrMax, box.CbMax), skin);
 
         using var small = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3));
         using var large = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(7, 7));
@@ -69,7 +136,7 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
                 stats.At<int>(label, (int)ConnectedComponentsTypes.Width),
                 stats.At<int>(label, (int)ConnectedComponentsTypes.Height));
             var area = stats.At<int>(label, (int)ConnectedComponentsTypes.Area);
-            if (area <= minArea || rect.Width < 4 || rect.Height < 4)
+            if (area <= minArea || rect.Width < 4 || rect.Height < 4 || rect.Width > _options.MaxWidthRatio * bgr.Width)
             {
                 continue;
             }
@@ -86,6 +153,13 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
                 continue;
             }
 
+            var (medianY, medianCr) = SkinMedians(labels, ycrcb, label, rect);
+            var crFloor = _options.MinSkinCrMedian - (medianY >= BrightSkinY ? BrightSkinCrAllowance : 0);
+            if (medianCr < crFloor)
+            {
+                continue; // dekor: ten kutusunun kenarında, insan teninden az kırmızı
+            }
+
             if (FindEyes(labels, opened, label, rect, area) is { } eyes)
             {
                 faces.Add(new FaceCandidate(rect, eyes.Left, eyes.Right, fill));
@@ -95,7 +169,40 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         return faces;
     }
 
-    private (Rect Left, Rect Right)? FindEyes(Mat labels, Mat opened, int label, Rect face, int faceArea)
+    /// <summary>Bileşen piksellerinin Y ve Cr (YCrCb) ortancaları.</summary>
+    private static (int Y, int Cr) SkinMedians(Mat labels, Mat ycrcb, int label, Rect rect)
+    {
+        using var labelRoi = new Mat(labels, rect);
+        using var mask = new Mat();
+        Cv2.InRange(labelRoi, new Scalar(label), new Scalar(label), mask);
+        using var colorRoi = new Mat(ycrcb, rect);
+        var total = Cv2.CountNonZero(mask);
+        return (Median(colorRoi, mask, 0, total), Median(colorRoi, mask, 1, total));
+    }
+
+    private static int Median(Mat image, Mat mask, int channel, int total)
+    {
+        using var hist = new Mat();
+        Cv2.CalcHist([image], [channel], mask, hist, 1, [256], [new Rangef(0, 256)]);
+        var seen = 0f;
+        for (var value = 0; value < 256; value++)
+        {
+            seen += hist.At<float>(value);
+            if (seen * 2 >= total)
+            {
+                return value;
+            }
+        }
+
+        return 255;
+    }
+
+    /// <summary>Göz çifti; bulunamazsa gözlük köprüsü kesilmiş boşluklarda yeniden aranır.</summary>
+    private (Rect Left, Rect Right)? FindEyes(Mat labels, Mat opened, int label, Rect face, int faceArea) =>
+        FindEyes(labels, opened, label, face, faceArea, cutBridge: false)
+        ?? FindEyes(labels, opened, label, face, faceArea, cutBridge: true);
+
+    private (Rect Left, Rect Right)? FindEyes(Mat labels, Mat opened, int label, Rect face, int faceArea, bool cutBridge)
     {
         using var holes = EnclosedNonSkin(labels, opened, label, face);
 
@@ -104,6 +211,11 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         using (var bridge = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(Math.Max(3, face.Width / 10), 1)))
         {
             Cv2.MorphologyEx(holes, holes, MorphTypes.Close, bridge);
+        }
+
+        if (cutBridge && !CutGlassesBridge(holes))
+        {
+            return null; // kesilecek köprü yok: sonuç ilk aramayla aynı olurdu
         }
 
         using var holeLabels = new Mat();
@@ -164,6 +276,44 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         }
 
         return best is { } pair ? (pair.Left.Bounds, pair.Right.Bounds) : null;
+    }
+
+    /// <summary>
+    /// Gözlük köprüsü: yüzün üst %60'ında, orta %30–70 sütunlarından boşluk pikseli en az olanı (çerçeve köprüsü ince,
+    /// camlar dolu) 3 px genişliğinde keser. Boşluklar zaten ayrıksa (en az sütun boş) kesmez ve false döner.
+    /// </summary>
+    private static bool CutGlassesBridge(Mat holes)
+    {
+        var width = holes.Width;
+        var height = (int)(holes.Height * 0.6);
+        if (width < 20 || height < 1)
+        {
+            return false;
+        }
+
+        using var upper = new Mat(holes, new Rect(0, 0, width, height));
+        using var columns = new Mat();
+        Cv2.Reduce(upper, columns, ReduceDimension.Row, ReduceTypes.Sum, MatType.CV_32S);
+
+        var best = -1;
+        var least = int.MaxValue;
+        for (var x = (int)(width * 0.3); x <= (int)(width * 0.7); x++)
+        {
+            var value = columns.At<int>(0, x);
+            if (value < least)
+            {
+                least = value;
+                best = x;
+            }
+        }
+
+        if (best < 0 || least == 0)
+        {
+            return false;
+        }
+
+        Cv2.Rectangle(holes, new Rect(best - 1, 0, 3, height), Scalar.All(0), -1);
+        return true;
     }
 
     private static bool Better((Hole Left, Hole Right) candidate, (Hole Left, Hole Right) current)

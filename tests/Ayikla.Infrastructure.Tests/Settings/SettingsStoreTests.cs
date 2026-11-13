@@ -90,6 +90,25 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Stored_face_options_keep_only_the_skin_thresholds()
+    {
+        // Aşama 7'de kaydedilen dosya o günkü iç eşikleri de taşır (alan %0,5, doluluk 0,5); kullanıcı yalnızca ten maskesini
+        // değiştirebilir, gerisi her sürümün kendi varsayılanından gelmeli (Aşama 7.1 yüz bulma).
+        File.WriteAllText(File_, """
+            {"Version":1,"Cull":{"Blurry":{"Enabled":true,"Sensitivity":"Medium"},"Dark":{"Enabled":true,"Sensitivity":"Medium"},
+             "Bright":{"Enabled":true,"Sensitivity":"Medium"},"SegmentGap":"00:15:00"},"Mode":"MoveToRejectFolder","TileSize":180,
+             "Face":{"CrMin":136,"CrMax":170,"CbMin":80,"CbMax":125,"YMin":45,"MinAreaRatio":0.005,"MinAspect":1.0,"MaxAspect":1.8,
+                     "MinFill":0.5,"MinEyeGap":0.25,"MaxEyeGap":0.55,"MinEyeAnalysisWidth":60}}
+            """);
+
+        var loaded = new SettingsStore(File_, NullAppLog.Instance).Load();
+
+        Assert.Equal(
+            new FaceDetectionOptions() with { CrMin = 136, CrMax = 170, CbMin = 80, CbMax = 125, YMin = 45 },
+            loaded.Face);
+    }
+
+    [Fact]
     public void Unknown_version_gives_defaults()
     {
         var store = new SettingsStore(File_, NullAppLog.Instance);

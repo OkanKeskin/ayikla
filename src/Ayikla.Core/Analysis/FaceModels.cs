@@ -6,10 +6,23 @@ namespace Ayikla.Core.Analysis;
 /// Kural tabanlı yüz bulma eşikleri (Bölüm 5.4). Ten maskesi değerleri ayarlanabilir olmalı; arayüzden değiştirme
 /// Aşama 7'de (kalıcı ayarlar) gelecek, değişiklik yeniden analiz gerektirir.
 /// </summary>
-/// <param name="MinAreaRatio">Aday alanı görüntünün bu oranından büyük olmalı.</param>
-/// <param name="MinFill">Elips doluluk oranı: bileşen alanı / (π/4 · genişlik · yükseklik).</param>
+/// <param name="MinAreaRatio">
+/// Aday alanı görüntünün bu oranından büyük olmalı. Spec %0,5 diyor; boy çekimde yüz 1024 px'te ~%0,3 olduğu için
+/// %0,2 (Aşama 7.1, etiketli gerçek çekim).
+/// </param>
+/// <param name="MinAspect">Yükseklik / genişlik alt sınırı. Spec 1,0; sakal ve gözlük ten bölgesini kısalttığı için 0,8 (Aşama 7.1).</param>
+/// <param name="MinFill">
+/// Elips doluluk oranı: bileşen alanı / (π/4 · genişlik · yükseklik). Spec 0,5; gerçek çekimde baş bileşenleri ≥ 0,69,
+/// ten renkli çiçek / dekor ≤ 0,62 olduğu için 0,65 (Aşama 7.1).
+/// </param>
 /// <param name="MinEyeGap">Göz boşluğu merkezleri arası mesafe / yüz genişliği alt sınırı.</param>
 /// <param name="MinEyeAnalysisWidth">Analiz çözünürlüğünde bundan dar yüzde göz analizi yapılmaz.</param>
+/// <param name="MaxWidthRatio">Kare genişliğinin bu oranından geniş bileşen yüz sayılmaz (ten renkli zemin / duvar).</param>
+/// <param name="MinSkinCrMedian">
+/// Bileşenin ten piksellerinin Cr ortancası alt sınırı (spec'e ek, Aşama 7.1). Krem / şeftali dekor ten kutusunun
+/// kenarına düşer (Cr 134–139); aynı ışıkta insan teni daha kırmızıdır (143–150, etiketli gerçek çekim). Parlak ışıkta
+/// çok açık ten 140 civarına iner: eşik bu iki grubun arasında ve dar (bilinen sınır).
+/// </param>
 /// <param name="YMin">
 /// Parlaklık tabanı (spec'e ek): çok koyu piksellerin renk bilgisi güvenilmez; koyu kahve iris, kirpik ve kaş Cr/Cb'de ten
 /// aralığına düşüp göz boşluklarını siler. Gölgede kalan koyu ten bu sınırın altında kalabilir (bilinen sınırlama).
@@ -20,13 +33,15 @@ public sealed record FaceDetectionOptions(
     int CbMin = 77,
     int CbMax = 127,
     int YMin = 50,
-    double MinAreaRatio = 0.005,
-    double MinAspect = 1.0,
+    double MinAreaRatio = 0.002,
+    double MinAspect = 0.8,
     double MaxAspect = 1.8,
-    double MinFill = 0.5,
+    double MinFill = 0.65,
     double MinEyeGap = 0.25,
     double MaxEyeGap = 0.55,
-    int MinEyeAnalysisWidth = 60);
+    int MinEyeAnalysisWidth = 60,
+    double MaxWidthRatio = 0.6,
+    int MinSkinCrMedian = 140);
 
 /// <summary>Yüz adayı; koordinatlar onu üreten karenin pikselleridir, <see cref="Scale"/> ile başka çözünürlüğe taşınır.</summary>
 /// <param name="LeftEye">Görüntüde soldaki göz boşluğunun sınır kutusu.</param>

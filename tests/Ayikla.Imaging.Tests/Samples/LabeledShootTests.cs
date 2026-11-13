@@ -68,6 +68,16 @@ public class LabeledShootTests
     }
 
     [LabeledShootFact]
+    public void Face_targets()
+    {
+        // Hedef: yüzü görünen 29 karenin en az %70'i (21). Kalan tek sahte yüz "yüzü belli olmayan" karede (ledger).
+        var report = LabeledShoot.Evaluate(CullSettings.Default);
+
+        Assert.True(report.FacesFound >= 21, $"yüz {report.FacesFound} / {report.FaceVisibleCount}");
+        Assert.True(report.FalseFaces <= 1, $"sahte yüz {report.FalseFaces}");
+    }
+
+    [LabeledShootFact]
     public void Report_is_written()
     {
         var report = LabeledShoot.Evaluate(CullSettings.Default);
