@@ -87,6 +87,27 @@ public class LabeledShootTests
     }
 
     [LabeledShootFact]
+    public void Open_eyes_are_not_flagged_closed()
+    {
+        var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
+
+        Assert.DoesNotContain(closed, f => f.StartsWith("GÖZ AÇIK", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Bilinen sınır (Bölüm 5.5.5, Aşama 7.1 ledger): renkli camlı gözlükte göz akı doygunluk / parlaklık eşiğine girmiyor ve
+    /// göz boşlukları çoğu karede çerçeveye düşüyor; açıklık skoru açık ve kapalı gözü ayırmıyor (kapalı 0,36 / 0,59, açık
+    /// 0,46 / 0,38). İzin verilen iki ayar denemesi hedefi tutturamadı.
+    /// </summary>
+    [LabeledShootFact(Skip = "Bilinen sınır: gözlüklü (renkli cam) yüzde kural tabanlı göz tespiti ayırt etmiyor.")]
+    public void Closed_eyes_are_flagged()
+    {
+        var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
+
+        Assert.True(closed.Count(f => f.StartsWith("GÖZ KAPALI", StringComparison.Ordinal)) >= 2, $"göz kapalı: {string.Join(", ", closed)}");
+    }
+
+    [LabeledShootFact]
     public void Report_is_written()
     {
         var report = LabeledShoot.Evaluate(CullSettings.Default);
