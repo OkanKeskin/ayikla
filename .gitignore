@@ -10,6 +10,7 @@ TestResults/
 
 # Kullanıcının örnek fotoğrafları (Bölüm 11)
 tests/samples/
+/FOTO AYIKLAMA PROJE/
 
 # Superpowers çalışma alanı
 .superpowers/

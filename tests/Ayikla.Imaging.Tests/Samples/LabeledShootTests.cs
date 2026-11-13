@@ -1,0 +1,63 @@
+using Ayikla.Core.Review;
+
+namespace Ayikla.Imaging.Tests.Samples;
+
+public class LabeledShootTests
+{
+    [Fact]
+    public void Parse_reads_labels_from_file_names()
+    {
+        var darkHigh = LabeledShoot.Parse("ÇOK KARANLIK NET1.JPG");
+        Assert.Empty(darkHigh.MediumExpected);
+        Assert.Equal([CullReason.Dark], darkHigh.HighOnly);
+        Assert.Superset(new HashSet<CullReason> { CullReason.Dark, CullReason.Bright, CullReason.Blurry }, darkHigh.MustNotAtMedium.ToHashSet());
+        Assert.True(darkHigh.FaceVisible);
+
+        var darkMedium = LabeledShoot.Parse("ÇOK KARANLIK NET3.JPG");
+        Assert.Equal([CullReason.Dark], darkMedium.MediumExpected);
+        Assert.Contains(CullReason.Bright, darkMedium.MustNotAtMedium);
+        Assert.DoesNotContain(CullReason.Dark, darkMedium.MustNotAtMedium);
+        Assert.False(darkMedium.FaceVisible);
+
+        var bright = LabeledShoot.Parse("ÇOK PARLAK NET2.JPG");
+        Assert.Equal([CullReason.Bright], bright.MediumExpected);
+        Assert.Contains(CullReason.Dark, bright.MustNotAtMedium);
+        Assert.DoesNotContain(CullReason.Bright, bright.MustNotAtMedium);
+
+        var brightHigh = LabeledShoot.Parse("ÇOK PARLAK NET3.JPG");
+        Assert.Empty(brightHigh.MediumExpected);
+        Assert.Equal([CullReason.Bright], brightHigh.HighOnly);
+        Assert.DoesNotContain(CullReason.Bright, brightHigh.MustNotAtMedium);
+
+        var blurry = LabeledShoot.Parse("BULANIK4.JPG");
+        Assert.Equal([CullReason.Blurry], blurry.MediumExpected);
+        Assert.DoesNotContain(CullReason.Blurry, blurry.MustNotAtMedium);
+        Assert.Superset(new HashSet<CullReason> { CullReason.Dark, CullReason.Bright }, blurry.MustNotAtMedium.ToHashSet());
+
+        var closed = LabeledShoot.Parse("GÖZ KAPALI NET2.JPG");
+        Assert.Equal([CullReason.ClosedEyes], closed.MediumExpected);
+        Assert.Contains(CullReason.Blurry, closed.MustNotAtMedium);
+
+        var open = LabeledShoot.Parse("GÖZ AÇIK NET3 .JPG"); // dosya adında uzantıdan önce boşluk var
+        Assert.Contains(CullReason.ClosedEyes, open.MustNotAtMedium);
+        Assert.Empty(open.MediumExpected);
+
+        Assert.False(LabeledShoot.Parse("YÜZÜ  BELLİ OLMAYAN NET1 .JPG").FaceVisible);
+        Assert.False(LabeledShoot.Parse("ELLER KOLLAY YÜZ KAPATMIŞ NET1.JPG").FaceVisible);
+        Assert.True(LabeledShoot.Parse("ELLER KOLLAR YÜZ KAPATMAMIŞ NET1.JPG").FaceVisible);
+        Assert.True(LabeledShoot.Parse("AĞIZ YÜZ YAMUK NET 5.JPG").FaceVisible);
+    }
+
+    [LabeledShootFact]
+    public void Report_is_written()
+    {
+        var report = LabeledShoot.Evaluate(CullSettings.Default);
+
+        Assert.Equal(33, report.Rows.Count);
+        Assert.Equal(29, report.FaceVisibleCount);
+
+        var path = Path.Combine(LabeledShoot.Directory, "_rapor.md");
+        File.WriteAllText(path, report.ToMarkdown() + Environment.NewLine + LabeledShoot.Evaluate(LabeledShoot.High).ToMarkdown());
+        Assert.True(new FileInfo(path).Length > 0);
+    }
+}
