@@ -115,7 +115,7 @@ public class LabeledShootTests
         Assert.Equal(33, report.Rows.Count);
         Assert.Equal(29, report.FaceVisibleCount);
 
-        var path = Path.Combine(LabeledShoot.Directory, "_rapor.md");
+        var path = Path.Combine(SampleFiles.Directory, "ayiklama-rapor.md"); // fotoğraf klasörünün dışında
         File.WriteAllText(path, report.ToMarkdown() + Environment.NewLine + LabeledShoot.Evaluate(LabeledShoot.High).ToMarkdown());
         Assert.True(new FileInfo(path).Length > 0);
     }
