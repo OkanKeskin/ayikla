@@ -28,6 +28,19 @@ public sealed class ThresholdEngine : IThresholdEngine
     /// <summary>Göreceli "karanlık" için ek koşul: karanlık piksel oranı (Bölüm 5.3).</summary>
     public const double RelativeDarkMin = 0.20;
 
+    /// <summary>
+    /// Göreceli pozlamada oran koşuluna alternatif (Aşama 7.1, kullanıcı onaylı sapma, Bölüm 5.3): kare segment
+    /// ortancasından en az bu kadar EV koyu / açıksa piksel oranı düşük olsa da işaretlenir. Düz pozlanmış gerçek
+    /// çekimde 1 EV eksik kare bile %20 simsiyah piksele ulaşmıyor. Değerler etiketli çekimden ölçüldü (ledger).
+    /// </summary>
+    public static double RelativeEvGap(Sensitivity sensitivity) => sensitivity switch
+    {
+        Sensitivity.Low => 0.60,
+        Sensitivity.Medium => 0.30,
+        Sensitivity.High => 0.25,
+        _ => throw new ArgumentOutOfRangeException(nameof(sensitivity)),
+    };
+
     /// <summary>|z| bu değerden büyükse güven Yüksek (Düşük hassasiyetin k'sı).</summary>
     public const double HighConfidenceZ = 3.5;
 
@@ -150,7 +163,9 @@ public sealed class ThresholdEngine : IThresholdEngine
 
             if (s.Dark.Enabled)
             {
-                var darker = relative && lumaZ < -s.Dark.Sensitivity.K() && m.DarkRatio > RelativeDarkMin;
+                var evBelow = EvGap(lumaStats.Median, luma[i]);
+                var byRatio = m.DarkRatio > RelativeDarkMin;
+                var darker = relative && lumaZ < -s.Dark.Sensitivity.K() && (byRatio || evBelow >= RelativeEvGap(s.Dark.Sensitivity));
                 var absolute = m.AbsoluteExposure == ExposureFlag.Underexposed && !lowKey;
                 if (darker || absolute)
                 {
@@ -159,7 +174,9 @@ public sealed class ThresholdEngine : IThresholdEngine
                         ? m.DarkRatio > ExposureLimits.UnderexposedDarkRatio
                             ? $"Karanlık piksel oranı %{Round(m.DarkRatio * 100)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
                             : $"Ortalama parlaklık {Round(m.MeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
-                        : $"Parlaklık bu segmentin {Percent(severity)} düşük";
+                        : byRatio
+                            ? $"Parlaklık bu segmentin {Percent(severity)} düşük"
+                            : $"Parlaklık segment ortancasından {Ev(evBelow)} EV koyu";
                     findings.Add(new Finding(
                         CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -167,14 +184,18 @@ public sealed class ThresholdEngine : IThresholdEngine
 
             if (s.Bright.Enabled)
             {
-                var brighter = relative && lumaZ > s.Bright.Sensitivity.K() && m.ClippedRatio > RelativeClippedMin;
+                var evAbove = EvGap(luma[i], lumaStats.Median);
+                var byRatio = m.ClippedRatio > RelativeClippedMin;
+                var brighter = relative && lumaZ > s.Bright.Sensitivity.K() && (byRatio || evAbove >= RelativeEvGap(s.Bright.Sensitivity));
                 var absolute = m.AbsoluteExposure == ExposureFlag.Overexposed && !highKey;
                 if (brighter || absolute)
                 {
                     var severity = lumaStats.ShareBelow(luma[i]);
                     var explanation = absolute
                         ? $"Patlamış piksel oranı %{Round(m.ClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
-                        : $"Parlaklık bu segmentin {Percent(severity)} yüksek";
+                        : byRatio
+                            ? $"Parlaklık bu segmentin {Percent(severity)} yüksek"
+                            : $"Parlaklık segment ortancasından {Ev(evAbove)} EV açık";
                     findings.Add(new Finding(
                         CullReason.Bright, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -187,6 +208,11 @@ public sealed class ThresholdEngine : IThresholdEngine
             }
         }
     }
+
+    /// <summary>log2(üst / alt): iki ortalama parlaklık arasındaki fark (EV). Sıfır parlaklık tanımlı kalsın diye +1.</summary>
+    private static double EvGap(double upper, double lower) => Math.Log2((Math.Max(0, upper) + 1) / (Math.Max(0, lower) + 1));
+
+    private static string Ev(double ev) => ev.ToString("0.0", CultureInfo.GetCultureInfo("tr-TR"));
 
     /// <summary>Skor dağılımı çarpık olduğu için log kullanılır (Bölüm 5.2.7); +1 sıfır skoru tanımlı tutar.</summary>
     private static double LogSharpness(double score) => Math.Log(Math.Max(0, score) + 1);

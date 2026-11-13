@@ -49,6 +49,25 @@ public class LabeledShootTests
     }
 
     [LabeledShootFact]
+    public void Exposure_targets()
+    {
+        var medium = LabeledShoot.Evaluate(CullSettings.Default);
+        Assert.Equal(["ÇOK KARANLIK NET3.JPG"], medium.FlaggedFiles(CullReason.Dark));
+        Assert.Superset(
+            new HashSet<string> { "ÇOK PARLAK NET1.JPG", "ÇOK PARLAK NET2.JPG" },
+            medium.FlaggedFiles(CullReason.Bright).ToHashSet());
+        Assert.DoesNotContain(medium.MustNotViolations(), v => v.EndsWith("Dark", StringComparison.Ordinal) || v.EndsWith("Bright", StringComparison.Ordinal));
+
+        var high = LabeledShoot.Evaluate(LabeledShoot.High);
+        Assert.Equal(
+            ["ÇOK KARANLIK NET1.JPG", "ÇOK KARANLIK NET2.JPG", "ÇOK KARANLIK NET3.JPG"],
+            high.FlaggedFiles(CullReason.Dark).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["ÇOK PARLAK NET1.JPG", "ÇOK PARLAK NET2.JPG", "ÇOK PARLAK NET3.JPG"],
+            high.FlaggedFiles(CullReason.Bright).Order(StringComparer.Ordinal));
+    }
+
+    [LabeledShootFact]
     public void Report_is_written()
     {
         var report = LabeledShoot.Evaluate(CullSettings.Default);

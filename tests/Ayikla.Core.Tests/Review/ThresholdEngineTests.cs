@@ -103,10 +103,10 @@ public class ThresholdEngineTests
 
     [Theory]
     [InlineData(-4, 0.25, 0, CullReason.Dark)]
-    [InlineData(-4, 0.10, 0, null)]
     [InlineData(4, 0, 0.03, CullReason.Bright)]
-    [InlineData(4, 0, 0.01, null)]
-    public void Dark_needs_dark_ratio_and_bright_needs_clipped_ratio(double z, double dark, double clipped, CullReason? expected)
+    [InlineData(2, 0, 0.03, null)]
+    // Aşama 7.1: oran koşulu sağlanmayan ama EV farkı büyük kareler ExposureRelaxationTests'te.
+    public void Dark_ratio_or_clipped_ratio_keeps_the_segment_share_text(double z, double dark, double clipped, CullReason? expected)
     {
         var set = Base();
         set.Add(Frame(1000, luma: 120 + (z * LumaScale), dark: dark, clipped: clipped));
