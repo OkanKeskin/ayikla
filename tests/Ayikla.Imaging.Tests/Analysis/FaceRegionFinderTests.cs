@@ -196,6 +196,18 @@ public class FaceRegionFinderTests
     }
 
     [Fact]
+    public void Lowered_skin_box_lowers_the_redness_floor()
+    {
+        // Gölge / flaş: kullanıcı "Cr alt"ı 125'e indirir. Cr ≈ 136 ten varsayılanda dekor sayılır, indirilmiş ayarda yüzdür.
+        var coolSkin = new Scalar(118, 151, 161); // YCrCb ≈ (150, 136, 110)
+        using var canvas = Canvas();
+        Draw(canvas, new Rect(400, 200, 200, 260), EyeState.Open, coolSkin);
+
+        Assert.Empty(_finder.Find(canvas));
+        Assert.Single(new FaceRegionFinder(new Ayikla.Core.Analysis.FaceDetectionOptions(CrMin: 125)).Find(canvas));
+    }
+
+    [Fact]
     public void Skin_blob_cut_by_the_side_edge_is_not_a_face()
     {
         // Karenin yan kenarına dayanan bileşen kadrajın dışına taşan arka plandır (kenardaki kuru çiçek dekoru).

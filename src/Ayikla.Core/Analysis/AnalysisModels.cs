@@ -98,7 +98,7 @@ public static class AnalysisVersion
             options.MaxEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             options.MinEyeAnalysisWidth,
             options.MaxWidthRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-            options.MinSkinCrMedian);
+            options.SkinCrMedianMargin);
 
         var hash = 2166136261u; // FNV-1a: süreçler arası kararlı (string.GetHashCode değil)
         foreach (var c in text)

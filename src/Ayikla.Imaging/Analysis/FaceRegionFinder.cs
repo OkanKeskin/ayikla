@@ -161,7 +161,7 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
             }
 
             var (medianY, medianCr) = SkinMedians(labels, ycrcb, label, rect);
-            var crFloor = _options.MinSkinCrMedian - (medianY >= BrightSkinY ? BrightSkinCrAllowance : 0);
+            var crFloor = _options.CrMin + _options.SkinCrMedianMargin - (medianY >= BrightSkinY ? BrightSkinCrAllowance : 0);
             if (medianCr < crFloor)
             {
                 continue; // dekor: ten kutusunun kenarında, insan teninden az kırmızı

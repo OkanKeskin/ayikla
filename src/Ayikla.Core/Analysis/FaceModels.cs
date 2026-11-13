@@ -18,10 +18,11 @@ namespace Ayikla.Core.Analysis;
 /// <param name="MinEyeGap">Göz boşluğu merkezleri arası mesafe / yüz genişliği alt sınırı.</param>
 /// <param name="MinEyeAnalysisWidth">Analiz çözünürlüğünde bundan dar yüzde göz analizi yapılmaz.</param>
 /// <param name="MaxWidthRatio">Kare genişliğinin bu oranından geniş bileşen yüz sayılmaz (ten renkli zemin / duvar).</param>
-/// <param name="MinSkinCrMedian">
-/// Bileşenin ten piksellerinin Cr ortancası alt sınırı (spec'e ek, Aşama 7.1). Krem / şeftali dekor ten kutusunun
-/// kenarına düşer (Cr 134–139); aynı ışıkta insan teni daha kırmızıdır (143–150, etiketli gerçek çekim). Parlak ışıkta
-/// çok açık ten 140 civarına iner: eşik bu iki grubun arasında ve dar (bilinen sınır).
+/// <param name="SkinCrMedianMargin">
+/// Bileşenin ten piksellerinin Cr ortancası en az <c>CrMin</c> + bu pay olmalı (spec'e ek, Aşama 7.1). Krem / şeftali
+/// dekor ten kutusunun alt kenarına düşer (varsayılan kutuda Cr 134–139); aynı ışıkta insan teni daha kırmızıdır (143–150,
+/// etiketli gerçek çekim). Kullanıcı soğuk ışık için "Cr alt"ı indirirse eşik de iner. Parlak ışıkta çok açık ten kutunun
+/// kenarına yaklaşır (bilinen sınır; parlak bileşende pay 3 azalır).
 /// </param>
 /// <param name="YMin">
 /// Parlaklık tabanı (spec'e ek): çok koyu piksellerin renk bilgisi güvenilmez; koyu kahve iris, kirpik ve kaş Cr/Cb'de ten
@@ -41,7 +42,7 @@ public sealed record FaceDetectionOptions(
     double MaxEyeGap = 0.55,
     int MinEyeAnalysisWidth = 60,
     double MaxWidthRatio = 0.6,
-    int MinSkinCrMedian = 140);
+    int SkinCrMedianMargin = 7);
 
 /// <summary>Yüz adayı; koordinatlar onu üreten karenin pikselleridir, <see cref="Scale"/> ile başka çözünürlüğe taşınır.</summary>
 /// <param name="LeftEye">Görüntüde soldaki göz boşluğunun sınır kutusu.</param>
