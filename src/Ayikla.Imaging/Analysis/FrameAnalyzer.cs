@@ -8,7 +8,8 @@ namespace Ayikla.Imaging.Analysis;
 /// <summary>
 /// Önizlemeyi bir kez analiz çözünürlüğüne (uzun kenar 1024, yön düzeltilmiş; Bölüm 5.1) çözer; keskinlik, pozlama,
 /// dHash, yüzler ve küçük resim aynı kareden üretilir. Yüzler keskinliği ağırlıklandırır (Bölüm 5.2.4). Göz analizi
-/// için yeterince büyük yüz varsa önizleme tam çözünürlükte bir kez daha çözülür ve gözler oradan kırpılır (Bölüm 5.5.1);
+/// için yeterince büyük yüz varsa önizleme tam çözünürlükte bir kez daha çözülür; gözler ve en büyük yüzün keskinliği
+/// oradan ölçülür (Bölüm 5.5.1, Aşama 7.1);
 /// yüzsüz karelerde bu ikinci çözme yapılmaz.
 /// </summary>
 public sealed class FrameAnalyzer(
@@ -53,8 +54,9 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
-    /// Gözler ve en büyük yüzün (özne) ölçek normalize keskinliği tam çözünürlükten ölçülür; ikisi aynı ikinci çözmeyi
-    /// paylaşır. Önizleme analiz çözünürlüğünden büyük değilse ikinci çözme yapılmaz, analiz karesi kullanılır.
+    /// Gözler ve en büyük yüzün (özne) ölçek normalize keskinliği tam çözünürlükten ölçülür. İkinci çözmeyi yalnız göz
+    /// analizi tetikler (yüz ≥ <see cref="FaceDetectionOptions.MinEyeAnalysisWidth"/>); yüz keskinliği onu paylaşır, kendi
+    /// başına çözme yaptırmaz (hız, Bölüm 7.5). Önizleme analiz çözünürlüğünden büyük değilse analiz karesi kullanılır.
     /// </summary>
     private (List<FaceAnalysis> Faces, double? FaceScore) AnalyzeFaces(
         PreviewImage preview, ExifOrientation orientation, Mat frame, IReadOnlyList<FaceCandidate> candidates)
@@ -65,16 +67,12 @@ public sealed class FrameAnalyzer(
             return (result, null);
         }
 
-        var frameLongEdge = Math.Max(frame.Width, frame.Height);
-        var longEdge = Math.Max(preview.Width, preview.Height);
-        var upscale = longEdge > frameLongEdge;
-        var estimatedScale = upscale ? longEdge / (double)frameLongEdge : 1.0;
+        var upscale = Math.Max(preview.Width, preview.Height) > Math.Max(frame.Width, frame.Height);
         var largest = candidates.MaxBy(c => c.Bounds.Width * c.Bounds.Height)!;
-        var wantsFaceScore = largest.Bounds.Width * estimatedScale >= SharpnessAnalyzer.MinFaceSharpnessWidth;
         var eligible = Enumerable.Range(0, candidates.Count).Where(i => candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth).ToList();
-        if (eligible.Count == 0 && !wantsFaceScore)
+        if (eligible.Count == 0 && upscale)
         {
-            return (result, null);
+            return (result, null); // göz analizi yok: yalnız yüz keskinliği için tam çözme yapılmaz
         }
 
         Mat? decoded = null;

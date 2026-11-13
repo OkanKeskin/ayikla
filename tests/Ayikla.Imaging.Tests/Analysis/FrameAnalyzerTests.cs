@@ -90,6 +90,21 @@ public class FrameAnalyzerTests
     }
 
     [Fact]
+    public void Face_sharpness_adds_no_full_decode_of_its_own()
+    {
+        // Büyük önizlemede göz analizi için dar yüz (1024'te 48 px, tam çözünürlükte 192 px): yalnız yüz keskinliği için
+        // ikinci tam çözme yapılmaz (hız, Bölüm 7.5); kare skoru yüz ağırlıklı kalır.
+        var analyzer = FrameAnalyzer.CreateDefault();
+
+        var frame = analyzer.Analyze(FacePreview(4096, 3072, new OpenCvSharp.Rect(1600, 1200, 192, 248)), ExifOrientation.Normal).Analysis;
+
+        var face = Assert.Single(frame.Faces);
+        Assert.Null(face.Eyes);
+        Assert.Null(frame.Sharpness.FaceScore);
+        Assert.Equal(0, analyzer.FullDecodeCount);
+    }
+
+    [Fact]
     public void Small_face_weights_sharpness_but_skips_eyes()
     {
         // 640×480 önizleme: 48 px yüz alan sınırını geçer ama göz analizi (< 60 px) ve ölçek normalize yüz keskinliği
