@@ -24,10 +24,19 @@ public sealed class FrameAnalyzer(
     public const int ThumbnailLongEdge = 320;
 
     private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
+    /// <summary>Aynı anda yapılabilecek tam çözünürlüklü çözme sayısı (bulgu F6, bellek).</summary>
+    public const int MaxConcurrentFullDecodes = 4;
+
+    private readonly SemaphoreSlim _fullDecodeSlots = new(MaxConcurrentFullDecodes, MaxConcurrentFullDecodes);
     private int _fullDecodeCount;
+    private int _activeFullDecodes;
+    private int _peakFullDecodes;
 
     /// <summary>Tam çözünürlükte yapılan ikinci çözme sayısı (testler için).</summary>
     internal int FullDecodeCount => Volatile.Read(ref _fullDecodeCount);
+
+    /// <summary>Aynı anda süren en çok tam çözünürlüklü çözme (testler için).</summary>
+    internal int PeakConcurrentFullDecodes => Volatile.Read(ref _peakFullDecodes);
 
     public static FrameAnalyzer CreateDefault(FaceDetectionOptions? options = null) =>
         new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(options), new EyeStateAnalyzer(options), options);
@@ -78,12 +87,24 @@ public sealed class FrameAnalyzer(
         Mat? decoded = null;
         if (upscale)
         {
+            // Tam çözünürlüklü kare (24 MP ≈ 72 MB) yalnız ölçüm boyunca yaşar; aynı anda en çok
+            // MaxConcurrentFullDecodes tane tutulur ki çok çekirdekte özel bellek şişmesin (bulgu F6).
+            _fullDecodeSlots.Wait();
             Interlocked.Increment(ref _fullDecodeCount);
-            decoded = FrameDecoder.Decode(preview, orientation, int.MaxValue);
+            var active = Interlocked.Increment(ref _activeFullDecodes);
+            for (var peak = Volatile.Read(ref _peakFullDecodes); active > peak; peak = Volatile.Read(ref _peakFullDecodes))
+            {
+                Interlocked.CompareExchange(ref _peakFullDecodes, active, peak);
+            }
         }
 
         try
         {
+            if (upscale)
+            {
+                decoded = FrameDecoder.Decode(preview, orientation, int.MaxValue);
+            }
+
             var full = decoded ?? frame;
             var scale = full.Width / (double)frame.Width;
             foreach (var i in eligible)
@@ -96,6 +117,11 @@ public sealed class FrameAnalyzer(
         finally
         {
             decoded?.Dispose();
+            if (upscale)
+            {
+                Interlocked.Decrement(ref _activeFullDecodes);
+                _fullDecodeSlots.Release();
+            }
         }
     }
 }

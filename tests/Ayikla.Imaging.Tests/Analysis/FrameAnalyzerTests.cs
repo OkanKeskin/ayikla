@@ -140,4 +140,18 @@ public class FrameAnalyzerTests
 
         Assert.Throws<PreviewExtractionException>(() => _analyzer.Analyze(broken, ExifOrientation.Normal));
     }
+
+    [Fact]
+    public void Concurrent_full_decodes_are_capped()
+    {
+        // Bulgu F6: 15 analizörün hepsi aynı anda 24 MP tam çözme yaparsa özel bellek 3 GB'a çıkıyordu. Tam çözme
+        // aynı anda en fazla MaxConcurrentFullDecodes ile sınırlı; analizin geri kalanı paralel sürer.
+        var analyzer = FrameAnalyzer.CreateDefault();
+        var preview = FacePreview(4096, 3072, new OpenCvSharp.Rect(1600, 800, 800, 1040));
+
+        Parallel.For(0, 48, new ParallelOptions { MaxDegreeOfParallelism = 16 }, _ => analyzer.Analyze(preview, ExifOrientation.Normal));
+
+        Assert.Equal(48, analyzer.FullDecodeCount);
+        Assert.InRange(analyzer.PeakConcurrentFullDecodes, 1, FrameAnalyzer.MaxConcurrentFullDecodes);
+    }
 }
