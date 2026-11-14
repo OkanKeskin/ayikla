@@ -63,7 +63,9 @@ public class PackagingTests
 
         foreach (var line in code.Where(l => Regex.IsMatch(l, @"\b(Remove-Item|rm|del|rmdir|erase|Clear-Content)\b|::Delete", RegexOptions.IgnoreCase)))
         {
-            Assert.Matches(@"^Remove-Item -Recurse -Force \$target$", line);
+            // -Force yok: PowerShell -Force ile silmeden önce salt okunur / gizli özniteliği kaldırır; sabit bağlantıda
+            // öznitelik kaynak fotoğrafla ortak olduğundan kaynak değişirdi.
+            Assert.Matches(@"^Remove-Item -Recurse \$target$", line);
             Assert.Contains("$target = Join-Path $env:TEMP 'ayikla-uzun-calisma'", script, StringComparison.Ordinal);
         }
 
@@ -72,5 +74,25 @@ public class PackagingTests
             Assert.DoesNotMatch(@"\b(Remove-Item|Move-Item|Rename-Item|Set-Content|Add-Content|Out-File|New-Item|Clear-\w+|Set-Item\w*)\b", line);
             Assert.DoesNotMatch(@"-Destination \$dataDir", line);
         }
+    }
+
+    [Fact]
+    public void Long_run_folder_links_only_plain_source_files()
+    {
+        // Salt okunur / gizli / sistem kaynak bağlanmaz: bağlantı öznitelikleri kaynakla paylaşır.
+        var script = File.ReadAllText(Path.Combine(RepositoryRoot(), "tools", "make-long-run.ps1"));
+
+        Assert.Matches(@"\$sources = .*-not \(\$_\.Attributes -band \[IO\.FileAttributes\]'ReadOnly, Hidden, System'\)", script);
+    }
+
+    [Fact]
+    public void Installer_smoke_compares_data_against_the_state_before_install()
+    {
+        // Kurulan uygulamanın açılıp kapanması da veri klasörüne dokunmamalı: karşılaştırma kurulum öncesine karşı,
+        // iki yönlü (değişen, eksilen, yeni dosya).
+        var script = File.ReadAllText(Path.Combine(RepositoryRoot(), "tools", "installer-smoke.ps1"));
+
+        Assert.Contains("Compare-DataHashes $beforeInstall $afterUninstall", script, StringComparison.Ordinal);
+        Assert.Matches(@"function Compare-DataHashes[\s\S]*Keys[\s\S]*Keys", script);
     }
 }

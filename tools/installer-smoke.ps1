@@ -24,6 +24,17 @@ function Get-DataHashes {
     return $table
 }
 
+# İki tablo arasındaki farklar: değişen, eksilen ve yeni dosyalar (kilitli dosya okunamazsa "aynı" sayılmaz).
+function Compare-DataHashes($before, $after) {
+    $diff = @()
+    foreach ($key in $before.Keys) {
+        if (-not $after.ContainsKey($key)) { $diff += "eksik: $key" }
+        elseif ($after[$key] -ne $before[$key] -or $after[$key] -eq 'KİLİTLİ') { $diff += "değişti / okunamadı: $key" }
+    }
+    foreach ($key in $after.Keys) { if (-not $before.ContainsKey($key)) { $diff += "yeni: $key" } }
+    return $diff
+}
+
 # 1. Yedek (yalnız kopya)
 if (Test-Path $dataDir) {
     Copy-Item -Recurse -LiteralPath $dataDir -Destination $backup
@@ -58,7 +69,6 @@ $running | ForEach-Object { [void]$_.CloseMainWindow() }
 $running | ForEach-Object { if (-not $_.WaitForExit(15000)) { throw "PID $($_.Id) kapanmadı" } }
 
 # 4. Kaldır ve veri klasörünü karşılaştır
-$beforeUninstall = Get-DataHashes
 # Kaldırma komutu Velopack'in Windows'a kaydettiği UninstallString'dir ("Uygulamalar"daki Kaldır düğmesiyle aynı).
 $entry = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AyiklaApp'
 Write-Host "Kayıtlı kaldırma komutu: $($entry.UninstallString)"
@@ -71,6 +81,7 @@ for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $installDir 'current')); $i++)
 if (Test-Path (Join-Path $installDir 'current')) { throw "Kaldırmadan sonra $installDir\current duruyor" }
 
 $afterUninstall = Get-DataHashes
-$changed = $beforeUninstall.Keys | Where-Object { $afterUninstall[$_] -ne $beforeUninstall[$_] }
-if ($changed) { throw "Kaldırma veri dosyalarını değiştirdi / sildi: $($changed -join ', ')" }
-Write-Host "Kaldırma veri klasörüne dokunmadı ($($afterUninstall.Count) dosya aynı). KURULUM DUMAN TESTİ GEÇTİ"
+# Kurulum, kurulan uygulamanın açılıp kapanması ve kaldırma birlikte: veri klasörü kurulum öncesiyle birebir aynı olmalı.
+$changed = @(Compare-DataHashes $beforeInstall $afterUninstall)
+if ($changed.Count -gt 0) { throw "Veri klasörü kurulum öncesinden farklı: $($changed -join '; ')" }
+Write-Host "Kurulum, çalıştırma ve kaldırma veri klasörüne dokunmadı ($($afterUninstall.Count) dosya kurulum öncesiyle aynı). KURULUM DUMAN TESTİ GEÇTİ"

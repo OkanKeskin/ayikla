@@ -13,16 +13,18 @@ $target = Join-Path $env:TEMP 'ayikla-uzun-calisma'
 
 if ($Remove) {
     if (Test-Path $target) {
-        # Sabit bağlantı silmek yalnız o adı kaldırır; kaynak fotoğraf diskte kalır.
-        Remove-Item -Recurse -Force $target
+        # Sabit bağlantı silmek yalnız o adı kaldırır; kaynak fotoğraf diskte kalır. -Force yok: o, silmeden önce salt
+        # okunur / gizli özniteliği kaldırır ve öznitelik kaynakla ortaktır.
+        Remove-Item -Recurse $target
     }
 
     Write-Host "Kaldırıldı: $target"
     return
 }
 
-$sources = @(Get-ChildItem -LiteralPath (Resolve-Path $Source) -File | Where-Object { $_.Extension -match '^\.jpe?g$' })
-if ($sources.Count -eq 0) { throw "Kaynakta JPEG yok: $Source" }
+# Salt okunur / gizli / sistem dosyalar bağlanmaz: bağlantı öznitelikleri kaynakla paylaşır, kaldırma onları değiştirebilirdi.
+$sources = @(Get-ChildItem -LiteralPath (Resolve-Path $Source) -File | Where-Object { $_.Extension -match '^\.jpe?g$' -and -not ($_.Attributes -band [IO.FileAttributes]'ReadOnly, Hidden, System') })
+if ($sources.Count -eq 0) { throw "Kaynakta bağlanabilir (salt okunur olmayan) JPEG yok: $Source" }
 if (Test-Path $target) { throw "Hedef zaten var: $target (önce -Remove)" }
 New-Item -ItemType Directory $target | Out-Null
 
