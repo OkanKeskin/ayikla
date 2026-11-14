@@ -20,6 +20,10 @@ public class FaceBlurRuleTests
     private static List<PhotoMetrics> Segment() =>
         Enumerable.Range(0, 30).Select(i => Frame(i, 400 * Math.Exp(((i % 11) - 5) * 0.05))).ToList();
 
+    /// <summary>30 kare, yüzler neredeyse aynı (400 · e^(±0,02)): MAD tabanın altında, ölçek tabandan gelir.</summary>
+    private static List<PhotoMetrics> TightSegment() =>
+        Enumerable.Range(0, 30).Select(i => Frame(i, 400 * Math.Exp(((i % 3) - 1) * 0.02))).ToList();
+
     private Finding? BlurOf(List<PhotoMetrics> set, string path, Sensitivity sensitivity = Sensitivity.Medium) =>
         _engine.Evaluate(set, CullSettings.Default with { Blurry = new CategorySettings(true, sensitivity) })
             .FirstOrDefault(v => v.Path == path)?.Findings.FirstOrDefault(f => f.Reason == CullReason.Blurry);
@@ -46,6 +50,26 @@ public class FaceBlurRuleTests
         set.Add(Frame(999, 380));
 
         Assert.Empty(_engine.Evaluate(set, CullSettings.Default with { Blurry = new CategorySettings(true, Sensitivity.High) }));
+    }
+
+    [Fact]
+    public void Naturally_softer_sharp_face_is_not_flagged_at_medium()
+    {
+        // Aşama 7.2 (F2): aynı kişinin aynı stüdyodaki dört "NET" etiketli yüzü 15,6 · 21,1 · 23,4 · 24,6 (poz, ifade,
+        // sakal); en yumuşağı ortancanın ~0,7'si. Yüzden yüze doğal fark kare keskinliğinden geniştir.
+        var set = TightSegment();
+        set.Add(Frame(999, 400 * 0.62));
+
+        Assert.Null(BlurOf(set, "f999.JPG"));
+    }
+
+    [Fact]
+    public void Face_at_half_the_typical_sharpness_is_flagged_at_high()
+    {
+        var set = TightSegment();
+        set.Add(Frame(999, 400 * 0.5));
+
+        Assert.NotNull(BlurOf(set, "f999.JPG", Sensitivity.High));
     }
 
     [Fact]

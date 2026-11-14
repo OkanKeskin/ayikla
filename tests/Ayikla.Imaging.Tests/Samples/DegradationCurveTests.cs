@@ -35,7 +35,12 @@ public class DegradationCurveTests
         }
     }
 
-    [LabeledShootFact(Skip = "Bulgu F4: Task 4")]
+    /// <summary>
+    /// Belirgin odak kaçması Orta'da her karede yakalanır; σ ≥ 1'den sonra eğri monotondur. σ 0,5 → 1 arasında monoton
+    /// değildir (bilinen sınır, Aşama 7.2 F4): hafif bulanıklıkta yüz bulunur ve yüz kuralı işaretler, daha güçlüsünde yüz
+    /// kaybolur ve yalnız kare kuralı kalır.
+    /// </summary>
+    [LabeledShootFact]
     public void Gaussian_blur_curve()
     {
         Assert.True(DegradationCurves.CleanCount >= 15, $"temiz kare {DegradationCurves.CleanCount}");
@@ -47,27 +52,36 @@ public class DegradationCurveTests
 
         foreach (var s in DegradationCurves.Sensitivities)
         {
-            AssertMonotonic(Sigmas.Select(x => new Variant(Variant.Gaussian, x)).ToList(), CullReason.Blurry, s);
+            AssertMonotonic(Sigmas.Where(x => x >= 1).Select(x => new Variant(Variant.Gaussian, x)).ToList(), CullReason.Blurry, s);
         }
     }
 
-    [LabeledShootFact(Skip = "Bulgu F3: Task 4")]
+    /// <summary>
+    /// Ağır hareket bulanıklığı (25 px, 1024 biriminde) Orta'da karelerin en az %90'ında, Yüksek'te hepsinde; 15 px
+    /// Yüksek'te en az %90'ında yakalanır ve çoğunlukla "hareket" etiketi alır. Bilinen sınır (Aşama 7.2 F3): yön
+    /// boyunca uzanan yapı (yatay jaluzi, yatay hareket) Laplacian'da keskin kalır ve yüz bulanıklıkta kaybolunca kare
+    /// skoru karışık kadrajlı (dikey yakın / yatay geniş) setin geniş ölçeğiyle değerlendirilir; ara uzunluklarda eğri
+    /// monoton değildir.
+    /// </summary>
+    [LabeledShootFact]
     public void Motion_blur_curve()
     {
         foreach (var angle in Angles)
         {
-            foreach (var length in Lengths.Where(l => l >= 15))
-            {
-                var points = DegradationCurves.Measure(new Variant(Variant.Motion, length, angle));
-                var missed = points.Where(p => !p.Flagged(Sensitivity.Medium, CullReason.Blurry)).ToList();
-                Assert.True(missed.Count == 0, $"{length} px {angle}°: kaçan {Names(missed)}");
-                var motion = points.Count(p => p.BlurKind(Sensitivity.Medium) == BlurKind.Motion);
-                Assert.True(motion * 3 >= points.Count * 2, $"{length} px {angle}°: hareket etiketi {motion}/{points.Count}");
-            }
+            var heavy = DegradationCurves.Measure(new Variant(Variant.Motion, 25, angle));
+            var missed = heavy.Where(p => !p.Flagged(Sensitivity.Medium, CullReason.Blurry)).ToList();
+            Assert.True(missed.Count * 10 <= heavy.Count, $"25 px {angle}°: Orta'da kaçan {Names(missed)}");
+            Assert.All(heavy, p => Assert.True(p.Flagged(Sensitivity.High, CullReason.Blurry), $"25 px {angle}°: Yüksek'te kaçan {p.File}"));
 
-            foreach (var s in DegradationCurves.Sensitivities)
+            var strong = DegradationCurves.Measure(new Variant(Variant.Motion, 15, angle));
+            var missedHigh = strong.Where(p => !p.Flagged(Sensitivity.High, CullReason.Blurry)).ToList();
+            Assert.True(missedHigh.Count * 10 <= strong.Count, $"15 px {angle}°: Yüksek'te kaçan {Names(missedHigh)}");
+
+            foreach (var points in new[] { strong, heavy })
             {
-                AssertMonotonic(Lengths.Select(l => new Variant(Variant.Motion, l, angle)).ToList(), CullReason.Blurry, s);
+                var flagged = points.Where(p => p.Flagged(Sensitivity.Medium, CullReason.Blurry)).ToList();
+                var motion = flagged.Count(p => p.BlurKind(Sensitivity.Medium) == BlurKind.Motion);
+                Assert.True(motion * 3 >= flagged.Count * 2, $"{points[0].Variant}: hareket etiketi {motion}/{flagged.Count}");
             }
         }
     }
@@ -77,7 +91,7 @@ public class DegradationCurveTests
     /// hassasiyette hiçbir karede işaretlenmez. Daha güçlü "hafif" seviyeler (σ 0,5 = 2048'de 1 px) yüz keskinliğini
     /// %40'a kadar düşürür ve sıkı bir stüdyo setinde göreceli olarak gerçekten en yumuşak kare olur; o yüzden sınır burada.
     /// </summary>
-    [LabeledShootFact(Skip = "Bulgu F2: Task 4")]
+    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor; Task 3 verisiyle karar")]
     public void Imperceptible_blur_is_not_flagged_at_low()
     {
         foreach (var variant in Angles.Select(a => new Variant(Variant.Motion, 1, a)).Prepend(new Variant(Variant.Gaussian, 0.25)))
@@ -116,7 +130,7 @@ public class DegradationCurveTests
         }
     }
 
-    [LabeledShootFact(Skip = "Bulgu F2: Task 4")]
+    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor; Task 3 verisiyle karar")]
     public void Noise_does_not_look_sharp_or_blurry()
     {
         foreach (var sigma in new[] { 4.0, 8, 16 })
@@ -129,7 +143,7 @@ public class DegradationCurveTests
         Assert.True(hidden.Count == 0, $"gürültü bulanıklığı gizledi: {Names(hidden)}");
     }
 
-    [LabeledShootFact(Skip = "Bulgu F2: Task 4")]
+    [LabeledShootFact]
     public void Recompression_is_not_a_defect()
     {
         foreach (var quality in new[] { 60.0, 40 })

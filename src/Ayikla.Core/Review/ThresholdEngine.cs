@@ -16,6 +16,13 @@ public sealed class ThresholdEngine : IThresholdEngine
     /// </summary>
     public const double SharpnessLogFloor = 0.15;
 
+    /// <summary>
+    /// Yüz keskinliği log ölçeğinin tabanı. Yüzden yüze doğal fark (poz, ifade, sakal, makyaj) kare keskinliğinden
+    /// geniştir: Aşama 7.2'de aynı kişinin aynı stüdyodaki dört "NET" etiketli yüzü 15,6–24,6 arasında, en yumuşağı
+    /// ortancanın ~0,7'si. Bu tabanla Orta'da ortancanın ~0,53'ünden, Yüksek'te ~0,64'ünden yumuşak yüz aday olur.
+    /// </summary>
+    public const double FaceSharpnessLogFloor = 0.25;
+
     /// <summary>Parlaklık ölçeğinin tabanı (MAD sıfırsa epsilon): Orta hassasiyette ~12 luminans biriminden az fark işaretlenmez.</summary>
     public const double LumaFloor = 5.0;
 
@@ -170,7 +177,7 @@ public sealed class ThresholdEngine : IThresholdEngine
                 else if (faceStats is not null && m.FaceSharpness is { } face)
                 {
                     var logFace = LogSharpness(face);
-                    var faceZ = RobustStats.ZScore(logFace, faceStats.Median, faceStats.Mad, SharpnessLogFloor);
+                    var faceZ = RobustStats.ZScore(logFace, faceStats.Median, faceStats.Mad, FaceSharpnessLogFloor);
                     if (faceZ < -s.Blurry.Sensitivity.K())
                     {
                         // Yüz yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer).

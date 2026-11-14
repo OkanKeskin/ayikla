@@ -219,6 +219,30 @@ public class FaceRegionFinderTests
     }
 
     [Fact]
+    public void Skin_blob_rising_from_the_bottom_edge_in_the_lower_half_is_not_a_face()
+    {
+        // Aşama 7.2 (F2): JPEG q60 sonrası sağ alt köşedeki çiçek dekoru yüz sayılıyordu; yüz alt kenardan taşıyorsa
+        // gözleri karenin en alt çeyreğindedir: gerçek bir özne değil, kadrajın dışına taşan arka plan.
+        using var canvas = Canvas();
+        Draw(canvas, new Rect(700, 560, 200, 260), EyeState.Open);
+
+        Assert.Empty(_finder.Find(canvas));
+    }
+
+    [Fact]
+    public void Close_up_face_whose_neck_leaves_the_bottom_edge_is_found()
+    {
+        // Yakın plan: boyun alt kenardan taşar, yüz karenin üst yarısında başlar (alt kenar kuralı bunu elememeli).
+        using var canvas = Canvas();
+        Cv2.Rectangle(canvas, new Rect(400, 560, 160, 208), Skin, -1); // boyun, alt kenara kadar
+        var face = new Rect(300, 150, 360, 470);
+        Draw(canvas, face, EyeState.Open);
+
+        var found = Assert.Single(_finder.Find(canvas));
+        Assert.True(IoU(found.Bounds, face) >= 0.6, $"IoU {IoU(found.Bounds, face):F2}, {found.Bounds}");
+    }
+
+    [Fact]
     public void Low_chroma_decor_with_eye_like_gaps_is_not_a_face()
     {
         // Şeftali / krem çiçek: ten kutusunun kenarında (Cr ≈ 138), yaprak aralıkları göz gibi boşluk verir.
