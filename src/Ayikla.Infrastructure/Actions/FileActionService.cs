@@ -178,7 +178,7 @@ public sealed class FileActionService(
         return null;
     }
 
-    private static string? Tag(ActionRequest request, List<JournalStep> steps)
+    private string? Tag(ActionRequest request, List<JournalStep> steps)
     {
         var path = XmpSidecar.SidecarPath(request.Item);
         if (!OwnsSidecar(request.Item))
@@ -375,10 +375,27 @@ public sealed class FileActionService(
         }
     }
 
-    private static void WriteAtomic(string path, string content)
+    /// <summary>
+    /// Geçici dosyaya yazıp yerine taşır. Salt okunur hedefe hiç yazılmaz; taşıma başarısız olursa (ör. Lightroom
+    /// dosyayı açık tutuyor) geçici dosya çekim klasöründe artık kalmasın diye çöpe gönderilir.
+    /// </summary>
+    private void WriteAtomic(string path, string content)
     {
+        if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+        {
+            throw new UnauthorizedAccessException($"{Path.GetFileName(path)} salt okunur.");
+        }
+
         var temp = path + ".ayikla-tmp";
         File.WriteAllText(temp, content, Utf8NoBom);
-        File.Move(temp, path, overwrite: true);
+        try
+        {
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RemoveOwnSidecar(temp);
+            throw;
+        }
     }
 }

@@ -70,7 +70,7 @@ public sealed class OddPathActionTests : IDisposable
         Assert.Equal(before, EndToEnd.Fingerprint(shoot));
     }
 
-    [Fact(Skip = "Bulgu F1: Task 4")]
+    [Fact]
     public async Task Xmp_beside_a_readonly_sidecar_reports_error_and_touches_nothing()
     {
         var shoot = Path.Combine(_root, "Çekim");

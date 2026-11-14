@@ -107,4 +107,23 @@ public class RobustnessTests : ActionTestBase
 
         Assert.Equal(1, journaledSteps);
     }
+
+    [Fact]
+    public async Task Locked_sidecar_reports_error_and_leaves_no_temp_file()
+    {
+        // Lightroom .xmp'yi açık tutarken etiketleme: hata raporlanır, çekim klasöründe artık dosya kalmaz.
+        Write("IMG_0001.CR2");
+        var original = XmpSidecar.Create(ActionKind.Recommend);
+        File.WriteAllText(In("IMG_0001.xmp"), original);
+
+        ActionResult result;
+        using (new FileStream(In("IMG_0001.xmp"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            result = await Service().ApplyAsync([Reject(new PhotoItem(In("IMG_0001.CR2"), null))], ActionMode.TagXmp, None);
+        }
+
+        Assert.Single(result.Failures);
+        Assert.Equal(["IMG_0001.CR2", "IMG_0001.xmp"], Directory.GetFiles(Shoot).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(original, File.ReadAllText(In("IMG_0001.xmp")));
+    }
 }
