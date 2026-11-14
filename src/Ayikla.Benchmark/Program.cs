@@ -1,5 +1,7 @@
 // Aşama 3 benchmark'ı (Bölüm 7.5): 1.000 RAW, SSD, 8 çekirdek → 60 sn'nin altında.
-// Kullanım: dotnet run -c Release --project src/Ayikla.Benchmark -- <klasör> [--extract N] [--analyze N]
+// Kullanım: dotnet run -c Release --project src/Ayikla.Benchmark -- <klasör> [--extract N] [--analyze N] [--memory]
+// --memory (Aşama 7.2 uzun çalışma): her 500 karede yönetilen bellek ve süreç özel belleği; sonda 1000. kareden
+// sona özel bellek artışı (eşik 150 MB). Sızıntı (OpenCV Mat, yerel önizleme) kare sayısıyla doğrusal büyür.
 // Her çalıştırma yeni bir geçici önbellek klasörü kullanır (önbellek isabeti olmasın). Klasör silinmez
 // (projede silme yok); yolu çıktıda yazar.
 using System.Diagnostics;
@@ -18,7 +20,7 @@ using OpenCvSharp;
 var culture = CultureInfo.GetCultureInfo("tr-TR");
 if (args.Length == 0)
 {
-    Console.WriteLine("Kullanım: Ayikla.Benchmark <klasör> [--extract N] [--analyze N]");
+    Console.WriteLine("Kullanım: Ayikla.Benchmark <klasör> [--extract N] [--analyze N] [--memory]");
     return 2;
 }
 
@@ -47,11 +49,32 @@ var analyzer = new TimedAnalyzer(FrameAnalyzer.CreateDefault());
 var pipeline = new AnalysisPipeline(extractor, new MetadataReader(), analyzer, cache, cache, new FileThumbnailStore(paths.ThumbnailDirectory), log,
     new AnalysisPipelineOptions(extractParallelism, analyzeParallelism));
 
+const int MemoryStep = 500;
+const long MemoryGrowthLimitMb = 150;
+var trackMemory = args.Contains("--memory");
+var memory = new List<(int Frames, long PrivateMb)>();
+var nextSample = MemoryStep;
+
+void SampleMemory(int frames)
+{
+    var managedMb = GC.GetTotalMemory(forceFullCollection: true) / (1024 * 1024);
+    using var process = Process.GetCurrentProcess();
+    var privateMb = process.PrivateMemorySize64 / (1024 * 1024);
+    memory.Add((frames, privateMb));
+    Console.WriteLine($"  bellek @ {frames:N0} kare: yönetilen {managedMb:N0} MB · özel {privateMb:N0} MB");
+}
+
 var lastPrint = Stopwatch.StartNew();
 var total = Stopwatch.StartNew();
 AnalysisProgress? final = null;
 await pipeline.RunAsync(items, batch =>
 {
+    while (trackMemory && batch.Progress.Completed >= nextSample)
+    {
+        SampleMemory(nextSample);
+        nextSample += MemoryStep;
+    }
+
     if (batch.IsFinal)
     {
         final = batch.Progress;
@@ -73,6 +96,25 @@ Console.WriteLine($"Hata:               {final?.Failed ?? 0}");
 Console.WriteLine($"Çıkarma (ortalama): {extractor.AverageMs.ToString("F1", culture)} ms/dosya ({extractor.Count} çağrı)");
 Console.WriteLine($"Analiz (ortalama):  {analyzer.AverageMs.ToString("F1", culture)} ms/kare ({analyzer.Count} çağrı)");
 Console.WriteLine($"1.000 dosya için:   {perThousand.ToString("F1", culture)} sn (hedef < 60 sn) → {(perThousand < 60 ? "KARŞILANDI" : "KARŞILANMADI")}");
+if (trackMemory)
+{
+    var completed = final?.Completed ?? items.Count;
+    if (memory.Count == 0 || memory[^1].Frames != completed)
+    {
+        SampleMemory(completed);
+    }
+    var baseline = memory.FirstOrDefault(m => m.Frames >= 1000);
+    if (baseline.Frames == 0)
+    {
+        Console.WriteLine("Bellek artışı:      ölçülemedi (1.000 kareden az)");
+    }
+    else
+    {
+        var growth = memory[^1].PrivateMb - baseline.PrivateMb;
+        Console.WriteLine($"Bellek artışı (1000→son): {growth:N0} MB (eşik {MemoryGrowthLimitMb} MB) → {(growth <= MemoryGrowthLimitMb ? "KARŞILANDI" : "KARŞILANMADI")}");
+    }
+}
+
 Console.WriteLine($"Geçici önbellek:    {cacheRoot}");
 return 0;
 

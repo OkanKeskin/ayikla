@@ -6,7 +6,18 @@ public sealed class AppDataPaths(string root)
     public static AppDataPaths Default { get; } = new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Ayikla"));
 
+    /// <summary>Verilirse veri klasörü budur (testler, uzun çalışma denemesi); kullanıcının önbelleğine yazılmaz.</summary>
+    public const string OverrideVariable = "AYIKLA_DATA_DIR";
+
     public string Root { get; } = root;
+
+    /// <summary><see cref="OverrideVariable"/> doluysa o klasör, değilse <see cref="Default"/>.</summary>
+    public static AppDataPaths Resolve(Func<string, string?> environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        var overridden = environment(OverrideVariable);
+        return string.IsNullOrWhiteSpace(overridden) ? Default : new AppDataPaths(overridden);
+    }
 
     public string CacheDatabase => Path.Combine(Root, "cache.db");
 

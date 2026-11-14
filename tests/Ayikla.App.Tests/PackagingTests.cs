@@ -48,4 +48,29 @@ public class PackagingTests
 
         Assert.Contains(library, notices, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Aşama 7.2 uzun çalışma ve kurulum betikleri: silme yalnız betiğin %TEMP% altındaki kendi klasörüne; kullanıcının
+    /// uygulama verisi (%LocalAppData%\Ayikla) yalnız okunur, karşılaştırılır ve yedeğe kopyalanır.
+    /// </summary>
+    [Theory]
+    [InlineData("make-long-run.ps1")]
+    [InlineData("installer-smoke.ps1")]
+    public void Long_run_tools_never_delete(string name)
+    {
+        var script = File.ReadAllText(Path.Combine(RepositoryRoot(), "tools", name));
+        var code = script.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
+
+        foreach (var line in code.Where(l => Regex.IsMatch(l, @"\b(Remove-Item|rm|del|rmdir|erase|Clear-Content)\b|::Delete", RegexOptions.IgnoreCase)))
+        {
+            Assert.Matches(@"^Remove-Item -Recurse -Force \$target$", line);
+            Assert.Contains("$target = Join-Path $env:TEMP 'ayikla-uzun-calisma'", script, StringComparison.Ordinal);
+        }
+
+        foreach (var line in code.Where(l => l.Contains("$dataDir", StringComparison.Ordinal)))
+        {
+            Assert.DoesNotMatch(@"\b(Remove-Item|Move-Item|Rename-Item|Set-Content|Add-Content|Out-File|New-Item|Clear-\w+|Set-Item\w*)\b", line);
+            Assert.DoesNotMatch(@"-Destination \$dataDir", line);
+        }
+    }
 }

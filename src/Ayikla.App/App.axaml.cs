@@ -32,7 +32,7 @@ public partial class App : Application
             // Paralellik analiz hattının işçilerinden gelir; OpenCV'nin kendi iş parçacıkları aşırı abonelik yaratır.
             Cv2.SetNumThreads(1);
 
-            var paths = AppDataPaths.Default;
+            var paths = AppDataPaths.Resolve(Environment.GetEnvironmentVariable);
             var log = new FileAppLog(paths.LogDirectory);
 
             // Ten maskesi eşikleri analizi değiştirir: önbellek anahtarı ve analizör aynı seçeneklerle kurulur.
