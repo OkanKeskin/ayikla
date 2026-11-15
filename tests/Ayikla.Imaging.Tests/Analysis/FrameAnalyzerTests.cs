@@ -115,6 +115,17 @@ public class FrameAnalyzerTests
     }
 
     [Fact]
+    public void Face_with_small_eyes_has_no_eye_result()
+    {
+        // 2048 kaynakta 160 px yüz: analizde 80 px (göz analizine girer), kaynakta göz ~35 px. Bu çözünürlükte ölçü açık ile
+        // kapalıyı ayırmaz (Aşama 9): yüz bulunur, göz sonucu yoktur.
+        var frame = FrameAnalyzer.CreateDefault().Analyze(FacePreview(2048, 1536, new OpenCvSharp.Rect(900, 600, 160, 208)), ExifOrientation.Normal).Analysis;
+
+        var face = Assert.Single(frame.Faces);
+        Assert.Null(face.Eyes);
+    }
+
+    [Fact]
     public void Closed_eyes_score_low_through_the_pipeline()
     {
         var frame = FrameAnalyzer.CreateDefault()

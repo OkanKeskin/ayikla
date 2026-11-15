@@ -35,10 +35,13 @@ public interface IFaceRegionFinder
     IReadOnlyList<FaceCandidate> Find(Mat bgr);
 }
 
-/// <summary>Göz açıklık skoru (Bölüm 5.5). <paramref name="face"/> koordinatları <paramref name="bgr"/>'ye göredir.</summary>
+/// <summary>
+/// Göz açıklık skoru (Bölüm 5.5). <paramref name="face"/> koordinatları <paramref name="bgr"/>'ye göredir. Göz bulunamazsa ya
+/// da ölçü için çok küçükse null: yanlış yeri ölçmektense sonuç yoktur.
+/// </summary>
 public interface IEyeStateAnalyzer
 {
-    EyeResult Analyze(Mat bgr, FaceCandidate face);
+    EyeResult? Analyze(Mat bgr, FaceCandidate face);
 }
 
 /// <summary>Önizlemeyi bir kez çözüp tüm metrikleri ve küçük resmi üretir.</summary>
