@@ -91,7 +91,7 @@ public class DegradationCurveTests
     /// hassasiyette hiçbir karede işaretlenmez. Daha güçlü "hafif" seviyeler (σ 0,5 = 2048'de 1 px) yüz keskinliğini
     /// %40'a kadar düşürür ve sıkı bir stüdyo setinde göreceli olarak gerçekten en yumuşak kare olur; o yüzden sınır burada.
     /// </summary>
-    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor (açık sette 286 karede 11 sahte yüz, 1 yanlış bulanık); F7 ile yüz bulma aşamasında")]
+    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor (açık sette 286 karede bileşen geçişinin 11 sahte yüzü yüz keskinliğine giriyor); Aşama 8 ölçümleri bunları gerçek yüzleri kaybetmeden ayıramadı, ertelendi")]
     public void Imperceptible_blur_is_not_flagged_at_low()
     {
         foreach (var variant in Angles.Select(a => new Variant(Variant.Motion, 1, a)).Prepend(new Variant(Variant.Gaussian, 0.25)))
@@ -130,7 +130,7 @@ public class DegradationCurveTests
         }
     }
 
-    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor (açık sette 286 karede 11 sahte yüz, 1 yanlış bulanık); F7 ile yüz bulma aşamasında")]
+    [LabeledShootFact(Skip = "Bulgu F5: gerçek yüz kaybolunca el yüz sayılıyor (açık sette 286 karede bileşen geçişinin 11 sahte yüzü yüz keskinliğine giriyor); Aşama 8 ölçümleri bunları gerçek yüzleri kaybetmeden ayıramadı, ertelendi")]
     public void Noise_does_not_look_sharp_or_blurry()
     {
         foreach (var sigma in new[] { 4.0, 8, 16 })

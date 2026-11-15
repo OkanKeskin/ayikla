@@ -34,10 +34,11 @@ public class OpenShootTests
     [OpenShootFact]
     public void Faces_are_found_across_people()
     {
-        // Bulgu F7 (bilinen sınır): kural tabanlı ten maskesi sahne / renkli ışıkta yüz bulamıyor. Hedef %60; ölçülen 12/54.
+        // Bulgu F7 (bilinen sınır): kural tabanlı ten maskesi sahne / renkli ışıkta yüz bulamıyor. Aşama 8 göz çifti geçişi
+        // boyun / arka planla birleşen yüzleri buluyor: 12 → 16 kare (etiketli yüzlerde 24 → 38/111). Hedef %60; ölçülen 16/54.
         var report = OpenShoot.Evaluate(OpenShoot.In("portre", "grup", "goz-kapali").ToList(), CullSettings.Default);
 
-        Assert.True(report.FacesFound >= 12, $"yüz {report.FacesFound}/{report.FaceVisibleCount} (ölçülen 12, hedef %60)");
+        Assert.True(report.FacesFound >= 16, $"yüz {report.FacesFound}/{report.FaceVisibleCount} (ölçülen 16, hedef %60)");
     }
 
     [OpenShootFact]
@@ -130,7 +131,10 @@ public class OpenShootTests
 
         var closed = OpenShoot.In("goz-kapali").Where(a => a.Photo.ClosedEyes).ToList();
         var eyes = OpenShoot.Evaluate(OpenShoot.In("portre", "goz-kapali").ToList(), All(Sensitivity.High));
-        sb.AppendLine($"- göz kapalı (Yüksek, bilinen sınır): {eyes.Rows.Count(r => closed.Any(c => r.Label.File == $"{c.Photo.Set}/{c.Photo.File}") && r.Flagged(CullReason.ClosedEyes))}/{closed.Count}").AppendLine();
+        sb.AppendLine($"- göz kapalı (Yüksek, bilinen sınır): {eyes.Rows.Count(r => closed.Any(c => r.Label.File == $"{c.Photo.Set}/{c.Photo.File}") && r.Flagged(CullReason.ClosedEyes))}/{closed.Count}");
+        var people = OpenShoot.Evaluate(OpenShoot.In("portre", "grup", "goz-kapali").ToList(), CullSettings.Default);
+        var everything = OpenShoot.Evaluate(OpenShoot.All.ToList(), CullSettings.Default);
+        sb.AppendLine($"- yüz (bilinen sınır F7): {people.FacesFound}/{people.FaceVisibleCount} kare; sahte yüz {everything.FalseFaces}/{everything.Rows.Count} karede").AppendLine();
 
         foreach (var set in OpenShoot.All.Select(a => a.Photo.Set).Distinct().Order(StringComparer.Ordinal))
         {
