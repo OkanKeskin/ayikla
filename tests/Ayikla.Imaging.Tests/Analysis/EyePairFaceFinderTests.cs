@@ -60,6 +60,21 @@ public class EyePairFaceFinderTests
     }
 
     [Fact]
+    public void Eye_pair_inside_a_found_face_is_not_a_second_face()
+    {
+        // Yakın planda yüzün içindeki küçük bir yüz deseni (burun delikleri, desen, yansıma) göz çifti geçişinde ayrı yüz
+        // olur ve kendi göz analizini alırdı (kapalı sayılabilir). Bulunmuş yüzün içinde kalan aday eklenmez.
+        using var canvas = Canvas();
+        var big = new Rect(300, 100, 400, 520);
+        Draw(canvas, big, EyeState.Open);
+        Draw(canvas, new Rect(470, 112, 60, 78), EyeState.Open);
+
+        var found = Assert.Single(_finder.Find(canvas));
+
+        Assert.True(found.Bounds.Width > 300, $"{found.Bounds}");
+    }
+
+    [Fact]
     public void Skin_coloured_texture_is_not_a_face()
     {
         // Ten renkli dokulu yüzey (ahşap, boya, kalabalık): rastgele koyu yatay lekeler göz çifti gibi eşleşebilir.

@@ -84,6 +84,36 @@ public class FrameAnalyzerTests
         Assert.Null(frame.Sharpness.FaceScore);
     }
 
+    /// <summary>Boyun ve gövdeyle birleşik yüz (yalnız göz çifti geçişi bulur) ya da tek başına yüz (bileşen geçişi).</summary>
+    private static PreviewImage MergedFacePreview(EyeState eyes, bool merged)
+    {
+        using var canvas = SyntheticFaces.Canvas(2048, 1536);
+        SyntheticFaces.Draw(canvas, new OpenCvSharp.Rect(800, 300, 360, 460), eyes);
+        if (merged)
+        {
+            OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(900, 740, 160, 240), SyntheticFaces.Skin, -1);
+            OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(600, 960, 760, 576), SyntheticFaces.Skin, -1);
+        }
+
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+        return new PreviewImage(jpeg, 2048, 1536, PreviewSource.JpegFile);
+    }
+
+    [Fact]
+    public void Eye_pair_face_openness_is_comparable_to_component_face()
+    {
+        // Seride aynı kişi bir karede bileşen, öbüründe göz çifti geçişiyle bulunabilir; göreceli kural (Bölüm 5.5.3) iki
+        // açıklığı karşılaştırır. Göz çifti geçişinin göz kutusu yalnız koyu lekedir (göz akı hariç): ölçüm penceresi göz
+        // akını kapsamazsa açık göz kapalı görünür.
+        var analyzer = FrameAnalyzer.CreateDefault();
+        var component = Assert.Single(analyzer.Analyze(MergedFacePreview(EyeState.Open, merged: false), ExifOrientation.Normal).Analysis.Faces).Eyes!.Openness;
+        var open = Assert.Single(analyzer.Analyze(MergedFacePreview(EyeState.Open, merged: true), ExifOrientation.Normal).Analysis.Faces).Eyes!.Openness;
+        var closed = Assert.Single(analyzer.Analyze(MergedFacePreview(EyeState.Closed, merged: true), ExifOrientation.Normal).Analysis.Faces).Eyes!.Openness;
+
+        Assert.True(open >= 0.8 * component, $"göz çifti açık {open:F2}, bileşen açık {component:F2}");
+        Assert.True(closed < 0.5 * open, $"göz çifti kapalı {closed:F2}, açık {open:F2}");
+    }
+
     [Fact]
     public void Closed_eyes_score_low_through_the_pipeline()
     {

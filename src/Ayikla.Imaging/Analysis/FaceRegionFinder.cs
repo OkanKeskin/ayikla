@@ -101,10 +101,12 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
             var found = Distinct(faces);
 
             // Göz çifti önce geçiş (Aşama 8): bileşen geçişlerinin bulamadığı yüzler eklenir, aynı yüz iki kez sayılmaz.
-            // Geniş kutunun maskeleri paylaşılır.
+            // Merkezi bulunmuş bir yüzün içinde kalan aday o yüzün parçasıdır (burun delikleri, desen). Geniş kutunun
+            // maskeleri paylaşılır.
             foreach (var face in new EyePairFaceFinder(_options).FindIn(ycrcb, opened, closed))
             {
-                if (!found.Any(f => IoU(f.Bounds, face.Bounds) > DuplicateIoU))
+                var center = new Point(face.Bounds.X + (face.Bounds.Width / 2), face.Bounds.Y + (face.Bounds.Height / 2));
+                if (!found.Any(f => IoU(f.Bounds, face.Bounds) > DuplicateIoU || f.Bounds.Contains(center)))
                 {
                     found.Add(face);
                 }

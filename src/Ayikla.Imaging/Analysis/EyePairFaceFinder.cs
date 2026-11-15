@@ -103,8 +103,20 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
     /// <summary>Kutunun üstü göz çizgisinden kutu yüksekliğinin bu oranı kadar yukarıdadır.</summary>
     public const double BoxTop = 0.42;
 
-    /// <summary>Örtüşen iki aday aynı yüz: kesişim / birleşim bundan büyükse karşıtlığı güçlü olan kalır.</summary>
+    /// <summary>
+    /// Göz kutusu (göz analizi için): leke merkezinde <c>0.55·d</c> genişliğinde, <c>0.25·d</c> yüksekliğinde, lekeyi de
+    /// kapsar. Leke yalnız iris / kirpik çizgisidir; bileşen geçişinin göz boşluğu gibi göz akını da kapsamazsa açık göz
+    /// kapalı ölçülür ve seride iki geçişin açıklıkları karşılaştırılamaz (Aşama 8 son inceleme).
+    /// </summary>
+    public const double EyeExtentWidth = 0.55;
+
+    public const double EyeExtentHeight = 0.25;
+
+    /// <summary>Örtüşen iki aday aynı yüz: kesişim / birleşim bundan büyük.</summary>
     public const double DuplicateIoU = 0.3;
+
+    /// <summary>Aynı yüzün iki çifti (kaşlar, gözler): göz aralıklarının oranı (küçük / büyük) alt sınırı.</summary>
+    public const double SameFaceDistance = 0.75;
 
     private readonly FaceDetectionOptions _options = options ?? throw new ArgumentNullException(nameof(options));
 
@@ -155,7 +167,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         using var labels = new Mat();
         var (all, paired) = Blobs(candidates, labels, frame);
 
-        var faces = new List<(FaceCandidate Face, double Contrast)>();
+        var faces = new List<Pair>();
         for (var i = 0; i < paired.Count; i++)
         {
             for (var j = i + 1; j < paired.Count; j++)
@@ -189,12 +201,39 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
             }
         }
 
+        // Örtüşen adaylar aynı yüzdür; karşıtlığı en güçlü olan kümeyi açar. Kaş çifti göz çiftinden koyu olabilir: gözler
+        // kaşların altındadır, kümede göz aralığı benzer (±%25) adaylardan göz çizgisi en altta olan seçilir (bileşen
+        // geçişinin kuralı; Aşama 8 son inceleme: kaş çiftinin göz kutusu göz akını kapsamaz, açık göz kapalı ölçülür).
+        var ordered = faces.OrderBy(f => f.Contrast).ToList();
+        var used = new bool[ordered.Count];
         var kept = new List<FaceCandidate>();
-        foreach (var (face, _) in faces.OrderBy(f => f.Contrast))
+        for (var i = 0; i < ordered.Count; i++)
         {
-            if (!kept.Any(k => FaceRegionFinder.IoU(k.Bounds, face.Bounds) > DuplicateIoU))
+            if (used[i])
             {
-                kept.Add(face);
+                continue;
+            }
+
+            var lead = ordered[i];
+            var chosen = lead;
+            for (var j = i; j < ordered.Count; j++)
+            {
+                if (used[j] || FaceRegionFinder.IoU(lead.Face.Bounds, ordered[j].Face.Bounds) <= DuplicateIoU)
+                {
+                    continue;
+                }
+
+                used[j] = true;
+                var other = ordered[j];
+                if (other.D >= SameFaceDistance * lead.D && other.D <= lead.D / SameFaceDistance && other.EyeLine > chosen.EyeLine)
+                {
+                    chosen = other;
+                }
+            }
+
+            if (!kept.Any(k => FaceRegionFinder.IoU(k.Bounds, chosen.Face.Bounds) > DuplicateIoU))
+            {
+                kept.Add(chosen.Face);
             }
         }
 
@@ -202,7 +241,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
     }
 
     /// <summary>Yüz yapısı doğrulaması; geçerse aday ve karşıtlığı (küçük = güçlü) döner.</summary>
-    private (FaceCandidate Face, double Contrast)? Verify(Blob a, Blob b, double d, Mat opened, Mat filled, Mat y, Mat ycrcb, Mat labels, Rect frame, List<Blob> all)
+    private Pair? Verify(Blob a, Blob b, double d, Mat opened, Mat filled, Mat y, Mat ycrcb, Mat labels, Rect frame, List<Blob> all)
     {
         var ey = (a.Y + b.Y) / 2;
         var mx = (a.X + b.X) / 2;
@@ -298,7 +337,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         }
 
         var fill = skinPixels / (double)(box.Width * box.Height);
-        return (new FaceCandidate(box, a.Bounds, b.Bounds, fill, ByEyePair: true), contrast);
+        return new Pair(new FaceCandidate(box, EyeExtent(a, d) & frame, EyeExtent(b, d) & frame, fill, ByEyePair: true), contrast, d, ey);
     }
 
     /// <summary>
@@ -432,6 +471,13 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         return (mean[0], std[0]);
     }
 
+    private static Rect EyeExtent(Blob blob, double d)
+    {
+        var width = Math.Max(2, (int)(EyeExtentWidth * d));
+        var height = Math.Max(2, (int)(EyeExtentHeight * d));
+        return new Rect((int)blob.X - (width / 2), (int)blob.Y - (height / 2), width, height) | blob.Bounds;
+    }
+
     /// <summary>Bölgenin sol yarısı ile aynalanmış sağ yarısı arasındaki normalize ilinti (−1…1).</summary>
     private static double Symmetry(Mat y, Rect r)
     {
@@ -457,6 +503,9 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         Cv2.MinMaxLoc(rows, out double min, out double _);
         return min;
     }
+
+    /// <summary>Doğrulanmış çift: aday, karşıtlık (küçük = güçlü), göz aralığı ve göz çizgisi.</summary>
+    private readonly record struct Pair(FaceCandidate Face, double Contrast, double D, double EyeLine);
 
     private readonly record struct Blob(Rect Bounds, int Area, double X, double Y, int Label);
 }

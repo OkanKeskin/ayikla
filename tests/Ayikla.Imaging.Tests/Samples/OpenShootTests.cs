@@ -50,6 +50,16 @@ public class OpenShootTests
     }
 
     [OpenShootFact]
+    public void False_faces_stay_bounded()
+    {
+        // Aşama 8: göz çifti geçişi sahte yüzü 11'den 17'ye çıkardı (yüzsüz sette 3). Göz çifti yüzleri yüz keskinliğine
+        // girmediği için bulanıklık bekçileri onları görmez; sayı burada sabitlenir.
+        var report = OpenShoot.Evaluate(OpenShoot.All.ToList(), CullSettings.Default);
+
+        Assert.True(report.FalseFaces <= 17, $"sahte yüz {report.FalseFaces}/{report.Rows.Count} (ölçülen 17)");
+    }
+
+    [OpenShootFact]
     public void Published_photos_are_rarely_flagged_at_medium()
     {
         // Bulgu F8 (bilinen sınır): EXIF zamanı olmayan karışık klasör tek segment olur; koyu / beyaz fonlu, dokusuz konular
