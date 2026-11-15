@@ -122,11 +122,24 @@ public class OpenShootTests
     [OpenShootFact]
     public void Closed_eyes_never_flag_open_eyes()
     {
-        var frames = OpenShoot.In("portre", "goz-kapali").ToList();
+        // Aşama 9: gruplar da kapsanır (grupta gözünü kapatan tek kişi kullanıcının önceliği).
+        var frames = OpenShoot.In("portre", "goz-kapali", "grup").ToList();
         var report = OpenShoot.Evaluate(frames, All(Sensitivity.Medium));
         var open = frames.Zip(report.Rows).Where(p => p.First.Photo.Faces.Count > 0 && !p.First.Photo.ClosedEyes && p.Second.Flagged(CullReason.ClosedEyes)).ToList();
 
         Assert.True(open.Count == 0, $"açık göz kapalı sayıldı: {string.Join(", ", open.Select(p => p.Second.Label.File))}");
+    }
+
+    [OpenShootFact]
+    public void Closed_eyes_are_caught_in_open_set()
+    {
+        // Aşama 9: göz yeniden bulma ve yeni açıklık ölçüsüyle Yüksek'te 0/29 → 1/29. Commons küçük resimlerinde göz çoğunlukla
+        // 60 px altında ya da yüz bulunamıyor (bulgu F7); tekil karede yalnız mutlak eşik var. Ölçülen 1, gerileme bekçisi.
+        var closed = OpenShoot.In("goz-kapali").Where(a => a.Photo.ClosedEyes).ToList();
+        var report = OpenShoot.Evaluate(OpenShoot.In("portre", "goz-kapali").ToList(), All(Sensitivity.High));
+        var caught = report.Rows.Count(r => closed.Any(c => r.Label.File == $"{c.Photo.Set}/{c.Photo.File}") && r.Flagged(CullReason.ClosedEyes));
+
+        Assert.True(caught >= 1, $"göz kapalı yakalanan {caught}/{closed.Count} (ölçülen 1)");
     }
 
     [OpenShootFact]

@@ -479,7 +479,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
     }
 
     /// <summary>Bölgenin sol yarısı ile aynalanmış sağ yarısı arasındaki normalize ilinti (−1…1).</summary>
-    private static double Symmetry(Mat y, Rect r)
+    internal static double Symmetry(Mat y, Rect r)
     {
         var half = r.Width / 2;
         using var roi = new Mat(y, r);

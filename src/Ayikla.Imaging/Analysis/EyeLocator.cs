@@ -14,7 +14,10 @@ namespace Ayikla.Imaging.Analysis;
 /// <item>Kesit <see cref="NormalizedWidth"/> genişliğine ölçeklenir.</item>
 /// <item>"Göz malzemesi" = yerel ten parlaklığından koyu ya da ten dışı piksel.</item>
 /// <item>Bant içindeki bileşenler göz biçimi, doluluk ve koyu çekirdekle süzülür.</item>
-/// <item>Birbirine göre aralığı, eğikliği, genişlik benzerliği ve aradaki ten köprüsü tutan çiftlerden en alttaki seçilir.</item>
+/// <item>Birbirine göre aralığı, eğikliği, genişlik benzerliği, aradaki ten köprüsü ve çevresinin ayna simetrisi tutan
+/// çiftlerden en alttaki seçilir. 3×3 açma ince çizgileri (gözlük çerçevesi, kapalı gözün ince kirpik çizgisi) siler:
+/// gözlüklü yüzde çerçevenin alt yayı göz sanılmaz; kapalı gözde kaş çifti seçilir ve o da kapalı göz gibi düşük
+/// ölçülür.</item>
 /// </list>
 /// </summary>
 internal static class EyeLocator
@@ -62,6 +65,13 @@ internal static class EyeLocator
 
     /// <summary>İki göz arasındaki köprüde (göz yüksekliğinde) ten oranı alt sınırı.</summary>
     public const double MinBridgeSkin = 0.5;
+
+    /// <summary>
+    /// Ayna simetrisi alt sınırı (<see cref="EyePairFaceFinder.Symmetry"/>, aynı bölge): yarı profil yüzde gözlük sapı ile
+    /// göz çift sanılıyor, profil kare seride önden karelerle karşılaştırılıp "kapalı" işaretleniyordu. Etiketli çekimde
+    /// profil 0,24, önden yüzler 0,45–0,85 (Aşama 9). Bölge kesitten taşarsa ret.
+    /// </summary>
+    public const double MinSymmetry = 0.35;
 
     /// <summary>Koyu çekirdek eşiği: en koyu piksel ile yerel ten arasının bu oranı.</summary>
     public const double CoreThreshold = 0.35;
@@ -168,7 +178,8 @@ internal static class EyeLocator
                     || Math.Min(a.Bounds.Width, b.Bounds.Width) / (double)Math.Max(a.Bounds.Width, b.Bounds.Width) < MinWidthSimilarity
                     || a.Bounds.Width < MinEyeToDistance * d || b.Bounds.Width < MinEyeToDistance * d
                     || a.Bounds.Width > MaxEyeToDistance * d || b.Bounds.Width > MaxEyeToDistance * d
-                    || !Bridged(skin, a, b))
+                    || !Bridged(skin, a, b)
+                    || !Symmetric(y, a, b, d))
                 {
                     continue;
                 }
@@ -218,6 +229,14 @@ internal static class EyeLocator
 
         using var roi = new Mat(skin, bridge);
         return Cv2.CountNonZero(roi) >= MinBridgeSkin * bridge.Width * bridge.Height;
+    }
+
+    private static bool Symmetric(Mat y, Component a, Component b, double d)
+    {
+        var half = (int)(0.9 * d);
+        var mirror = new Rect((int)((a.X + b.X) / 2) - half, (int)(((a.Y + b.Y) / 2) - (0.3 * d)), 2 * half, (int)(1.4 * d));
+        return (mirror & new Rect(0, 0, y.Width, y.Height)) == mirror && half >= 2
+            && EyePairFaceFinder.Symmetry(y, mirror) >= MinSymmetry;
     }
 
     private static Eye Measure(Component c, Mat labels, Mat y, Mat local, Mat skin)

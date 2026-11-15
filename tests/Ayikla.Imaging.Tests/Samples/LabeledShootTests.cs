@@ -95,16 +95,43 @@ public class LabeledShootTests
     }
 
     /// <summary>
-    /// Bilinen sınır (Bölüm 5.5.5, Aşama 7.1 ledger): renkli camlı gözlükte göz akı doygunluk / parlaklık eşiğine girmiyor ve
-    /// göz boşlukları çoğu karede çerçeveye düşüyor; açıklık skoru açık ve kapalı gözü ayırmıyor (kapalı 0,36 / 0,59, açık
-    /// 0,46 / 0,38). İzin verilen iki ayar denemesi hedefi tutturamadı.
+    /// Aşama 9: göz yeniden bulunuyor ve kapalı kareler açık karelerden belirgin düşük ölçülüyor (kapalı 0,48 / 0,33, açık
+    /// 0,94–0,97; bkz. <see cref="Closed_eye_frame_scores_below_open_frames"/>). Ama "GÖZ KAPALI" kareleri açık karelerle aynı
+    /// seride değil (seri kuralı uygulanmıyor) ve tekil kare eşiğinin (Orta 0,15) altına inmiyor.
     /// </summary>
-    [LabeledShootFact(Skip = "Bilinen sınır: gözlüklü (renkli cam) yüzde kural tabanlı göz tespiti ayırt etmiyor.")]
+    [LabeledShootFact(Skip = "Kapalı göz kareleri açık karelerle aynı seride değil; tekil açıklıklar (0,48 / 0,33) mutlak eşiğin (0,15) üstünde.")]
     public void Closed_eyes_are_flagged()
     {
         var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
 
         Assert.True(closed.Count(f => f.StartsWith("GÖZ KAPALI", StringComparison.Ordinal)) >= 2, $"göz kapalı: {string.Join(", ", closed)}");
+    }
+
+    [LabeledShootFact]
+    public void Only_closed_or_squinting_frames_are_flagged_closed()
+    {
+        // Aşama 9: yarı profil karede (YÜZÜ BELLİ OLAN NET2) gözlük sapı göz sanıldı ve kare seride önden çekilmiş kareyle
+        // karşılaştırılıp "kapalı" işaretlendi. Gözü açık hiçbir kare işaretlenmez; yalnız kapalı ya da kısık gözlü kareler.
+        var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
+
+        Assert.All(closed, f => Assert.True(
+            f.StartsWith("GÖZ KAPALI", StringComparison.Ordinal) || f.StartsWith("AĞIZ YÜZ YAMUK", StringComparison.Ordinal),
+            $"gözü açık kare kapalı sayıldı: {f}"));
+    }
+
+    [LabeledShootFact]
+    public void Closed_eye_frame_scores_below_open_frames()
+    {
+        // Aşama 9: göz yüz kesitinde yeniden bulunur; aynı kişinin kapalı göz karesi açık karelerinden belirgin düşük ölçülür
+        // (seri kuralının dayandığı ayrım).
+        var rows = LabeledShoot.Evaluate(CullSettings.Default).Rows;
+        var open = rows.Where(r => r.Label.File.StartsWith("GÖZ AÇIK", StringComparison.Ordinal) && r.EyeOpenness is not null).Select(r => r.EyeOpenness!.Value).Order().ToList();
+        var closed = rows.Single(r => r.Label.File.StartsWith("GÖZ KAPALI NET1", StringComparison.Ordinal)).EyeOpenness;
+
+        Assert.NotEmpty(open);
+        Assert.NotNull(closed);
+        var median = open[open.Count / 2];
+        Assert.True(closed < 0.5 * median, $"kapalı {closed:F3}, açık ortanca {median:F3} ({string.Join(", ", open.Select(o => o.ToString("F3")))})");
     }
 
     [LabeledShootFact]
