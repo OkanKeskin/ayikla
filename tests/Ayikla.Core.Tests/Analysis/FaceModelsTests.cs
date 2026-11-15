@@ -22,7 +22,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(3, AnalysisVersion.Current); // Aşama 7.1: yüz bulma ve yüz keskinliği değişti
+        Assert.Equal(4, AnalysisVersion.Current); // Aşama 8: göz çifti önce yüz bulma, yüz keskinliği yalnız bileşen yüzlerinden
     }
 
     [Fact]

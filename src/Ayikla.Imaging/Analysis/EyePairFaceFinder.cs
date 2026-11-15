@@ -16,8 +16,14 @@ namespace Ayikla.Imaging.Analysis;
 /// </summary>
 internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
 {
-    /// <summary>Yerel ten parlaklığı penceresi (piksel): <c>BoxFilter(Y·ten) / BoxFilter(ten)</c>.</summary>
+    /// <summary>Yerel ten parlaklığı penceresi (tam çözünürlük pikseli): penceredeki ten piksellerinin ortalama Y'si.</summary>
     public const int LocalWindow = 61;
+
+    /// <summary>
+    /// Yerel ten parlaklığı bu kadar küçültülmüş karede hesaplanıp büyütülür: yumuşak bir eşik haritasıdır ve tam karede
+    /// 32 bit pencere toplamları kare başına analiz süresini %30 artırıyordu (Aşama 8 hız ölçümü).
+    /// </summary>
+    public const int LocalScale = 4;
 
     /// <summary>Göz adayı: doldurulmuş ten içinde yerel ten parlaklığının bu oranından koyu piksel.</summary>
     public const double DarkRatio = 0.72;
@@ -112,30 +118,42 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
 
         using var ycrcb = new Mat();
         Cv2.CvtColor(bgr, ycrcb, ColorConversionCodes.BGR2YCrCb);
-        return FindInYCrCb(ycrcb);
+        var (opened, closed) = FaceRegionFinder.SkinMasks(ycrcb, _options.YMin, (_options.CrMin, _options.CrMax, _options.CbMin, _options.CbMax));
+        using (opened)
+        using (closed)
+        {
+            return FindIn(ycrcb, opened, closed);
+        }
     }
 
-    /// <summary><see cref="Find"/>; YCrCb dönüşümü çağıranda hazırsa yeniden yapılmaz.</summary>
-    internal IReadOnlyList<FaceCandidate> FindInYCrCb(Mat ycrcb)
+    /// <summary>
+    /// <see cref="Find"/>; YCrCb görüntüsü ve ayardaki ten kutusunun maskeleri (3×3 açılmış, üstüne 7×7 kapanmış) çağıranda
+    /// hazırsa yeniden hesaplanmaz.
+    /// </summary>
+    internal IReadOnlyList<FaceCandidate> FindIn(Mat ycrcb, Mat opened, Mat closed)
     {
-        using var skin = new Mat();
-        Cv2.InRange(ycrcb, new Scalar(_options.YMin, _options.CrMin, _options.CbMin), new Scalar(255, _options.CrMax, _options.CbMax), skin);
-        using var small = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3));
-        using var large = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(7, 7));
-        using var opened = new Mat();
-        Cv2.MorphologyEx(skin, opened, MorphTypes.Open, small);
-        using var closed = new Mat();
-        Cv2.MorphologyEx(opened, closed, MorphTypes.Close, large);
-        using var filled = FillEnclosed(closed);
+        // Tüm hesap tenin sınır kutusunda yapılır: kutunun dışında ten, dolayısıyla göz adayı yoktur (Aşama 8 hız ölçümü:
+        // tam kare 32 bit tamponlar kare başına birkaç ms ekliyordu).
+        var frame = new Rect(0, 0, ycrcb.Width, ycrcb.Height);
+        var skinBounds = Cv2.BoundingRect(closed);
+        if (skinBounds.Width < MinBlobWidth || skinBounds.Height < 1)
+        {
+            return [];
+        }
 
+        using var filled = FillEnclosed(closed, skinBounds);
         using var y = new Mat();
         Cv2.ExtractChannel(ycrcb, y, 0);
-        using var dark = DarkerThanLocalSkin(y, opened);
-        using var candidates = new Mat();
-        Cv2.BitwiseAnd(dark, filled, candidates);
+        using var candidates = new Mat(ycrcb.Size(), MatType.CV_8UC1, Scalar.All(0));
+        using (var dark = DarkerThanLocalSkin(y, opened, skinBounds))
+        using (var filledPart = new Mat(filled, skinBounds))
+        using (var target = new Mat(candidates, skinBounds))
+        {
+            Cv2.BitwiseAnd(dark, filledPart, target);
+        }
 
-        var frame = new Rect(0, 0, ycrcb.Width, ycrcb.Height);
-        var (all, paired) = Blobs(candidates, y, frame);
+        using var labels = new Mat();
+        var (all, paired) = Blobs(candidates, labels, frame);
 
         var faces = new List<(FaceCandidate Face, double Contrast)>();
         for (var i = 0; i < paired.Count; i++)
@@ -164,7 +182,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
                     continue;
                 }
 
-                if (Verify(a, b, d, opened, filled, y, ycrcb, frame, all) is { } face)
+                if (Verify(a, b, d, opened, filled, y, ycrcb, labels, frame, all) is { } face)
                 {
                     faces.Add(face);
                 }
@@ -184,7 +202,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
     }
 
     /// <summary>Yüz yapısı doğrulaması; geçerse aday ve karşıtlığı (küçük = güçlü) döner.</summary>
-    private (FaceCandidate Face, double Contrast)? Verify(Blob a, Blob b, double d, Mat opened, Mat filled, Mat y, Mat ycrcb, Rect frame, List<Blob> all)
+    private (FaceCandidate Face, double Contrast)? Verify(Blob a, Blob b, double d, Mat opened, Mat filled, Mat y, Mat ycrcb, Mat labels, Rect frame, List<Blob> all)
     {
         var ey = (a.Y + b.Y) / 2;
         var mx = (a.X + b.X) / 2;
@@ -214,7 +232,7 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
             return null;
         }
 
-        var contrast = (a.MeanY + b.MeanY) / 2 / cheekY;
+        var contrast = (MeanLuma(labels, y, a) + MeanLuma(labels, y, b)) / 2 / cheekY;
         if (contrast > MaxEyeContrast)
         {
             return null;
@@ -280,49 +298,78 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         }
 
         var fill = skinPixels / (double)(box.Width * box.Height);
-        return (new FaceCandidate(box, a.Bounds, b.Bounds, fill), contrast);
+        return (new FaceCandidate(box, a.Bounds, b.Bounds, fill, ByEyePair: true), contrast);
     }
 
-    /// <summary>Yerel ten parlaklığının <see cref="DarkRatio"/> katından koyu pikseller (8 bit maske).</summary>
-    private static Mat DarkerThanLocalSkin(Mat y, Mat opened)
+    /// <summary>
+    /// <paramref name="bounds"/> içinde yerel ten parlaklığının <see cref="DarkRatio"/> katından koyu pikseller (8 bit maske,
+    /// <paramref name="bounds"/> boyutunda). Yerel ten parlaklığı = penceredeki ten piksellerinin ortalama Y'si
+    /// (<c>ortalama(Y·ten) / ortalama(ten)</c>); <see cref="LocalScale"/> kat küçültülmüş karede hesaplanır ve doğrusal
+    /// büyütülür. Pencerede ten yoksa eşik 0'dır: koyu piksel yok.
+    /// </summary>
+    private static Mat DarkerThanLocalSkin(Mat y, Mat opened, Rect bounds)
     {
-        using var luma = new Mat();
-        y.ConvertTo(luma, MatType.CV_32F);
-        using var skin = new Mat();
-        opened.ConvertTo(skin, MatType.CV_32F, 1 / 255.0);
-        using var skinLuma = new Mat();
-        Cv2.Multiply(luma, skin, skinLuma);
+        var small = new Size((y.Width + LocalScale - 1) / LocalScale, (y.Height + LocalScale - 1) / LocalScale);
+        using var lumaMean = new Mat();
+        using var skinMean = new Mat();
+        using (var skinLuma = new Mat())
+        using (var lumaSmall = new Mat())
+        using (var skinSmall = new Mat())
+        {
+            Cv2.BitwiseAnd(y, opened, skinLuma); // ten maskesi 0 / 255: ten dışı 0
+            Cv2.Resize(skinLuma, lumaSmall, small, 0, 0, InterpolationFlags.Area);
+            Cv2.Resize(opened, skinSmall, small, 0, 0, InterpolationFlags.Area);
+            lumaSmall.ConvertTo(lumaMean, MatType.CV_32F);
+            skinSmall.ConvertTo(skinMean, MatType.CV_32F);
+        }
 
-        var window = new Size(LocalWindow, LocalWindow);
-        using var sum = new Mat();
-        Cv2.BoxFilter(skinLuma, sum, MatType.CV_32F, window);
-        using var weight = new Mat();
-        Cv2.BoxFilter(skin, weight, MatType.CV_32F, window);
-        Cv2.Max(weight, 1e-3, weight);
-        using var local = new Mat();
-        Cv2.Divide(sum, weight, local, DarkRatio);
+        var window = new Size(LocalWindow / LocalScale, LocalWindow / LocalScale);
+        Cv2.BoxFilter(lumaMean, lumaMean, MatType.CV_32F, window);
+        Cv2.BoxFilter(skinMean, skinMean, MatType.CV_32F, window);
+        Cv2.Max(skinMean, 1.0, skinMean); // pencerenin 1/255'inden az ten: eşik ≈ 0
 
+        // eşik = DarkRatio · ortalama(Y·ten) · 255 / ortalama(ten · 255)
+        using var threshold = new Mat();
+        using (var ratio = new Mat())
+        {
+            Cv2.Divide(lumaMean, skinMean, ratio, DarkRatio * 255);
+            ratio.ConvertTo(threshold, MatType.CV_8U);
+        }
+
+        using var full = new Mat();
+        Cv2.Resize(threshold, full, y.Size(), 0, 0, InterpolationFlags.Linear);
         var dark = new Mat();
-        Cv2.Compare(luma, local, dark, CmpTypes.LT);
+        using (var lumaPart = new Mat(y, bounds))
+        using (var thresholdPart = new Mat(full, bounds))
+        {
+            Cv2.Compare(lumaPart, thresholdPart, dark, CmpTypes.LT);
+        }
+
         return dark;
     }
 
-    /// <summary>Kapamanın iç boşlukları (dışarıyla bağlantısı olmayan bölge) doldurulur.</summary>
-    private static Mat FillEnclosed(Mat closed)
+    /// <summary>
+    /// Kapamanın iç boşlukları (dışarıyla bağlantısı olmayan bölge) doldurulur. Kapamanın sınır kutusu dışı tümüyle boştur
+    /// ve dışarıya bağlıdır: dolgu yalnız kutuda yapılır.
+    /// </summary>
+    private static Mat FillEnclosed(Mat closed, Rect bounds)
     {
-        using var padded = new Mat(closed.Rows + 2, closed.Cols + 2, MatType.CV_8UC1, Scalar.All(0));
-        using (var inner = new Mat(padded, new Rect(1, 1, closed.Cols, closed.Rows)))
+        var filled = closed.Clone();
+        var inner = new Rect(1, 1, bounds.Width, bounds.Height);
+        using var padded = new Mat(bounds.Height + 2, bounds.Width + 2, MatType.CV_8UC1, Scalar.All(0));
+        using (var source = new Mat(closed, bounds))
+        using (var target = new Mat(padded, inner))
         {
-            closed.CopyTo(inner);
+            source.CopyTo(target);
         }
 
         Cv2.BitwiseNot(padded, padded);
         Cv2.FloodFill(padded, new Point(0, 0), Scalar.All(0));
 
-        var filled = new Mat();
-        using (var enclosed = new Mat(padded, new Rect(1, 1, closed.Cols, closed.Rows)))
+        using (var enclosed = new Mat(padded, inner))
+        using (var target = new Mat(filled, bounds))
         {
-            Cv2.BitwiseOr(closed, enclosed, filled);
+            Cv2.BitwiseOr(target, enclosed, target);
         }
 
         return filled;
@@ -330,11 +377,11 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
 
     /// <summary>
     /// Leke filtrelerinden geçen tüm lekeler (yoğunluk sayımı için) ve eşleştirilecek en büyük <see cref="MaxBlobs"/>
-    /// tanesi, x'e göre sıralı ve ortalama parlaklıkları ölçülmüş.
+    /// tanesi, x'e göre sıralı. Etiketler <paramref name="labels"/>'a yazılır: ortalama parlaklık yalnız doğrulamaya giren
+    /// lekeler için ölçülür.
     /// </summary>
-    private static (List<Blob> All, List<Blob> Paired) Blobs(Mat candidates, Mat y, Rect frame)
+    private static (List<Blob> All, List<Blob> Paired) Blobs(Mat candidates, Mat labels, Rect frame)
     {
-        using var labels = new Mat();
         using var stats = new Mat();
         using var centroids = new Mat();
         var count = Cv2.ConnectedComponentsWithStats(candidates, labels, stats, centroids);
@@ -359,19 +406,17 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
 
         var paired = blobs.Count > MaxBlobs ? blobs.OrderByDescending(b => b.Area).Take(MaxBlobs).ToList() : [.. blobs];
         paired.Sort((p, q) => p.X.CompareTo(q.X));
-
-        // Ortalama parlaklık yalnız eşleştirilecek lekeler için ölçülür.
-        for (var k = 0; k < paired.Count; k++)
-        {
-            var blob = paired[k];
-            using var labelRoi = new Mat(labels, blob.Bounds);
-            using var mask = new Mat();
-            Cv2.InRange(labelRoi, new Scalar(blob.Label), new Scalar(blob.Label), mask);
-            using var lumaRoi = new Mat(y, blob.Bounds);
-            paired[k] = blob with { MeanY = Cv2.Mean(lumaRoi, mask)[0] };
-        }
-
         return (blobs, paired);
+    }
+
+    /// <summary>Lekenin kendi piksellerinin ortalama parlaklığı.</summary>
+    private static double MeanLuma(Mat labels, Mat y, Blob blob)
+    {
+        using var labelRoi = new Mat(labels, blob.Bounds);
+        using var mask = new Mat();
+        Cv2.InRange(labelRoi, new Scalar(blob.Label), new Scalar(blob.Label), mask);
+        using var lumaRoi = new Mat(y, blob.Bounds);
+        return Cv2.Mean(lumaRoi, mask)[0];
     }
 
     private static double Fraction(Mat mask, Rect r)
@@ -413,5 +458,5 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
         return min;
     }
 
-    private readonly record struct Blob(Rect Bounds, int Area, double X, double Y, int Label, double MeanY = 0);
+    private readonly record struct Blob(Rect Bounds, int Area, double X, double Y, int Label);
 }

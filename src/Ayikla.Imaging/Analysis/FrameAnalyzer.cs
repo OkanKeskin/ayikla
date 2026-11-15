@@ -48,7 +48,10 @@ public sealed class FrameAnalyzer(
         Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
 
         var candidates = faces.Find(frame);
-        var frameSharpness = sharpness.Analyze(gray, candidates.Count > 0 ? candidates.Select(c => c.Bounds).ToList() : null);
+
+        // Keskinlik yalnız bileşen geçişinin yüzlerinden: göz çifti kutusu (Aşama 8) düz tene kayabilir.
+        var subjects = candidates.Where(c => !c.ByEyePair).Select(c => c.Bounds).ToList();
+        var frameSharpness = sharpness.Analyze(gray, subjects.Count > 0 ? subjects : null);
         var (faceResults, faceScore) = AnalyzeFaces(preview, orientation, frame, candidates);
         var analysis = new FrameAnalysis(
             frameSharpness with { FaceScore = faceScore },
@@ -63,9 +66,10 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
-    /// Gözler ve en büyük yüzün (özne) ölçek normalize keskinliği tam çözünürlükten ölçülür. İkinci çözmeyi yalnız göz
-    /// analizi tetikler (yüz ≥ <see cref="FaceDetectionOptions.MinEyeAnalysisWidth"/>); yüz keskinliği onu paylaşır, kendi
-    /// başına çözme yaptırmaz (hız, Bölüm 7.5). Önizleme analiz çözünürlüğünden büyük değilse analiz karesi kullanılır.
+    /// Gözler ve en büyük yüzün (özne; göz çifti geçişinin yüzleri hariç, bkz. <see cref="FaceCandidate.ByEyePair"/>) ölçek
+    /// normalize keskinliği tam çözünürlükten ölçülür. İkinci çözmeyi yalnız göz analizi tetikler (yüz ≥
+    /// <see cref="FaceDetectionOptions.MinEyeAnalysisWidth"/>); yüz keskinliği onu paylaşır, kendi başına çözme yaptırmaz
+    /// (hız, Bölüm 7.5). Önizleme analiz çözünürlüğünden büyük değilse analiz karesi kullanılır.
     /// </summary>
     private (List<FaceAnalysis> Faces, double? FaceScore) AnalyzeFaces(
         PreviewImage preview, ExifOrientation orientation, Mat frame, IReadOnlyList<FaceCandidate> candidates)
@@ -77,7 +81,7 @@ public sealed class FrameAnalyzer(
         }
 
         var upscale = Math.Max(preview.Width, preview.Height) > Math.Max(frame.Width, frame.Height);
-        var largest = candidates.MaxBy(c => c.Bounds.Width * c.Bounds.Height)!;
+        var largest = candidates.Where(c => !c.ByEyePair).MaxBy(c => c.Bounds.Width * c.Bounds.Height);
         var eligible = Enumerable.Range(0, candidates.Count).Where(i => candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth).ToList();
         if (eligible.Count == 0 && upscale)
         {
@@ -112,7 +116,7 @@ public sealed class FrameAnalyzer(
                 result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
             }
 
-            return (result, sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));
+            return (result, largest is null ? null : sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));
         }
         finally
         {

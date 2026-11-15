@@ -83,24 +83,35 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
             CbMin: Math.Max(_options.CbMin, NarrowCbMin),
             CbMax: Math.Min(_options.CbMax, NarrowCbMax));
 
-        var faces = FindIn(bgr, ycrcb, wide);
-        if (narrow != wide && narrow.CrMin <= narrow.CrMax && narrow.CbMin <= narrow.CbMax)
+        var (opened, closed) = SkinMasks(ycrcb, _options.YMin, wide);
+        using (opened)
+        using (closed)
         {
-            faces.AddRange(FindIn(bgr, ycrcb, narrow));
-        }
-
-        var found = Distinct(faces);
-
-        // Göz çifti önce geçiş (Aşama 8): bileşen geçişlerinin bulamadığı yüzler eklenir, aynı yüz iki kez sayılmaz.
-        foreach (var face in new EyePairFaceFinder(_options).FindInYCrCb(ycrcb))
-        {
-            if (!found.Any(f => IoU(f.Bounds, face.Bounds) > DuplicateIoU))
+            var faces = FindIn(bgr, ycrcb, opened, closed);
+            if (narrow != wide && narrow.CrMin <= narrow.CrMax && narrow.CbMin <= narrow.CbMax)
             {
-                found.Add(face);
+                var (narrowOpened, narrowClosed) = SkinMasks(ycrcb, _options.YMin, narrow);
+                using (narrowOpened)
+                using (narrowClosed)
+                {
+                    faces.AddRange(FindIn(bgr, ycrcb, narrowOpened, narrowClosed));
+                }
             }
-        }
 
-        return found;
+            var found = Distinct(faces);
+
+            // Göz çifti önce geçiş (Aşama 8): bileşen geçişlerinin bulamadığı yüzler eklenir, aynı yüz iki kez sayılmaz.
+            // Geniş kutunun maskeleri paylaşılır.
+            foreach (var face in new EyePairFaceFinder(_options).FindIn(ycrcb, opened, closed))
+            {
+                if (!found.Any(f => IoU(f.Bounds, face.Bounds) > DuplicateIoU))
+                {
+                    found.Add(face);
+                }
+            }
+
+            return found;
+        }
     }
 
     /// <summary>Örtüşen adaylardan büyüğü kalır (iki geçiş aynı yüzü bulur).</summary>
@@ -125,18 +136,23 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         return i / ((a.Width * a.Height) + (b.Width * b.Height) - i);
     }
 
-    private List<FaceCandidate> FindIn(Mat bgr, Mat ycrcb, (int CrMin, int CrMax, int CbMin, int CbMax) box)
+    /// <summary>Ten maskesi: 3×3 açılmış (gürültü) ve onun 7×7 kapanmışı (bileşen). Çağıran ikisini de serbest bırakır.</summary>
+    internal static (Mat Opened, Mat Closed) SkinMasks(Mat ycrcb, int yMin, (int CrMin, int CrMax, int CbMin, int CbMax) box)
     {
         using var skin = new Mat();
-        Cv2.InRange(ycrcb, new Scalar(_options.YMin, box.CrMin, box.CbMin), new Scalar(255, box.CrMax, box.CbMax), skin);
+        Cv2.InRange(ycrcb, new Scalar(yMin, box.CrMin, box.CbMin), new Scalar(255, box.CrMax, box.CbMax), skin);
 
         using var small = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(3, 3));
         using var large = Cv2.GetStructuringElement(MorphShapes.Ellipse, new Size(7, 7));
-        using var opened = new Mat();
+        var opened = new Mat();
         Cv2.MorphologyEx(skin, opened, MorphTypes.Open, small);
-        using var closed = new Mat();
+        var closed = new Mat();
         Cv2.MorphologyEx(opened, closed, MorphTypes.Close, large);
+        return (opened, closed);
+    }
 
+    private List<FaceCandidate> FindIn(Mat bgr, Mat ycrcb, Mat opened, Mat closed)
+    {
         using var labels = new Mat();
         using var stats = new Mat();
         using var centroids = new Mat();

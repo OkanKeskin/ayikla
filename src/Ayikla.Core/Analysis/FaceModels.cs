@@ -46,8 +46,12 @@ public sealed record FaceDetectionOptions(
 
 /// <summary>Yüz adayı; koordinatlar onu üreten karenin pikselleridir, <see cref="Scale"/> ile başka çözünürlüğe taşınır.</summary>
 /// <param name="LeftEye">Görüntüde soldaki göz boşluğunun sınır kutusu.</param>
-/// <param name="Fill">Elips doluluk oranı.</param>
-public sealed record FaceCandidate(Rect Bounds, Rect LeftEye, Rect RightEye, double Fill)
+/// <param name="Fill">Elips doluluk oranı (göz çifti geçişinde kutudaki ten oranı).</param>
+/// <param name="ByEyePair">
+/// Göz çifti geçişinden (Aşama 8): kutu ten bileşeninden değil göz aralığından kurulur; yarı profil yüzde yanak / kulağa
+/// kayabilir. Göz analizinde kullanılır, yüz keskinliğinde (özne keskinliği, Bölüm 5.2.4) kullanılmaz.
+/// </param>
+public sealed record FaceCandidate(Rect Bounds, Rect LeftEye, Rect RightEye, double Fill, bool ByEyePair = false)
 {
     public FaceCandidate Scale(double factor) => this with
     {

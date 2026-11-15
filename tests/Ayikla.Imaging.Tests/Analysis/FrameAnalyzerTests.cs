@@ -66,6 +66,25 @@ public class FrameAnalyzerTests
     }
 
     [Fact]
+    public void Eye_pair_face_gets_eye_analysis_but_does_not_set_face_sharpness()
+    {
+        // Göz çifti geçişinin kutusu göz aralığından kurulur; yarı profil yüzde yanak / kulağa kayar ve düz ten keskinliği
+        // ölçer (Aşama 8: etiketli çekimde keskin, parlak bir kare bu yüzden bulanık işaretlendi). Göz analizi yapılır, yüz
+        // keskinliği yalnız bileşen geçişinin yüzlerinden ölçülür.
+        using var canvas = SyntheticFaces.Canvas(2048, 1536);
+        SyntheticFaces.Draw(canvas, new OpenCvSharp.Rect(800, 300, 360, 460), EyeState.Open);
+        OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(900, 740, 160, 240), SyntheticFaces.Skin, -1);
+        OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(600, 960, 760, 576), SyntheticFaces.Skin, -1);
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+
+        var frame = FrameAnalyzer.CreateDefault().Analyze(new PreviewImage(jpeg, 2048, 1536, PreviewSource.JpegFile), ExifOrientation.Normal).Analysis;
+
+        var face = Assert.Single(frame.Faces);
+        Assert.NotNull(face.Eyes);
+        Assert.Null(frame.Sharpness.FaceScore);
+    }
+
+    [Fact]
     public void Closed_eyes_score_low_through_the_pipeline()
     {
         var frame = FrameAnalyzer.CreateDefault()
