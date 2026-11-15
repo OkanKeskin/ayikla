@@ -5,7 +5,8 @@ namespace Ayikla.Core.Review;
 /// <summary>
 /// Göz kapalı (olası) kuralları (Bölüm 5.5.3–5.5.4). Asıl güvenilir yöntem göreceli karşılaştırmadır: aynı seri grubunda
 /// konumla eşleşen yüzün açıklığı, gruptaki en açık halinin belirli oranının altındaysa işaretlenir (Orta güven).
-/// Grupsuz ya da eşleşmeyen yüzde yalnızca çok düşük mutlak açıklık işaretlenir (Düşük güven).
+/// Grupsuz ya da eşleşmeyen yüzde yalnızca çok düşük mutlak açıklık işaretlenir (Düşük güven). Grupta ve çiftte açıklama
+/// kişiyi soldan sırasıyla belirtir.
 /// </summary>
 internal static class EyeRules
 {
@@ -48,7 +49,7 @@ internal static class EyeRules
             {
                 if (track.Count < 2)
                 {
-                    Single(result, track[0].Member, track[0].Openness, absolute);
+                    Single(result, track[0].Member, track[0].Openness, absolute, Person(batch[track[0].Member], track[0].Face));
                     continue;
                 }
 
@@ -63,7 +64,7 @@ internal static class EyeRules
                         Confidence.Medium,
                         false,
                         null,
-                        $"Göz açıklığı {Format(entry.Openness)}; serideki en açık kare {Format(max)} (olası)"));
+                        $"Göz açıklığı {Format(entry.Openness)}; serideki en açık kare {Format(max)} (olası){Person(batch[entry.Member], entry.Face)}"));
                 }
             }
         }
@@ -79,7 +80,7 @@ internal static class EyeRules
             {
                 if (face.Openness is { } openness)
                 {
-                    Single(result, i, openness, absolute);
+                    Single(result, i, openness, absolute, Person(batch[i], face));
                 }
             }
         }
@@ -122,7 +123,23 @@ internal static class EyeRules
         return widthRatio is >= MinWidthRatio and <= MaxWidthRatio && distance < MatchDistance * Math.Max(a.Width, b.Width);
     }
 
-    private static void Single(Dictionary<int, Finding> result, int index, double openness, double absolute)
+    /// <summary>
+    /// Grupta ya da çiftte kim (Aşama 9): karede açıklığı ölçülmüş birden çok yüz varsa yüz merkezlerinin soldan sırası,
+    /// " · soldan 2. kişi"; tek yüzde boş.
+    /// </summary>
+    private static string Person(PhotoMetrics photo, FaceMetrics face)
+    {
+        var measured = (photo.Faces ?? []).Where(f => f.Openness is not null).ToList();
+        if (measured.Count < 2)
+        {
+            return string.Empty;
+        }
+
+        var rank = measured.Count(f => f.CenterX < face.CenterX) + 1;
+        return $" · soldan {rank}. kişi";
+    }
+
+    private static void Single(Dictionary<int, Finding> result, int index, double openness, double absolute, string person)
     {
         if (openness < absolute)
         {
@@ -134,7 +151,7 @@ internal static class EyeRules
                 Confidence.Low,
                 false,
                 null,
-                $"Göz açıklığı çok düşük: {Format(openness)} (olası)"));
+                $"Göz açıklığı çok düşük: {Format(openness)} (olası){person}"));
         }
     }
 

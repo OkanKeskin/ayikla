@@ -45,6 +45,45 @@ public class EyeRulesTests
     }
 
     [Fact]
+    public void Closed_eyes_in_a_group_name_the_person()
+    {
+        // Grup fotoğrafı (tek kare): soldan 3. kişinin gözü kapalı; yüzler karede soldan sağa sırasız verilir.
+        var frame = Frame(0, 500, false, Face(0.8, cx: 0.8, width: 0.1), Face(0.8, cx: 0.2, width: 0.1), Face(0.05, cx: 0.6, width: 0.1), Face(0.8, cx: 0.4, width: 0.1));
+
+        var finding = EyeFinding(_engine.Run([frame], Eyes(Sensitivity.Medium)), 0);
+
+        Assert.NotNull(finding);
+        Assert.EndsWith(" · soldan 3. kişi", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Couple_tracks_do_not_swap_in_a_burst()
+    {
+        // Gelin–damat serisi: iki yüz yan yana; 2. karede yalnız sağdaki (damat) gözünü kırpıyor.
+        FaceMetrics[] Couple(double right) => [Face(0.8, cx: 0.40, width: 0.15), Face(right, cx: 0.58, width: 0.15)];
+        var burst = new[] { Frame(0, 500, true, Couple(0.8)), Frame(1, 500, true, Couple(0.1)), Frame(2, 500, true, Couple(0.8)) };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium));
+
+        Assert.Null(EyeFinding(result, 0));
+        Assert.Null(EyeFinding(result, 2));
+        var finding = EyeFinding(result, 1);
+        Assert.NotNull(finding);
+        Assert.EndsWith(" · soldan 2. kişi", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Single_face_finding_has_no_person_suffix()
+    {
+        var frame = Frame(0, 500, false, Face(0.05));
+
+        var finding = EyeFinding(_engine.Run([frame], Eyes(Sensitivity.Medium)), 0);
+
+        Assert.NotNull(finding);
+        Assert.DoesNotContain("kişi", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Ratio_follows_sensitivity()
     {
         // 0,30 / 0,72 = 0,42: Düşük (0,40) işaretlemez, Orta (0,50) işaretler.
