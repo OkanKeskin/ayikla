@@ -77,8 +77,9 @@ public static class AnalysisVersion
     /// <remarks>
     /// 2: yüz bulma, yüz ağırlıklı keskinlik ve göz açıklığı (Aşama 5).
     /// 3: gerçek çekimlerde yüz bulma (iki geçiş, gözlük köprüsü, dekor reddi) ve yüz keskinliği (Aşama 7.1).
+    /// 4: göz çifti önce yüz bulma, boyun / arka plan ile birleşen yüzler (Aşama 8).
     /// </remarks>
-    public const int Current = 3;
+    public const int Current = 4;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

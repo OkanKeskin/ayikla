@@ -168,9 +168,13 @@ public class FaceRegionFinderTests
     [Fact]
     public void Component_wider_than_60_percent_is_rejected()
     {
-        // Karenin %62'si genişliğinde "yüz": yakın plan değil, ten renkli zemin / duvar.
+        // Karenin %62'si genişliğinde ten renkli duvar, üzerinde göz çifti gibi iki koyu leke; ağız ve burun yok. Bileşen
+        // geçişi genişlik kuralıyla, göz çifti geçişi yüz yapısıyla reddeder. (Gözlü ve ağızlı çizilmiş aynı genişlikteki
+        // yüz artık bulunur: açık setteki "çok geniş" kayıplarının çoğu tam olarak böyle yakın planlardır, Aşama 8.)
         using var canvas = Canvas(640, 480);
-        Draw(canvas, new Rect(120, 10, 400, 460), EyeState.Open);
+        Cv2.Rectangle(canvas, new Rect(120, 10, 400, 460), Skin, -1);
+        DrawEye(canvas, new Point(248, 203), 400, EyeState.Open);
+        DrawEye(canvas, new Point(392, 203), 400, EyeState.Open);
 
         Assert.Empty(_finder.Find(canvas));
     }

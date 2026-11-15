@@ -17,6 +17,11 @@ namespace Ayikla.Imaging.Analysis;
 /// geçişin adayları birleştirilir. Gözlük çerçevesi iki gözün boşluğunu köprüden tek boşluğa bağlarsa, boşluklar köprüde
 /// kesilip göz çifti yeniden aranır.
 /// </para>
+/// <para>
+/// Aşama 8 (açık set, bulgu F7): yüz boyun, saç ya da ten renkli arka planla birleştiğinde bileşen şekil filtrelerinden
+/// geçemez, kapalı göz tende boşluk bırakmaz. Üçüncü geçiş <see cref="EyePairFaceFinder"/> yüzü göz çiftinden bulur;
+/// adayları bileşen geçişlerinin adaylarıyla örtüşmüyorsa eklenir.
+/// </para>
 /// </summary>
 public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFaceRegionFinder
 {
@@ -84,7 +89,18 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
             faces.AddRange(FindIn(bgr, ycrcb, narrow));
         }
 
-        return Distinct(faces);
+        var found = Distinct(faces);
+
+        // Göz çifti önce geçiş (Aşama 8): bileşen geçişlerinin bulamadığı yüzler eklenir, aynı yüz iki kez sayılmaz.
+        foreach (var face in new EyePairFaceFinder(_options).FindInYCrCb(ycrcb))
+        {
+            if (!found.Any(f => IoU(f.Bounds, face.Bounds) > DuplicateIoU))
+            {
+                found.Add(face);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Örtüşen adaylardan büyüğü kalır (iki geçiş aynı yüzü bulur).</summary>
@@ -102,7 +118,7 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         return kept;
     }
 
-    private static double IoU(Rect a, Rect b)
+    internal static double IoU(Rect a, Rect b)
     {
         var inter = a & b;
         var i = (double)inter.Width * inter.Height;
@@ -189,7 +205,8 @@ public sealed class FaceRegionFinder(FaceDetectionOptions? options = null) : IFa
         return (Median(colorRoi, mask, 0, total), Median(colorRoi, mask, 1, total));
     }
 
-    private static int Median(Mat image, Mat mask, int channel, int total)
+    /// <summary>Maskeli piksellerin bir kanaldaki ortancası (<paramref name="total"/> = maskedeki piksel sayısı).</summary>
+    internal static int Median(Mat image, Mat mask, int channel, int total)
     {
         using var hist = new Mat();
         Cv2.CalcHist([image], [channel], mask, hist, 1, [256], [new Rangef(0, 256)]);
