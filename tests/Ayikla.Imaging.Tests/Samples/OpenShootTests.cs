@@ -133,6 +133,22 @@ public class OpenShootTests
     }
 
     [OpenShootFact]
+    public void Frames_without_people_get_no_closed_eye_flags()
+    {
+        // Aşama 10 son inceleme: göz çifti karşıtlığı ve göz simetrisi birlikte gevşedi; dekor / ışık düzeneğindeki sahte yüz
+        // tam çözünürlükte "göz" bulursa kişisiz kareye "Göz kapalı (olası)" düşerdi. Yüz etiketi olmayan tüm açık set kareleri
+        // (yüzsüz, kusur, high-key / low-key), Yüksek hassasiyette.
+        var frames = OpenShoot.All.ToList();
+        var report = OpenShoot.Evaluate(frames, All(Sensitivity.High));
+        var wrong = frames.Zip(report.Rows)
+            .Where(p => p.First.Photo.Faces.Count == 0 && (p.First.Photo.OtherFaces?.Count ?? 0) == 0 && p.Second.Flagged(CullReason.ClosedEyes))
+            .Select(p => p.Second.Label.File)
+            .ToList();
+
+        Assert.True(wrong.Count == 0, $"kişisiz karede göz kapalı: {string.Join(", ", wrong)}");
+    }
+
+    [OpenShootFact]
     public void Closed_eyes_are_caught_in_open_set()
     {
         // Aşama 9: göz yeniden bulma ve yeni açıklık ölçüsüyle Yüksek'te 0/29 → 1/29. Commons küçük resimlerinde göz çoğunlukla
