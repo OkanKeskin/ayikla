@@ -301,10 +301,13 @@ internal static class EyeLocator
         var from = r.Width * 3 / 10;
         var to = Math.Max(from + 1, r.Width * 7 / 10);
         var heights = new List<int>(to - from);
-        for (var x = from; x < to; x++)
+        using (var columns = new Mat())
         {
-            using var column = mask.Col(x);
-            heights.Add(Cv2.CountNonZero(column));
+            Cv2.Reduce(mask, columns, ReduceDimension.Row, ReduceTypes.Sum, MatType.CV_32S); // sütun toplamları, 255 / piksel
+            for (var x = from; x < to; x++)
+            {
+                heights.Add(columns.At<int>(0, x) / 255);
+            }
         }
 
         heights.Sort();
