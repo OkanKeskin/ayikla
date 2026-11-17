@@ -258,10 +258,13 @@ internal static class EyeLocator
             return false;
         }
 
+        // Yalnız ayna bölgesi döndürülür: dönüşüm bölgenin köşesine kaydırılır, çıktı bölge boyutundadır.
         using var rotation = Cv2.GetRotationMatrix2D(center, Math.Atan2(dy, dx) * 180 / Math.PI, 1.0);
+        rotation.Set(0, 2, rotation.At<double>(0, 2) - mirror.X);
+        rotation.Set(1, 2, rotation.At<double>(1, 2) - mirror.Y);
         using var aligned = new Mat();
-        Cv2.WarpAffine(y, aligned, rotation, y.Size(), InterpolationFlags.Linear, BorderTypes.Replicate);
-        return EyePairFaceFinder.Symmetry(aligned, mirror) >= MinSymmetry;
+        Cv2.WarpAffine(y, aligned, rotation, mirror.Size, InterpolationFlags.Linear, BorderTypes.Replicate);
+        return EyePairFaceFinder.Symmetry(aligned, new Rect(0, 0, mirror.Width, mirror.Height)) >= MinSymmetry;
     }
 
     private static Eye Measure(Component c, Mat labels, Mat y, Mat local, Mat skin)
