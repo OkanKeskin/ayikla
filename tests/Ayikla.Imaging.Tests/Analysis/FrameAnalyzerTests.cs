@@ -84,6 +84,22 @@ public class FrameAnalyzerTests
         Assert.Null(frame.Sharpness.FaceScore);
     }
 
+    [Fact]
+    public void Eye_pair_face_without_eye_result_is_dropped()
+    {
+        // Göz çifti yüzü yalnız göz analizi için kullanılır (yüz keskinliğine girmez). Gözü ölçülemeyen göz çifti yüzü hiçbir
+        // karara katkı vermez, sahte yüz sayısını büyütür (Aşama 10: açık sette sahte yüz 17 → 11).
+        using var canvas = SyntheticFaces.Canvas(2048, 1536);
+        SyntheticFaces.Draw(canvas, new OpenCvSharp.Rect(960, 300, 100, 128), EyeState.Open);
+        OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(988, 424, 44, 66), SyntheticFaces.Skin, -1);
+        OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(900, 486, 220, 160), SyntheticFaces.Skin, -1);
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+
+        var frame = FrameAnalyzer.CreateDefault().Analyze(new PreviewImage(jpeg, 2048, 1536, PreviewSource.JpegFile), ExifOrientation.Normal).Analysis;
+
+        Assert.Empty(frame.Faces);
+    }
+
     /// <summary>Boyun ve gövdeyle birleşik yüz (yalnız göz çifti geçişi bulur) ya da tek başına yüz (bileşen geçişi).</summary>
     private static PreviewImage MergedFacePreview(EyeState eyes, bool merged)
     {

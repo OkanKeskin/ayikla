@@ -35,10 +35,11 @@ public class OpenShootTests
     public void Faces_are_found_across_people()
     {
         // Bulgu F7 (bilinen sınır): kural tabanlı ten maskesi sahne / renkli ışıkta yüz bulamıyor. Aşama 8 göz çifti geçişi
-        // boyun / arka planla birleşen yüzleri buluyor: 12 → 16 kare (etiketli yüzlerde 24 → 38/111). Hedef %60; ölçülen 16/54.
+        // boyun / arka planla birleşen yüzleri buluyor: 12 → 16 kare (etiketli yüzlerde 24 → 38/111). Hedef %60. Aşama 10: gözü
+        // ölçülemeyen göz çifti yüzü düşer (karara katkısı yok, çoğu sahte): 16 → 13.
         var report = OpenShoot.Evaluate(OpenShoot.In("portre", "grup", "goz-kapali").ToList(), CullSettings.Default);
 
-        Assert.True(report.FacesFound >= 16, $"yüz {report.FacesFound}/{report.FaceVisibleCount} (ölçülen 16, hedef %60)");
+        Assert.True(report.FacesFound >= 13, $"yüz {report.FacesFound}/{report.FaceVisibleCount} (ölçülen 13, hedef %60)");
     }
 
     [OpenShootFact]
@@ -53,10 +54,11 @@ public class OpenShootTests
     public void False_faces_stay_bounded()
     {
         // Aşama 8: göz çifti geçişi sahte yüzü 11'den 17'ye çıkardı (yüzsüz sette 3). Göz çifti yüzleri yüz keskinliğine
-        // girmediği için bulanıklık bekçileri onları görmez; sayı burada sabitlenir.
+        // girmediği için bulanıklık bekçileri onları görmez; sayı burada sabitlenir. Aşama 10: gözü ölçülemeyen göz çifti
+        // yüzü düşer, 17 → 11.
         var report = OpenShoot.Evaluate(OpenShoot.All.ToList(), CullSettings.Default);
 
-        Assert.True(report.FalseFaces <= 17, $"sahte yüz {report.FalseFaces}/{report.Rows.Count} (ölçülen 17)");
+        Assert.True(report.FalseFaces <= 11, $"sahte yüz {report.FalseFaces}/{report.Rows.Count} (ölçülen 11)");
     }
 
     [OpenShootFact]

@@ -72,14 +72,21 @@ internal sealed class EyePairFaceFinder(FaceDetectionOptions options)
     /// <summary>Yanak parlaklığının standart sapma / ortalama üst sınırı: yanak pürüzsüzdür.</summary>
     public const double MaxCheekRoughness = 0.25;
 
-    /// <summary>Lekelerin ortalama parlaklığı / yanak ortalaması üst sınırı.</summary>
-    public const double MaxEyeContrast = 0.45;
+    /// <summary>
+    /// Lekelerin ortalama parlaklığı / yanak ortalaması üst sınırı. Aşama 8'de 0,45; düğün setinde flaşlı yüzlerin gerçek göz
+    /// çifti 0,46–0,50 ölçüldü ve kaş çifti seçiliyordu (Aşama 10). Gevşeme açık sette sahte göz çifti ekler; gözü tam
+    /// çözünürlükte bulunamayan göz çifti yüzü <see cref="FrameAnalyzer"/>'da düşer.
+    /// </summary>
+    public const double MaxEyeContrast = 0.55;
 
     /// <summary>Alt yüz (orta ± 0.6·d, göz çizgisinden 0.3·d aşağıdan 1.0·d yüksekliğinde) doldurulmuş ten oranı alt sınırı.</summary>
     public const double MinLowerFaceSkin = 0.9;
 
-    /// <summary>Ağız bandı (orta ± 0.45·d, göz çizgisinden 0.75·d aşağıdan 0.75·d yüksekliğinde) en koyu satır / yanak üst sınırı.</summary>
-    public const double MaxMouthDarkness = 0.8;
+    /// <summary>
+    /// Ağız bandı (orta ± 0.45·d, göz çizgisinden 0.75·d aşağıdan 0.75·d yüksekliğinde) en koyu satır / yanak üst sınırı. Aşama
+    /// 8'de 0,8; gülümsemede dişler bandı aydınlatıyor, düğün setinde 0,81–0,87 (Aşama 10; sahte yüz artmadı).
+    /// </summary>
+    public const double MaxMouthDarkness = 0.88;
 
     /// <summary>
     /// Yüz bölgesinde (orta ± 1.1·d, göz çizgisinden 0.4·d yukarıdan 1.9·d yüksekliğinde) genişliği en az <c>0.15·d</c>

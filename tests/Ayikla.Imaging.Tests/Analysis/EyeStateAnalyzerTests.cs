@@ -122,6 +122,28 @@ public class EyeStateAnalyzerTests
     }
 
     [Fact]
+    public void Tilted_face_eyes_are_found()
+    {
+        // Düğün setinde başı eğik yüzlerin ayna simetrisi yatay eksende −0,06…0,24 ölçülüyor, gözler bulunmuyordu (Aşama 10):
+        // simetri göz çizgisine hizalanarak ölçülür.
+        using var canvas = Canvas(2048, 1536);
+        Draw(canvas, BigFace, EyeState.Open);
+        var center = new Point2f(BigFace.X + (BigFace.Width / 2f), BigFace.Y + (BigFace.Height / 2f));
+        using (var rotation = Cv2.GetRotationMatrix2D(center, 14, 1.0))
+        {
+            Cv2.WarpAffine(canvas, canvas, rotation, canvas.Size(), InterpolationFlags.Linear, BorderTypes.Replicate);
+        }
+
+        var bounds = new Rect(BigFace.X - 40, BigFace.Y - 20, BigFace.Width + 80, BigFace.Height + 40);
+        var face = new FaceCandidate(bounds, new Rect(BigFace.X + 88, BigFace.Y + 208, 80, 20), new Rect(BigFace.X + 232, BigFace.Y + 208, 80, 20), 0.8);
+
+        var result = _analyzer.Analyze(canvas, face);
+
+        Assert.NotNull(result);
+        Assert.True(result.Openness >= 0.6, $"açıklık {result.Openness:F2}");
+    }
+
+    [Fact]
     public void Small_eyes_give_no_result()
     {
         // Kaynakta 150 px yüz: göz ~30 px; bu çözünürlükte açık göz de kapalı gibi ölçülür (Commons grupları, Aşama 9).

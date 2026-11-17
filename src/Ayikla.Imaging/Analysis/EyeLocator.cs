@@ -186,7 +186,7 @@ internal static class EyeLocator
                     || a.Bounds.Width < MinEyeToDistance * d || b.Bounds.Width < MinEyeToDistance * d
                     || a.Bounds.Width > MaxEyeToDistance * d || b.Bounds.Width > MaxEyeToDistance * d
                     || !Bridged(skin, a, b)
-                    || !Symmetric(y, a, b, d))
+                    || !Symmetric(y, a, b))
                 {
                     continue;
                 }
@@ -241,12 +241,27 @@ internal static class EyeLocator
         return Cv2.CountNonZero(roi) >= MinBridgeSkin * bridge.Width * bridge.Height;
     }
 
-    private static bool Symmetric(Mat y, Component a, Component b, double d)
+    /// <summary>
+    /// Ayna simetrisi göz çizgisine hizalanarak ölçülür (Aşama 10): eğik başta yatay eksenli bölge simetrik görünmüyordu
+    /// (düğün setinde göz çizgisi eğik yüzler −0,06…0,24, hizalanınca 0,50…0,81).
+    /// </summary>
+    private static bool Symmetric(Mat y, Component a, Component b)
     {
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var d = Math.Sqrt((dx * dx) + (dy * dy));
+        var center = new Point2f((float)((a.X + b.X) / 2), (float)((a.Y + b.Y) / 2));
         var half = (int)(0.9 * d);
-        var mirror = new Rect((int)((a.X + b.X) / 2) - half, (int)(((a.Y + b.Y) / 2) - (0.3 * d)), 2 * half, (int)(1.4 * d));
-        return (mirror & new Rect(0, 0, y.Width, y.Height)) == mirror && half >= 2
-            && EyePairFaceFinder.Symmetry(y, mirror) >= MinSymmetry;
+        var mirror = new Rect((int)center.X - half, (int)(center.Y - (0.3 * d)), 2 * half, (int)(1.4 * d));
+        if ((mirror & new Rect(0, 0, y.Width, y.Height)) != mirror || half < 2)
+        {
+            return false;
+        }
+
+        using var rotation = Cv2.GetRotationMatrix2D(center, Math.Atan2(dy, dx) * 180 / Math.PI, 1.0);
+        using var aligned = new Mat();
+        Cv2.WarpAffine(y, aligned, rotation, y.Size(), InterpolationFlags.Linear, BorderTypes.Replicate);
+        return EyePairFaceFinder.Symmetry(aligned, mirror) >= MinSymmetry;
     }
 
     private static Eye Measure(Component c, Mat labels, Mat y, Mat local, Mat skin)

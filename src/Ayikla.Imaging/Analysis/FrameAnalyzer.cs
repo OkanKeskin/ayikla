@@ -66,6 +66,15 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
+    /// Göz çifti yüzü (<see cref="FaceCandidate.ByEyePair"/>) yüz keskinliğine girmez, yalnız göz analizi için kullanılır: gözü
+    /// tam çözünürlükte bulunamazsa ya da göz analizi için küçükse düşürülür (Aşama 10). Açık sette sahte yüz 17 → 11; kaybedilen
+    /// 3 gerçek yüz göz analizine giremeyecek kadar küçüktü ve karara katkı vermiyordu. Küçük göz çifti adaylarının çoğu
+    /// sahtedir: onları tutmak sahte yüzü 37'ye çıkarıyordu (büyük önizleme en büyük yüze yakınlaşır).
+    /// </summary>
+    private static List<FaceAnalysis> Confirmed(List<FaceAnalysis> result, IReadOnlyList<FaceCandidate> candidates) =>
+        result.Where((r, i) => !candidates[i].ByEyePair || r.Eyes is not null).ToList();
+
+    /// <summary>
     /// Gözler ve en büyük yüzün (özne; göz çifti geçişinin yüzleri hariç, bkz. <see cref="FaceCandidate.ByEyePair"/>) ölçek
     /// normalize keskinliği tam çözünürlükten ölçülür. İkinci çözmeyi yalnız göz analizi tetikler (yüz ≥
     /// <see cref="FaceDetectionOptions.MinEyeAnalysisWidth"/>); yüz keskinliği onu paylaşır, kendi başına çözme yaptırmaz
@@ -85,7 +94,7 @@ public sealed class FrameAnalyzer(
         var eligible = Enumerable.Range(0, candidates.Count).Where(i => candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth).ToList();
         if (eligible.Count == 0 && upscale)
         {
-            return (result, null); // göz analizi yok: yalnız yüz keskinliği için tam çözme yapılmaz
+            return (Confirmed(result, candidates), null); // göz analizi yok: yalnız yüz keskinliği için tam çözme yapılmaz
         }
 
         Mat? decoded = null;
@@ -116,7 +125,7 @@ public sealed class FrameAnalyzer(
                 result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
             }
 
-            return (result, largest is null ? null : sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));
+            return (Confirmed(result, candidates), largest is null ? null : sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));
         }
         finally
         {

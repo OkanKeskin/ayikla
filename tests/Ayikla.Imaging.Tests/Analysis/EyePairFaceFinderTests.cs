@@ -26,6 +26,47 @@ public class EyePairFaceFinderTests
         return drawn;
     }
 
+    /// <summary>Bölgeyi ten rengine <paramref name="amount"/> oranında karıştırır (flaşta açık göz, gülümsemede açık ağız).</summary>
+    private static void TowardsSkin(Mat canvas, Rect r, double amount)
+    {
+        using var roi = new Mat(canvas, r);
+        using var skin = new Mat(roi.Size(), roi.Type(), Skin);
+        Cv2.AddWeighted(roi, 1 - amount, skin, amount, 0, roi);
+    }
+
+    [Fact]
+    public void Flash_lit_eyes_are_paired_rather_than_the_brows()
+    {
+        // Düğün setinde flaşlı yüzlerde göz / yanak karşıtlığı 0,46–0,50 ölçüldü (sınır 0,45): göz çifti düşüyor, kaş çifti
+        // seçiliyordu (Aşama 10). Burada karşıtlık ≈ 0,51.
+        using var canvas = Canvas();
+        var eyes = FaceWithNeckAndBody(canvas, EyeState.Open);
+        foreach (var eye in new[] { eyes.Left, eyes.Right })
+        {
+            TowardsSkin(canvas, new Rect(eye.X - 22, eye.Y - 12, 44, 24), 0.3);
+        }
+
+        var found = Assert.Single(_finder.Find(canvas));
+
+        Assert.True(Contains(found.LeftEye, eyes.Left), $"sol göz kutusu {found.LeftEye} ∌ {eyes.Left}");
+        Assert.True(Contains(found.RightEye, eyes.Right), $"sağ göz kutusu {found.RightEye} ∌ {eyes.Right}");
+    }
+
+    [Fact]
+    public void Face_with_light_mouth_band_is_found()
+    {
+        // Gülümsemede dişler ağız bandını aydınlatır: düğün setinde en koyu satır / yanak 0,81–0,87 (sınır 0,8; Aşama 10).
+        // Burada ≈ 0,84.
+        using var canvas = Canvas();
+        var eyes = FaceWithNeckAndBody(canvas, EyeState.Open);
+        TowardsSkin(canvas, new Rect(460, 319, 60, 20), 0.6);
+        TowardsSkin(canvas, new Rect(480, 298, 20, 8), 0.6);
+
+        var found = Assert.Single(_finder.Find(canvas));
+
+        Assert.True(Contains(found.Bounds, Mid(eyes)), $"{found.Bounds} ∌ {Mid(eyes)}");
+    }
+
     [Fact]
     public void Face_merged_with_neck_and_body_is_found()
     {
