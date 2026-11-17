@@ -27,4 +27,26 @@ public class WeddingShootTests
         Assert.True(report.Found >= 9, $"bulunan {report.Found} / {report.Marked}");
         Assert.True(report.UnmatchedCandidates <= 1, $"eşleşmeyen aday {report.UnmatchedCandidates}");
     }
+
+    [WeddingShootFact]
+    public void Open_marked_faces_are_not_flagged_closed()
+    {
+        // Bulgu kare düzeyindedir: başka yüzü kapalı işaretli bir karedeki "kapalı" bulgusu açık yüze yazılmaz.
+        var report = WeddingShoot.Evaluate(LabeledShoot.High);
+        var wrong = report.Rows.Where(r => r.Face.Eyes == EyeMark.Open && r.Reasons.Contains(CullReason.ClosedEyes)
+            && !report.Rows.Any(o => o.File == r.File && o.Face.Eyes == EyeMark.Closed)).Select(r => r.File).ToList();
+        Assert.Empty(wrong);
+    }
+
+    [WeddingShootFact]
+    public void Closed_marked_faces_score_below_open_marked_faces()
+    {
+        var report = WeddingShoot.Evaluate(CullSettings.Default);
+        var open = report.Rows.Where(r => r.Face.Eyes == EyeMark.Open && r.Openness is not null).Select(r => r.Openness!.Value).Order().ToList();
+        var closed = report.Rows.Where(r => r.Face.Eyes == EyeMark.Closed && r.Openness is not null).Select(r => r.Openness!.Value).ToList();
+        Assert.NotEmpty(open);
+        Assert.NotEmpty(closed);
+        var median = open[open.Count / 2];
+        Assert.True(closed.Average() < 0.5 * median, $"kapalı ort. {closed.Average():F2}, açık medyan {median:F2}");
+    }
 }
