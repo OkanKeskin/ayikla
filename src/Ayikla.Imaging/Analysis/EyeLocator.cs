@@ -73,6 +73,13 @@ internal static class EyeLocator
     /// </summary>
     public const double MinSymmetry = 0.35;
 
+    /// <summary>
+    /// Üstünde geçerli bir çift olan çiftin aralığı, üstteki çiftin aralığının bu oranından dar olmamalı. Kaş ile göz
+    /// çiftinin aralığı yakındır (≈ 1); gözlerin altındaki burun delikleri çok daha dar aralıklıdır (gerçek yüzde ≈ 0,45).
+    /// Böylece "en alttaki çift" kuralı burun deliklerini seçmez.
+    /// </summary>
+    public const double MinDistanceUnderPair = 0.75;
+
     /// <summary>Koyu çekirdek eşiği: en koyu piksel ile yerel ten arasının bu oranı.</summary>
     public const double CoreThreshold = 0.35;
 
@@ -166,7 +173,7 @@ internal static class EyeLocator
             candidates.Add(new Component(r, i, centroids.At<double>(i, 0), centroids.At<double>(i, 1)));
         }
 
-        (Component Left, Component Right)? best = null;
+        var pairs = new List<(Component Left, Component Right, double D)>();
         foreach (var a in candidates)
         {
             foreach (var b in candidates)
@@ -184,13 +191,16 @@ internal static class EyeLocator
                     continue;
                 }
 
-                // Gözler kaşların altındadır: geçerli çiftlerden göz çizgisi en altta olan.
-                if (best is not { } current || a.Y + b.Y > current.Left.Y + current.Right.Y)
-                {
-                    best = (a, b);
-                }
+                pairs.Add((a, b, d));
             }
         }
+
+        // Gözler kaşların altındadır: geçerli çiftlerden göz çizgisi en altta olan; ancak üstünde çok daha geniş aralıklı bir
+        // çift varsa (gözlerin altında burun delikleri) o çift göz değildir.
+        var best = pairs
+            .Where(p => !pairs.Any(q => q.Left.Y + q.Right.Y < p.Left.Y + p.Right.Y && p.D < MinDistanceUnderPair * q.D))
+            .Select(p => ((Component Left, Component Right)?)(p.Left, p.Right))
+            .MaxBy(p => p!.Value.Left.Y + p.Value.Right.Y);
 
         return best is { } pair
             ? (Measure(pair.Left, labels, y, local, skin), Measure(pair.Right, labels, y, local, skin))

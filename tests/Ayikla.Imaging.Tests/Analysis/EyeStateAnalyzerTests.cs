@@ -99,6 +99,29 @@ public class EyeStateAnalyzerTests
     }
 
     [Fact]
+    public void Nostrils_are_not_taken_for_eyes()
+    {
+        // Alttan çekimde burun delikleri geniş ve koyu, simetrik, arası ten; yüz kutusu boynu da alınca (yükseklik /
+        // genişlik 1,8) arama bandına girer. En alttaki çift olarak gözlerin yerine seçilmemeli.
+        using var canvas = Canvas(2048, 1536);
+        var (left, right) = Draw(canvas, BigFace, EyeState.Open);
+        var noseY = BigFace.Y + (int)(0.6 * BigFace.Height);
+        var nostril = new Size((int)(0.045 * BigFace.Width), (int)(0.025 * BigFace.Width));
+        foreach (var dx in new[] { -0.12, 0.12 })
+        {
+            Cv2.Ellipse(canvas, new Point(BigFace.X + (BigFace.Width / 2) + (int)(dx * BigFace.Width), noseY), nostril, 0, 0, 360, new Scalar(20, 25, 35), -1, LineTypes.AntiAlias);
+        }
+
+        var tall = new Rect(BigFace.X, BigFace.Y, BigFace.Width, (int)(1.8 * BigFace.Width));
+        var face = new FaceCandidate(tall, new Rect(left.X - 40, left.Y - 10, 80, 20), new Rect(right.X - 40, right.Y - 10, 80, 20), 0.8);
+
+        var result = _analyzer.Analyze(canvas, face);
+
+        Assert.NotNull(result);
+        Assert.True(result.Openness >= 0.6, $"açıklık {result.Openness:F2}");
+    }
+
+    [Fact]
     public void Small_eyes_give_no_result()
     {
         // Kaynakta 150 px yüz: göz ~30 px; bu çözünürlükte açık göz de kapalı gibi ölçülür (Commons grupları, Aşama 9).

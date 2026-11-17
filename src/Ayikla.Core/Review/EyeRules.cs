@@ -124,18 +124,18 @@ internal static class EyeRules
     }
 
     /// <summary>
-    /// Grupta ya da çiftte kim (Aşama 9): karede açıklığı ölçülmüş birden çok yüz varsa yüz merkezlerinin soldan sırası,
-    /// " · soldan 2. kişi"; tek yüzde boş.
+    /// Grupta ya da çiftte kim (Aşama 9): karede birden çok yüz varsa yüz merkezlerinin soldan sırası, " · soldan 2. kişi";
+    /// tek yüzde boş. Gözü ölçülemeyen yüzler de sayılır: fotoğrafçı karede onları da kişi olarak görür.
     /// </summary>
     private static string Person(PhotoMetrics photo, FaceMetrics face)
     {
-        var measured = (photo.Faces ?? []).Where(f => f.Openness is not null).ToList();
-        if (measured.Count < 2)
+        var faces = photo.Faces ?? [];
+        if (faces.Count < 2)
         {
             return string.Empty;
         }
 
-        var rank = measured.Count(f => f.CenterX < face.CenterX) + 1;
+        var rank = faces.Count(f => f.CenterX < face.CenterX) + 1;
         return $" · soldan {rank}. kişi";
     }
 

@@ -73,6 +73,29 @@ public class EyeRulesTests
     }
 
     [Fact]
+    public void Person_rank_counts_faces_without_eye_result()
+    {
+        // Grupta soldaki yüzün gözü ölçülemedi (küçük ya da göz bulunamadı): fotoğrafçı onu da kişi olarak görür.
+        var frame = Frame(0, 500, false, Face(null, cx: 0.2, width: 0.1), Face(0.8, cx: 0.4, width: 0.1), Face(0.05, cx: 0.6, width: 0.1));
+
+        var finding = EyeFinding(_engine.Run([frame], Eyes(Sensitivity.Medium)), 0);
+
+        Assert.NotNull(finding);
+        Assert.EndsWith(" · soldan 3. kişi", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Person_suffix_is_given_when_only_one_face_is_measured()
+    {
+        var frame = Frame(0, 500, false, Face(0.05, cx: 0.3, width: 0.1), Face(null, cx: 0.6, width: 0.1));
+
+        var finding = EyeFinding(_engine.Run([frame], Eyes(Sensitivity.Medium)), 0);
+
+        Assert.NotNull(finding);
+        Assert.EndsWith(" · soldan 1. kişi", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Single_face_finding_has_no_person_suffix()
     {
         var frame = Frame(0, 500, false, Face(0.05));
