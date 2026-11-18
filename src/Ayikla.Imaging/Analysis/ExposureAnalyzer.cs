@@ -28,6 +28,12 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
     /// </summary>
     public const double MaxFaceClipped = 0.1;
 
+    /// <summary>
+    /// Gökyüzü dışındaki patlak bundan çoksa yüz kuralı mutlak bayrağı kaldıramaz (Aşama 12 son inceleme): dekordaki tek bir
+    /// sahte yüz ağır bir patlamayı gizlemesin. Düğün setinde giysi patlağı ≈ %8.
+    /// </summary>
+    public const double MaxFaceVetoClipped = 0.25;
+
     public ExposureResult Analyze(Mat bgr)
     {
         ArgumentNullException.ThrowIfNull(bgr);
@@ -92,6 +98,11 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
         Cv2.CvtColor(bgr, ycrcb, ColorConversionCodes.BGR2YCrCb);
         using var luma = new Mat();
         Cv2.ExtractChannel(ycrcb, luma, 0);
+        if (exposure.ClippedRatio - SkyRatio(luma) > MaxFaceVetoClipped)
+        {
+            return ExposureFlag.Overexposed;
+        }
+
         foreach (var face in faces)
         {
             var box = face & new Rect(0, 0, luma.Width, luma.Height);
@@ -109,7 +120,10 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
             }
         }
 
-        return ExposureFlag.None;
+        // "Aşırı aydınlık" kalkınca karanlık kontrolü yeniden yapılır (Analyze'da aydınlık önceliklidir).
+        return exposure.DarkRatio > UnderexposedDarkRatio || exposure.MeanLuma < UnderexposedMeanLuma
+            ? ExposureFlag.Underexposed
+            : ExposureFlag.None;
     }
 
     /// <summary>Gökyüzü sayılan patlak bölgelerin kareye oranı (<see cref="SkyBottom"/>).</summary>

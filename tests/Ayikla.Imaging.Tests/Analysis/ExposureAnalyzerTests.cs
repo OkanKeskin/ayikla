@@ -162,4 +162,30 @@ public class ExposureAnalyzerTests
 
         Assert.Equal(ExposureFlag.Overexposed, ExposureAnalyzer.WithFaces(exposure, image, [new Rect(70, 40, 60, 70)]));
     }
+
+    [Fact]
+    public void Face_veto_keeps_underexposed_in_a_dark_frame()
+    {
+        // Aşama 12 son inceleme: karanlık salonda flaş portresi, beyaz gömlek patlak, fon %45'ten çok karanlık. Yüz kuralı
+        // "aşırı aydınlık"ı kaldırınca "aşırı karanlık" kontrolü yeniden yapılır (gömleksiz aynı kare karanlık sayılırdı).
+        using var image = new Mat(200, 200, MatType.CV_8UC3, Scalar.All(0));
+        var face = new Rect(70, 40, 60, 70);
+        Cv2.Rectangle(image, face, Scalar.All(128), -1);
+        Cv2.Rectangle(image, new Rect(60, 120, 80, 60), Scalar.All(255), -1);
+        var exposure = _analyzer.Analyze(image);
+        Assert.Equal(ExposureFlag.Overexposed, exposure.Flag);
+
+        Assert.Equal(ExposureFlag.Underexposed, ExposureAnalyzer.WithFaces(exposure, image, [face]));
+    }
+
+    [Fact]
+    public void Face_does_not_cancel_a_heavy_blowout()
+    {
+        // Aşama 12 son inceleme: dekordaki tek bir sahte yüz, karenin yarısı patlakken mutlak bayrağı kaldırmamalı.
+        using var image = new Mat(200, 200, MatType.CV_8UC3, Scalar.All(128));
+        Cv2.Rectangle(image, new Rect(0, 100, 200, 100), Scalar.All(255), -1);
+        var exposure = _analyzer.Analyze(image);
+
+        Assert.Equal(ExposureFlag.Overexposed, ExposureAnalyzer.WithFaces(exposure, image, [new Rect(70, 20, 60, 70)]));
+    }
 }
