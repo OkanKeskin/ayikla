@@ -26,12 +26,15 @@ internal static class EyeRules
         _ => 0.50,
     };
 
-    /// <summary>Tekil (grupsuz) mutlak eşik: Düşük 0,10 · Orta 0,15 (spec) · Yüksek 0,20.</summary>
+    /// <summary>
+    /// Tekil (grupsuz) mutlak eşik: Düşük 0,15 · Orta 0,20 · Yüksek 0,25. Spec tek değer (0,15) diyor; Aşama 14'te kullanıcı
+    /// kararıyla yükseltildi: düğün setinde kapalı göz 0,17 Orta'da kaçıyordu, tüm setlerde en düşük açık göz 0,27 (22 ölçüm).
+    /// </summary>
     public static double Absolute(Sensitivity sensitivity) => sensitivity switch
     {
-        Sensitivity.Low => 0.10,
-        Sensitivity.High => 0.20,
-        _ => 0.15,
+        Sensitivity.Low => 0.15,
+        Sensitivity.High => 0.25,
+        _ => 0.20,
     };
 
     /// <summary>Gözü kapalı (olası) karelerin girdi dizini → bulgu. Karede birden çok yüz varsa en kötüsü.</summary>

@@ -95,4 +95,14 @@ public class WeddingShootTests
         Assert.DoesNotContain(CullReason.Dark, findings["DSC08962.JPG"]);
         Assert.All(new[] { "DSC02950.JPG", "DSC02971.JPG", "DSC03361.JPG", "DSC03380.JPG", "DSC_4738.JPG" }, f => Assert.Contains(CullReason.Dark, findings[f]));
     }
+
+    [WeddingShootFact]
+    public void Closed_eyes_are_caught_at_medium()
+    {
+        // Aşama 14: tekil eşik Orta 0,20. DSC03301 (0,05) ve DSC08881 (0,17) Orta'da yakalanır.
+        var findings = WeddingShoot.Findings(CullSettings.Default);
+
+        Assert.Contains(CullReason.ClosedEyes, findings["DSC03301.JPG"]);
+        Assert.Contains(CullReason.ClosedEyes, findings["DSC08881.JPG"]);
+    }
 }

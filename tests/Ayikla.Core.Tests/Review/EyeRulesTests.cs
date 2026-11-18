@@ -119,8 +119,8 @@ public class EyeRulesTests
     [Fact]
     public void Unmatched_face_is_not_compared_within_the_burst()
     {
-        // Kare 1'de yüz başka konumda (özne döndü / kadraj kaydı): göreceli kurala girmez; 0,2 tekil eşiğin üstünde.
-        var burst = new[] { Frame(0, 500, true, Face(0.7)), Frame(1, 500, true, Face(0.2, cx: 0.8)), Frame(2, 500, true, Face(0.7)) };
+        // Kare 1'de yüz başka konumda (özne döndü / kadraj kaydı): göreceli kurala girmez; 0,3 tekil eşiğin üstünde.
+        var burst = new[] { Frame(0, 500, true, Face(0.7)), Frame(1, 500, true, Face(0.3, cx: 0.8)), Frame(2, 500, true, Face(0.7)) };
 
         Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.High)), 1));
     }
@@ -137,6 +137,22 @@ public class EyeRulesTests
         Assert.Equal(Confidence.Low, finding!.Confidence);
         Assert.Equal("Göz açıklığı çok düşük: 0,09 (olası)", finding.Explanation);
         Assert.Null(EyeFinding(result, 1));
+    }
+
+    [Theory]
+    [InlineData(Sensitivity.Low, 0.14, true)]
+    [InlineData(Sensitivity.Low, 0.17, false)]
+    [InlineData(Sensitivity.Medium, 0.17, true)]
+    [InlineData(Sensitivity.Medium, 0.20, false)]
+    [InlineData(Sensitivity.High, 0.24, true)]
+    [InlineData(Sensitivity.High, 0.27, false)]
+    public void Single_frame_threshold_follows_real_wedding_eyes(Sensitivity sensitivity, double openness, bool flagged)
+    {
+        // Aşama 14 (kullanıcı kararı): düğün setinde kapalı göz 0,17 (DSC08881) Orta'da kaçıyordu; en düşük açık göz 0,27.
+        // Tekil eşikler Düşük 0,15 · Orta 0,20 · Yüksek 0,25 (spec 0,15 tek değer).
+        var result = _engine.Run([Frame(0, 500, false, Face(openness))], Eyes(sensitivity));
+
+        Assert.Equal(flagged, EyeFinding(result, 0) is not null);
     }
 
     [Fact]

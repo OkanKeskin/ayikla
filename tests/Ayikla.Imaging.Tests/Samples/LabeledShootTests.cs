@@ -97,9 +97,9 @@ public class LabeledShootTests
     /// <summary>
     /// Aşama 9: göz yeniden bulunuyor ve kapalı kareler açık karelerden belirgin düşük ölçülüyor (kapalı 0,48 / 0,33, açık
     /// 0,94–0,97; bkz. <see cref="Closed_eye_frame_scores_below_open_frames"/>). Ama "GÖZ KAPALI" kareleri açık karelerle aynı
-    /// seride değil (seri kuralı uygulanmıyor) ve tekil kare eşiğinin (Orta 0,15) altına inmiyor.
+    /// seride değil (seri kuralı uygulanmıyor) ve tekil kare eşiğinin (Orta 0,20, Aşama 14) altına inmiyor.
     /// </summary>
-    [LabeledShootFact(Skip = "Kapalı göz kareleri açık karelerle aynı seride değil; tekil açıklıklar (0,48 / 0,33) mutlak eşiğin (0,15) üstünde.")]
+    [LabeledShootFact(Skip = "Kapalı göz kareleri açık karelerle aynı seride değil; tekil açıklıklar (0,48 / 0,33) mutlak eşiğin (0,20) üstünde.")]
     public void Closed_eyes_are_flagged()
     {
         var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
