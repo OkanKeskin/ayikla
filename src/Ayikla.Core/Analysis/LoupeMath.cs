@@ -8,15 +8,18 @@ public static class LoupeMath
 
     /// <summary>
     /// %100 yakınlaştırmada ortalanacak nokta (0–1, kare boyutuna göre): en büyük yüzün merkezi, yüz yoksa en keskin
-    /// ızgara hücresinin merkezi (odak kontrolü için).
+    /// ızgara hücresinin merkezi (odak kontrolü için). <paramref name="prefer"/> verilmişse ve ona uyan yüz varsa önce o
+    /// yüzler arasından seçilir (Aşama 15: önemli kişi).
     /// </summary>
-    public static (double X, double Y) FocusPoint(FrameAnalysis frame)
+    public static (double X, double Y) FocusPoint(FrameAnalysis frame, Func<FaceAnalysis, bool>? prefer = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
 
         if (frame.Faces.Count > 0 && frame.Width > 0 && frame.Height > 0)
         {
-            var face = frame.Faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
+            var preferred = prefer is null ? [] : frame.Faces.Where(prefer).ToList();
+            var faces = preferred.Count > 0 ? preferred : frame.Faces;
+            var face = faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
             return (
                 Math.Clamp((face.X + (face.Width / 2.0)) / frame.Width, 0, 1),
                 Math.Clamp((face.Y + (face.Height / 2.0)) / frame.Height, 0, 1));

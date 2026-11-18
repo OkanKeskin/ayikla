@@ -1,3 +1,4 @@
+using Ayikla.Core.Review;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
@@ -154,7 +155,9 @@ public sealed partial class LoupeViewModel : ObservableObject
         ExifText = FormatExif(tile.Metadata);
 
         var frame = tile.Analysis?.Frame;
-        (FocusX, FocusY) = frame is null ? (0.5, 0.5) : LoupeMath.FocusPoint(frame);
+        var focus = _review.Focus;
+        Func<FaceAnalysis, bool>? important = focus.Count == 0 ? null : f => People.Match(f.Appearance, focus) is not null;
+        (FocusX, FocusY) = frame is null ? (0.5, 0.5) : LoupeMath.FocusPoint(frame, important);
         GridSize = frame?.Sharpness.GridSize is > 0 and var grid ? grid : 6;
         Cells = frame is null ? [] : HeatBrushes(frame.Sharpness.CellScores);
         HistogramPoints = frame is null

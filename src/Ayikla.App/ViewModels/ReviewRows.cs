@@ -35,7 +35,9 @@ public sealed partial class ReviewHeaderRow : ReviewRow
     /// <summary>Grubun altında gösterilen bilgi metni (göz için bilinen sınırlamalar, Bölüm 5.5.5; bulanık için göreceli eşik).</summary>
     public string? InfoText => Kind switch
     {
-        ReviewGroupKind.ClosedEyes => ReviewViewModel.EyeLimitationsText,
+        ReviewGroupKind.ClosedEyes => _owner.Focus.Count > 0
+            ? $"{ReviewViewModel.EyeLimitationsText} {ReviewViewModel.PeopleLimitationsText}"
+            : ReviewViewModel.EyeLimitationsText,
         ReviewGroupKind.Blurry => ReviewViewModel.RelativeLimitationsText,
         _ => null,
     };

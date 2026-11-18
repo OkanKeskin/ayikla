@@ -121,4 +121,30 @@ public class PeopleViewModelTests
 
         Assert.DoesNotContain("Focus", json, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Important_people_filter_lists_matching_frames()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride)), Tile(1, Face(Groom)), Tile(2, Face(Bride), Face(Groom, x: 600)) };
+        var (review, _) = Create(tiles);
+        var filter = review.Filters.Single(f => f.IsPeopleFilter);
+        Assert.Null(filter.Count); // kişi seçilmeden sayı yok
+
+        review.SetFocus([new ImportantPerson("Gelin", Bride)]);
+        review.SelectFilterCommand.Execute(filter);
+
+        Assert.Equal(2, filter.Count);
+        Assert.Equal(["f000", "f002"], review.VisibleTiles.Select(t => t.Item.BaseName));
+    }
+
+    [Fact]
+    public void Closed_eyes_info_mentions_people_matching_when_focused()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride)) };
+        var (review, _) = Create(tiles);
+
+        Assert.DoesNotContain("kıyafet", new ReviewHeaderRow(review, ReviewGroupKind.ClosedEyes, 1, true).InfoText!, StringComparison.Ordinal);
+        review.SetFocus([new ImportantPerson("Gelin", Bride)]);
+        Assert.Contains("kıyafet", new ReviewHeaderRow(review, ReviewGroupKind.ClosedEyes, 1, true).InfoText!, StringComparison.Ordinal);
+    }
 }

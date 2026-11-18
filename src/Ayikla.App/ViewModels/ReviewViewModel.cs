@@ -313,6 +313,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             new FilterOptionViewModel("Göz kapalı", Icon("IconEye"), CullReason.ClosedEyes, hasSeparatorBefore: true),
             new FilterOptionViewModel("Benzer", Icon("IconLayers"), CullReason.Similar),
             new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isRecommendedFilter: true),
+            new FilterOptionViewModel("Önemli kişiler", Icon("IconUsers"), null, isPeopleFilter: true),
         ];
 
         _selectedFilter = Filters[0];
@@ -567,6 +568,15 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
     private IReadOnlyList<ImportantPerson> _focus = [];
 
+    /// <summary>Karede önemli kişilerden biriyle (olası) eşleşen yüz var mı (Aşama 15).</summary>
+    private bool ShowsImportantPerson(PhotoTileViewModel tile) =>
+        _focus.Count > 0 && tile.Analysis?.Frame.Faces.Any(f => People.Match(f.Appearance, _focus) is not null) == true;
+
+    /// <summary>Kişi eşlemenin bilinen sınırı (Aşama 15): göz grubunda, odak varken gösterilir.</summary>
+    public const string PeopleLimitationsText =
+        "Önemli kişiler kıyafet, saç ve ten rengine göre tanınır (yüz tanıma yoktur): benzer giyinmiş kişiler karışabilir, " +
+        "ışık çok değişirse aynı kişi tanınmayabilir.";
+
     /// <summary>Önemli kişiler (Aşama 15); seçim değişince yeniden analiz olmadan eşik motoru yeniden çalışır.</summary>
     public IReadOnlyList<ImportantPerson> Focus => _focus;
 
@@ -643,6 +653,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             {
                 { IsAvailable: false } => null,
                 { IsRecommendedFilter: true } => IsEvaluated ? _session.RecommendedCount : null,
+                { IsPeopleFilter: true } => _focus.Count == 0 ? null : _tiles.Count(ShowsImportantPerson),
                 { Reason: CullReason.Similar } when !SimilarEnabled => null,
                 { Reason: null } => _tiles.Count,
                 { Reason: { } reason } => IsEvaluated ? _session.Count(reason) : null,
@@ -651,6 +662,11 @@ public sealed partial class ReviewViewModel : ObservableObject
             if (filter.Reason == CullReason.Similar)
             {
                 filter.ToolTip = SimilarEnabled ? null : "Kapalı: Ayarlar'dan açılabilir";
+            }
+
+            if (filter.IsPeopleFilter)
+            {
+                filter.ToolTip = _focus.Count == 0 ? "\"Önemli kişilere odaklan\" akışında kişi seçince" : null;
             }
         }
 
@@ -732,8 +748,8 @@ public sealed partial class ReviewViewModel : ObservableObject
             return;
         }
 
-        var visible = SelectedFilter.IsRecommendedFilter
-            ? _tiles.Where(t => t.IsRecommended).ToList()
+        var visible = SelectedFilter.IsRecommendedFilter ? _tiles.Where(t => t.IsRecommended).ToList()
+            : SelectedFilter.IsPeopleFilter ? _tiles.Where(ShowsImportantPerson).ToList()
             : _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == SelectedFilter.Reason) == true).ToList();
         if (!visible.SequenceEqual(VisibleTiles))
         {

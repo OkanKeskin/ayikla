@@ -27,6 +27,20 @@ public class LoupeMathTests
     }
 
     [Fact]
+    public void Focus_point_prefers_the_important_face()
+    {
+        // Aşama 15: önemli kişi seçiliyse %100 yakınlaştırma onun yüzüne gider, en büyük yüze değil.
+        var cells = new double[36];
+        var important = new FaceAnalysis(new Rect(100, 100, 40, 50), null);
+        var frame = Frame(cells, important, new FaceAnalysis(new Rect(600, 200, 200, 100), null));
+
+        var (x, y) = LoupeMath.FocusPoint(frame, f => ReferenceEquals(f, important));
+
+        Assert.Equal(0.12, x, 6);
+        Assert.Equal(0.25, y, 6);
+    }
+
+    [Fact]
     public void Focus_point_without_faces_is_the_sharpest_cell_center()
     {
         var cells = Enumerable.Repeat(10.0, 36).ToArray();

@@ -27,8 +27,10 @@ public sealed partial class FilterOptionViewModel : ObservableObject
         CullReason? reason,
         bool isAvailable = true,
         bool hasSeparatorBefore = false,
-        bool isRecommendedFilter = false)
+        bool isRecommendedFilter = false,
+        bool isPeopleFilter = false)
     {
+        IsPeopleFilter = isPeopleFilter;
         Label = label;
         Icon = icon;
         Reason = reason;
@@ -52,7 +54,10 @@ public sealed partial class FilterOptionViewModel : ObservableObject
     /// <summary>Seri gruplarının önerilen kareleri (⭐).</summary>
     public bool IsRecommendedFilter { get; }
 
-    public bool IsAll => Reason is null && !IsRecommendedFilter;
+    /// <summary>Önemli kişilerin göründüğü kareler (Aşama 15).</summary>
+    public bool IsPeopleFilter { get; }
+
+    public bool IsAll => Reason is null && !IsRecommendedFilter && !IsPeopleFilter;
 
     public string CountText => Count?.ToString("N0", Turkish) ?? string.Empty;
 }
