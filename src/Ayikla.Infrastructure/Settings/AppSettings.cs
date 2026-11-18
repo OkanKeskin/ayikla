@@ -9,13 +9,15 @@ namespace Ayikla.Infrastructure.Settings;
 
 /// <summary>Kalıcı kullanıcı ayarları (Bölüm 9.3); <c>%LocalAppData%/Ayikla/settings.json</c>.</summary>
 /// <param name="Face">Ten maskesi / yüz eşikleri (Bölüm 5.4); değişince uygulama yeniden açıldığında yeniden analiz edilir.</param>
+/// <param name="Workflow">Son seçilen iş akışının kimliği (Aşama 15); yoksa ya da bilinmiyorsa varsayılan akış.</param>
 public sealed record AppSettings(
     int Version,
     CullSettings Cull,
     ActionMode Mode,
     double TileSize,
     string? ImportTarget,
-    FaceDetectionOptions Face)
+    FaceDetectionOptions Face,
+    string? Workflow = null)
 {
     public const int CurrentVersion = 1;
 

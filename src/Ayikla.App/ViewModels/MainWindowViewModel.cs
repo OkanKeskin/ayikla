@@ -228,6 +228,7 @@ public partial class MainWindowViewModel : ObservableObject
             Review.LoadSettings(stored.Cull, stored.Mode, stored.Face);
             TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
             Import.TargetRoot = stored.ImportTarget;
+            Workflow = Workflows.Find(stored.Workflow).Id;
         }
     }
 
@@ -237,7 +238,8 @@ public partial class MainWindowViewModel : ObservableObject
         Review.ActionMode,
         TileSize,
         Import.TargetRoot,
-        Review.FaceOptions);
+        Review.FaceOptions,
+        Workflow);
 
     partial void OnTileSizeChanged(double value) => ScheduleSave();
 
@@ -306,8 +308,42 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasItems), nameof(ShowDropOverlay))]
+    [NotifyPropertyChangedFor(nameof(HasItems), nameof(ShowDropOverlay), nameof(ShowStart))]
     private IReadOnlyList<PhotoTileViewModel> _tiles = [];
+
+    /// <summary>Seçili iş akışının kimliği (Aşama 15, <see cref="Workflows"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WorkflowTitle))]
+    private string _workflow = Workflows.Cull;
+
+    /// <summary>Açılış ekranının seçenekleri.</summary>
+    public IReadOnlyList<WorkflowOption> WorkflowOptions => Workflows.All;
+
+    /// <summary>Açılış ekranının kartları (seçili olan vurgulanır).</summary>
+    public IReadOnlyList<WorkflowCard> WorkflowCards { get; } =
+        Workflows.All.Select(o => new WorkflowCard(o) { IsSelected = o.Id == Workflows.Cull }).ToList();
+
+    public string WorkflowTitle => Workflows.Find(Workflow).Title;
+
+    /// <summary>Klasör yüklü değilken açılış ekranı (iş akışı kartları ve sürükle-bırak alanı) gösterilir.</summary>
+    public bool ShowStart => !HasItems;
+
+    [RelayCommand]
+    private void ChooseWorkflow(string? id) => Workflow = Workflows.Find(id).Id;
+
+    partial void OnWorkflowChanged(string value)
+    {
+        foreach (var card in WorkflowCards)
+        {
+            card.IsSelected = card.Option.Id == value;
+        }
+
+        ScheduleSave();
+        WorkflowChanged?.Invoke(value);
+    }
+
+    /// <summary>İş akışı değişince (kişi seçimi ekranı bunu dinler).</summary>
+    public event Action<string>? WorkflowChanged;
 
     /// <summary>Izgara hücresinin küçük resim alanı (px), kaydırıcıdan gelir.</summary>
     [ObservableProperty]
@@ -392,6 +428,13 @@ public partial class MainWindowViewModel : ObservableObject
     /// Klavye kısayolları (Bölüm 9.4). Görünüm tüneldeki KeyDown'ı buraya yönlendirir; true = tuş işlendi. Metin
     /// kutusu odaktayken yalnız Esc çalışır; içe aktarma katmanı açıkken yalnız Esc (katman ızgarayı örter).
     /// </summary>
+    private static string? ShortcutOf(Key key) => key switch
+    {
+        >= Key.D1 and <= Key.D9 => ((int)(key - Key.D1) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        >= Key.NumPad1 and <= Key.NumPad9 => ((int)(key - Key.NumPad1) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
     public bool HandleKey(Key key, KeyModifiers modifiers, bool textInputFocused, bool inPopup = false)
     {
         // Açılır panel (ayarlar) ayrı bir kök ama olayları ana pencereden tünelleşir: odaktaki anahtar, kaydırıcı ve
@@ -415,6 +458,14 @@ public partial class MainWindowViewModel : ObservableObject
         if (textInputFocused || Import.IsOpen)
         {
             return false;
+        }
+
+        // Açılış ekranında 1 / 2 … iş akışını seçer (Aşama 15).
+        if (ShowStart && modifiers == KeyModifiers.None
+            && WorkflowOptions.FirstOrDefault(w => w.Shortcut == ShortcutOf(key)) is { } option)
+        {
+            ChooseWorkflow(option.Id);
+            return true;
         }
 
         switch (modifiers)

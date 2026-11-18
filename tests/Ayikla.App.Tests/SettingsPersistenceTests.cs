@@ -175,4 +175,46 @@ public class SettingsPersistenceTests
         Assert.Equal(new FaceDetectionOptions(), main.Review.FaceOptions);
         Assert.True(main.Review.SkinChangedSinceStart); // açılıştaki 140'tan farklı: yeniden başlatma notu görünür
     }
+
+    [Fact]
+    public void Start_lists_both_workflows_and_defaults_to_cull()
+    {
+        // Aşama 15: açılışta iki iş akışı; liste genişletilebilir (yeni seçenek = Workflows.All'a yeni kayıt).
+        var main = Create(new MemoryStore(AppSettings.Default));
+
+        Assert.Equal([Workflows.Cull, Workflows.People], main.WorkflowOptions.Select(w => w.Id));
+        Assert.Equal(Workflows.Cull, main.Workflow);
+        Assert.True(main.ShowStart);
+    }
+
+    [Fact]
+    public void Choosing_a_workflow_is_saved_and_restored()
+    {
+        var store = new MemoryStore(AppSettings.Default);
+        var main = Create(store);
+
+        main.ChooseWorkflowCommand.Execute(Workflows.People);
+
+        Assert.Equal(Workflows.People, store.Current.Workflow);
+        Assert.Equal(Workflows.People, Create(store).Workflow);
+    }
+
+    [Fact]
+    public void Unknown_stored_workflow_falls_back_to_cull()
+    {
+        var main = Create(new MemoryStore(AppSettings.Default with { Workflow = "yok-boyle-bir-akis" }));
+
+        Assert.Equal(Workflows.Cull, main.Workflow);
+    }
+
+    [Fact]
+    public void Number_keys_choose_a_workflow_on_the_start_screen()
+    {
+        var main = Create(new MemoryStore(AppSettings.Default));
+
+        Assert.True(main.HandleKey(Avalonia.Input.Key.D2, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+
+        Assert.Equal(Workflows.People, main.Workflow);
+        Assert.Equal([false, true], main.WorkflowCards.Select(c => c.IsSelected));
+    }
 }

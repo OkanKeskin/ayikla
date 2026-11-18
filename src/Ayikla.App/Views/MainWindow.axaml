@@ -97,9 +97,39 @@
 
     <Panel Grid.Row="1">
 
-      <!-- Boş durum ekranı -->
+      <!-- Açılış ekranı (Aşama 15): iş akışı kartları ve sürükle-bırak alanı -->
+      <StackPanel IsVisible="{Binding ShowStart}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
+      <TextBlock Classes="title" Text="Ne yapmak istiyorsunuz?" HorizontalAlignment="Center" />
+      <ItemsControl ItemsSource="{Binding WorkflowCards}" HorizontalAlignment="Center">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="16" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:WorkflowCard">
+            <Button Classes="workflow"
+                    Classes.selected="{Binding IsSelected}"
+                    Width="272"
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ChooseWorkflowCommand}"
+                    CommandParameter="{Binding Option.Id}"
+                    AutomationProperties.Name="{Binding Option.Title}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Option.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <Border Grid.Column="1" Classes="shortcut" VerticalAlignment="Top">
+                    <TextBlock Text="{Binding Option.Shortcut}" FontSize="11" />
+                  </Border>
+                </Grid>
+                <TextBlock Classes="secondary" FontSize="12" TextWrapping="Wrap" Text="{Binding Option.Description}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
       <Panel x:Name="DropZone"
-             Width="560" Height="320"
+             Width="560" Height="240"
              IsVisible="{Binding !HasItems}"
              Classes.dragover="{Binding IsDragOver}">
         <Rectangle x:Name="DropZoneFrame"
@@ -125,6 +155,7 @@
                   Margin="0,8,0,0" />
         </StackPanel>
       </Panel>
+      </StackPanel>
 
       <!-- Sol filtre · orta ızgara · sağ inceleme paneli (Bölüm 9.2) -->
       <Grid ColumnDefinitions="200,*,Auto" IsVisible="{Binding HasItems}">
