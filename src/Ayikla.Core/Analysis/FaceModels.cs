@@ -78,5 +78,12 @@ public sealed record EyeMeasure(double ScleraRatio, double BlobAspect, bool Iris
 /// <summary>Bir yüzün göz sonucu; <see cref="Openness"/> gözlerin ortalaması (0–1). Sonuç her zaman "olası"dır.</summary>
 public sealed record EyeResult(double Openness, IReadOnlyList<EyeMeasure> Eyes);
 
+/// <summary>
+/// Yüzün görünüm imzası (Aşama 15): kişiyi karelerde tanımak için kıyafet ve saç bölgesinin HSV histogramı (L1 normalize)
+/// ve ten rengi (Cr, Cb / 255). Eğitilmiş model değildir; eşleşme "olası"dır. Bölge kadrajın dışındaysa dizi boştur.
+/// </summary>
+public sealed record FaceAppearance(float[] Clothing, float[] Hair, float[] Skin);
+
 /// <summary>Analiz çözünürlüğünde (1024) bulunan yüz; <see cref="Eyes"/> null ise yüz göz analizi için çok küçüktü.</summary>
-public sealed record FaceAnalysis(Rect Bounds, EyeResult? Eyes);
+/// <param name="Appearance">Görünüm imzası; eski önbellek kayıtlarında null.</param>
+public sealed record FaceAnalysis(Rect Bounds, EyeResult? Eyes, FaceAppearance? Appearance = null);

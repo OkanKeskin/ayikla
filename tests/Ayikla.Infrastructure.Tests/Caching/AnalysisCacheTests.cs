@@ -191,6 +191,25 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Roundtrips_face_appearance()
+    {
+        // Aşama 15: kişi eşleme için yüz görünüm imzası önbellekte saklanır; imzası olmayan yüz null döner.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var appearance = new FaceAppearance([0.5f, 0.25f, 0.25f], [1f], [0.6f, 0.4f]);
+        FaceAnalysis[] faces = [new(new OpenCvSharp.Rect(412, 100, 200, 260), null, appearance), new(new OpenCvSharp.Rect(10, 20, 40, 52), null)];
+        var analysis = Analysis(Stamp());
+        analysis = analysis with { Frame = analysis.Frame with { Faces = faces } };
+
+        await cache.UpsertAnalysisAsync(analysis, CancellationToken.None);
+        var read = (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Faces;
+
+        Assert.Equal(appearance.Clothing, read[0].Appearance!.Clothing);
+        Assert.Equal(appearance.Hair, read[0].Appearance!.Hair);
+        Assert.Equal(appearance.Skin, read[0].Appearance!.Skin);
+        Assert.Null(read[1].Appearance);
+    }
+
+    [Fact]
     public async Task Migrates_v2_database_and_recomputes_old_analysis()
     {
         // Aşama 4'ün bıraktığı v2 veritabanı: analiz sürümü 1 satırları yüz bilgisi taşımaz.

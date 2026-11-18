@@ -82,8 +82,9 @@ public static class AnalysisVersion
     /// 6: düğün setinde göz çifti eşikleri, göz çizgisine hizalı simetri, gözü ölçülemeyen göz çifti yüzü düşer (Aşama 10).
     /// 7: mutlak patlakta gökyüzü sayılmaz, yüzler patlak değilse giysi patlağı tek başına işaretlemez (Aşama 12).
     /// 8: aydınlık konulu karanlık fon mutlak "aşırı karanlık" sayılmaz (Aşama 13).
+    /// 9: yüz görünüm imzası (kişi eşleme, Aşama 15).
     /// </remarks>
-    public const int Current = 8;
+    public const int Current = 9;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

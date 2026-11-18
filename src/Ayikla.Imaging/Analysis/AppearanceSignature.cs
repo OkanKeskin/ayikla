@@ -1,0 +1,93 @@
+using Ayikla.Core.Analysis;
+using OpenCvSharp;
+
+namespace Ayikla.Imaging.Analysis;
+
+/// <summary>
+/// Yüz görünüm imzası (Aşama 15): önemli kişiyi karelerde tanımak için kural tabanlı renk betimleyicisi. Eğitilmiş model ve
+/// yüz tanıma yoktur (Bölüm 2.1); düğünde gelinlik, takım, saç ve ten rengi kişiyi çoğunlukla ayırır, benzer giyinmiş
+/// kişiler karışabilir.
+/// <list type="bullet">
+/// <item>Kıyafet: yüzün altında 2·genişlik × 1,5·yükseklik bölge.</item>
+/// <item>Saç: yüzün üstünde 1,2·genişlik × 0,4·yükseklik bölge.</item>
+/// <item>Ten: yüzün orta yarısında ten maskesindeki piksellerin Cr / Cb ortalaması.</item>
+/// </list>
+/// Histogram ton × doygunluk × parlaklık (6 × 3 × 3): beyaz gelinlik ile siyah takımın ikisi de az doygundur, ayıran
+/// parlaklıktır.
+/// </summary>
+public static class AppearanceSignature
+{
+    public const int HueBins = 6;
+
+    public const int SaturationBins = 3;
+
+    public const int ValueBins = 3;
+
+    public const int Bins = HueBins * SaturationBins * ValueBins;
+
+    /// <summary>Bölgenin bu kadarından azı kadrajdaysa histogram boştur (yakın planda kıyafet yoktur).</summary>
+    public const double MinVisible = 0.25;
+
+    public static FaceAppearance Compute(Mat bgr, Rect face)
+    {
+        ArgumentNullException.ThrowIfNull(bgr);
+        var frame = new Rect(0, 0, bgr.Width, bgr.Height);
+        var cx = face.X + (face.Width / 2);
+        var clothing = new Rect(cx - face.Width, face.Bottom, face.Width * 2, face.Height * 3 / 2);
+        var hair = new Rect(cx - (face.Width * 3 / 5), face.Y - (face.Height * 2 / 5), face.Width * 6 / 5, face.Height * 2 / 5);
+        return new FaceAppearance(Histogram(bgr, clothing, frame), Histogram(bgr, hair, frame), Skin(bgr, face, frame));
+    }
+
+    private static float[] Histogram(Mat bgr, Rect region, Rect frame)
+    {
+        var visible = region & frame;
+        if (region.Width <= 0 || region.Height <= 0 || visible.Width * visible.Height < MinVisible * region.Width * region.Height)
+        {
+            return [];
+        }
+
+        using var roi = new Mat(bgr, visible);
+        using var hsv = new Mat();
+        Cv2.CvtColor(roi, hsv, ColorConversionCodes.BGR2HSV);
+        using var hist = new Mat();
+        Cv2.CalcHist([hsv], [0, 1, 2], null, hist, 3, [HueBins, SaturationBins, ValueBins], [new Rangef(0, 180), new Rangef(0, 256), new Rangef(0, 256)]);
+        var bins = new float[Bins];
+        var i = 0;
+        for (var h = 0; h < HueBins; h++)
+        {
+            for (var s = 0; s < SaturationBins; s++)
+            {
+                for (var v = 0; v < ValueBins; v++)
+                {
+                    bins[i++] = hist.At<float>(h, s, v);
+                }
+            }
+        }
+
+        var total = bins.Sum();
+        return total <= 0 ? [] : bins.Select(b => b / total).ToArray();
+    }
+
+    private static float[] Skin(Mat bgr, Rect face, Rect frame)
+    {
+        var center = new Rect(face.X + (face.Width / 4), face.Y + (face.Height / 4), face.Width / 2, face.Height / 2) & frame;
+        if (center.Width < 2 || center.Height < 2)
+        {
+            return [];
+        }
+
+        var options = new FaceDetectionOptions();
+        using var roi = new Mat(bgr, center);
+        using var ycrcb = new Mat();
+        Cv2.CvtColor(roi, ycrcb, ColorConversionCodes.BGR2YCrCb);
+        using var mask = new Mat();
+        Cv2.InRange(ycrcb, new Scalar(options.YMin, options.CrMin, options.CbMin), new Scalar(255, options.CrMax, options.CbMax), mask);
+        if (Cv2.CountNonZero(mask) == 0)
+        {
+            return [];
+        }
+
+        var mean = Cv2.Mean(ycrcb, mask);
+        return [(float)(mean.Val1 / 255), (float)(mean.Val2 / 255)];
+    }
+}
