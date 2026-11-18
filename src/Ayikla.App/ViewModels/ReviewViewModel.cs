@@ -284,8 +284,9 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// bulanık kareler net kareler arasında Orta'da yakalanıyor, farklı çekimlerden seçilmiş karışık klasörde yakalanmıyordu.
     /// </summary>
     public const string RelativeLimitationsText =
-        "Eşikler her bölümün kendi karelerine göre hesaplanır: bir karenin bulanık sayılması aynı çekimdeki diğer karelere " +
-        "bağlıdır. Farklı çekimlerden seçilmiş ya da çoğu sorunlu karelerden oluşan bir klasörde sorunlu kareler daha az işaretlenir.";
+        "Eşikler her bölümün kendi karelerine göre hesaplanır: bir karenin bulanık sayılması aynı bölümdeki diğer karelere " +
+        "bağlıdır. Farklı çekimlerden seçilmiş ya da çoğunluğu sorunlu karelerden oluşan bir klasörde sorunlu kareler daha az " +
+        "işaretlenir; en iyi sonuç için çekimin tamamını birlikte açın.";
 
     /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
     public const string EyeLimitationsText =

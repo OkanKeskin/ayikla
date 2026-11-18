@@ -44,6 +44,7 @@ public class ReviewViewModelTests
         var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
 
         Assert.Equal(ReviewViewModel.RelativeLimitationsText, new ReviewHeaderRow(review, ReviewGroupKind.Blurry, 3, true).InfoText);
-        Assert.Contains("Farklı çekimlerden", ReviewViewModel.RelativeLimitationsText, StringComparison.Ordinal);
+        Assert.Contains("çekimin tamamını birlikte açın", ReviewViewModel.RelativeLimitationsText, StringComparison.Ordinal);
+        Assert.Null(new ReviewHeaderRow(review, ReviewGroupKind.Dark, 3, true).InfoText);
     }
 }
