@@ -204,9 +204,9 @@ public sealed class ThresholdEngine : IThresholdEngine
                 {
                     var severity = lumaStats.ShareAbove(luma[i]);
                     var explanation = absolute
-                        ? m.DarkRatio > ExposureLimits.UnderexposedDarkRatio
-                            ? $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
-                            : $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
+                        ? m.MeanLuma >= ExposureLimits.UnderexposedMeanLuma
+                            ? $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
+                            : $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} düşük"
                             : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük";
@@ -225,7 +225,7 @@ public sealed class ThresholdEngine : IThresholdEngine
                 {
                     var severity = lumaStats.ShareBelow(luma[i]);
                     var explanation = absolute
-                        ? $"Patlamış piksel oranı %{Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
+                        ? $"Patlamış piksel oranı %{Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100, above: true)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} yüksek"
                             : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} yüksek";
@@ -264,17 +264,26 @@ public sealed class ThresholdEngine : IThresholdEngine
 
     private static string Percent(double share) => TurkishText.PercentAblative((int)Math.Round(share * 100, MidpointRounding.AwayFromZero));
 
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
     private static string Round(double value) =>
         Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Sınırla karşılaştırılan değer: tam sayıya yuvarlanınca sınıra eşit görünürse bir ondalıkla yazılır ("%8,4 (sınır %8)";
-    /// Aşama 13: "%8 (sınır %8)" çelişkili okunuyordu).
+    /// Sınırla karşılaştırılan değer: tam sayıya yuvarlanınca sınıra eşit görünürse bir ondalıkla, sınırı aştığı yöne
+    /// yuvarlanarak yazılır ("%8,4 (sınır %8)", "%45,1 (sınır %45)", "24,9 (sınır 25)"; Aşama 13: "%8 (sınır %8)" çelişkili
+    /// okunuyordu). <paramref name="above"/>: sınır üstten mi aşılıyor.
     /// </summary>
-    private static string Versus(double value, double limit) =>
-        Round(value) == Round(limit)
-            ? Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.GetCultureInfo("tr-TR"))
-            : Round(value);
+    private static string Versus(double value, double limit, bool above)
+    {
+        if (Round(value) != Round(limit))
+        {
+            return Round(value);
+        }
+
+        var tenths = above ? Math.Ceiling((value * 10) - 1e-9) / 10 : Math.Floor((value * 10) + 1e-9) / 10; // kayan nokta payı
+        return tenths.ToString("0.0", Turkish);
+    }
 
     /// <summary>Bir segmentteki bir metriğin medyanı, MAD'ı ve sıralı kopyası (yüzdelik için).</summary>
     private sealed class Stats

@@ -133,6 +133,10 @@ public class ThresholdEngineTests
     [InlineData(ExposureFlag.Overexposed, 120, 0.084, 0, CullReason.Bright, "Patlamış piksel oranı %8,4 (sınır %8)")]
     [InlineData(ExposureFlag.Underexposed, 120, 0, 0.454, CullReason.Dark, "Karanlık piksel oranı %45,4 (sınır %45)")]
     [InlineData(ExposureFlag.Underexposed, 24.6, 0, 0.10, CullReason.Dark, "Ortalama parlaklık 24,6 (sınır 25)")]
+    [InlineData(ExposureFlag.Underexposed, 120, 0, 0.4502, CullReason.Dark, "Karanlık piksel oranı %45,1 (sınır %45)")]
+    [InlineData(ExposureFlag.Underexposed, 24.97, 0, 0.10, CullReason.Dark, "Ortalama parlaklık 24,9 (sınır 25)")]
+    [InlineData(ExposureFlag.Overexposed, 120, 0.0802, 0, CullReason.Bright, "Patlamış piksel oranı %8,1 (sınır %8)")]
+    [InlineData(ExposureFlag.Underexposed, 20, 0, 0.75, CullReason.Dark, "Ortalama parlaklık 20 (sınır 25)")]
     public void Absolute_flags_apply_at_low_sensitivity(ExposureFlag flag, double luma, double clipped, double dark, CullReason reason, string explanation)
     {
         var set = Base();
