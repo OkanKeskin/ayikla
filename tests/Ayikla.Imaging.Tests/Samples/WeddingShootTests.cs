@@ -84,4 +84,15 @@ public class WeddingShootTests
         Assert.DoesNotContain(CullReason.Bright, findings["DSC08682.JPG"]);
         Assert.Contains(CullReason.Bright, findings["DSC02669.JPG"]);
     }
+
+    [WeddingShootFact]
+    public void Dark_flags_follow_the_photographers_judgement()
+    {
+        // Aşama 13: DSC08962 gece fonunda ışıkla aydınlanmış gelin (karanlık oran %45,4): işaretlenmez. Gerçekten karanlık
+        // kareler işaretlenmeye devam eder.
+        var findings = WeddingShoot.Findings(CullSettings.Default);
+
+        Assert.DoesNotContain(CullReason.Dark, findings["DSC08962.JPG"]);
+        Assert.All(new[] { "DSC02950.JPG", "DSC02971.JPG", "DSC03361.JPG", "DSC03380.JPG", "DSC_4738.JPG" }, f => Assert.Contains(CullReason.Dark, findings[f]));
+    }
 }

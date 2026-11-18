@@ -130,6 +130,9 @@ public class ThresholdEngineTests
     [InlineData(ExposureFlag.Overexposed, 120, 0.10, 0, CullReason.Bright, "Patlamış piksel oranı %10 (sınır %8)")]
     [InlineData(ExposureFlag.Underexposed, 120, 0, 0.52, CullReason.Dark, "Karanlık piksel oranı %52 (sınır %45)")]
     [InlineData(ExposureFlag.Underexposed, 18, 0, 0.10, CullReason.Dark, "Ortalama parlaklık 18 (sınır 25)")]
+    [InlineData(ExposureFlag.Overexposed, 120, 0.084, 0, CullReason.Bright, "Patlamış piksel oranı %8,4 (sınır %8)")]
+    [InlineData(ExposureFlag.Underexposed, 120, 0, 0.454, CullReason.Dark, "Karanlık piksel oranı %45,4 (sınır %45)")]
+    [InlineData(ExposureFlag.Underexposed, 24.6, 0, 0.10, CullReason.Dark, "Ortalama parlaklık 24,6 (sınır 25)")]
     public void Absolute_flags_apply_at_low_sensitivity(ExposureFlag flag, double luma, double clipped, double dark, CullReason reason, string explanation)
     {
         var set = Base();
@@ -154,6 +157,23 @@ public class ThresholdEngineTests
             .ToList();
 
         var verdicts = _engine.Evaluate(set, At(Sensitivity.High));
+
+        Assert.DoesNotContain(verdicts, v => v.Findings.Any(f => f.Reason == CullReason.Dark));
+    }
+
+    [Fact]
+    public void Low_key_segment_counts_dark_frames_without_the_flag()
+    {
+        // Aşama 13: aydınlık konulu karanlık kare mutlak bayrak taşımaz ama low-key bölümün parçasıdır. Çoğunluk ham karanlıkla
+        // (karanlık oran > %45 ya da ortalama < 25) sayılır; yoksa bayraksız kareler çoğunluğu düşürür, kalan bayraklı kareler
+        // tek tek işaretlenirdi (açık sette low-key 8/19).
+        var set = Enumerable.Range(0, 70)
+            .Select(i => Frame(i, luma: 40 + ((i % 5) - 2), dark: 0.5))
+            .Concat(Enumerable.Range(70, 10).Select(i => Frame(i, luma: 38, dark: 0.5, flag: ExposureFlag.Underexposed)))
+            .Concat(Enumerable.Range(80, 30).Select(i => Frame(i, luma: 120)))
+            .ToList();
+
+        var verdicts = _engine.Evaluate(set, At(Sensitivity.Medium));
 
         Assert.DoesNotContain(verdicts, v => v.Findings.Any(f => f.Reason == CullReason.Dark));
     }

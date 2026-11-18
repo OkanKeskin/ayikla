@@ -34,6 +34,16 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
     /// </summary>
     public const double MaxFaceVetoClipped = 0.25;
 
+    /// <summary>Aydınlık konu (Aşama 13): bu parlaklık ve üstündeki, patlak olmayan (<see cref="ClippedLevel"/> altı) pikseller.</summary>
+    public const int LitSubjectLevel = 128;
+
+    /// <summary>
+    /// Karanlık oran %45'i aşsa da ortalama parlaklık normal ve karenin en az bu kadarı aydınlıksa karanlık bölge fondur, kare
+    /// mutlak "aşırı karanlık" sayılmaz (Aşama 13: düğün setinde gece fonunda gelin, açık sette düşük anahtarlı ürün ve dans
+    /// kareleri %6–23; gerçekten karanlık kareler %0–0,2 ya da ortalaması 25'in altında).
+    /// </summary>
+    public const double LitSubjectShare = 0.05;
+
     public ExposureResult Analyze(Mat bgr)
     {
         ArgumentNullException.ThrowIfNull(bgr);
@@ -57,7 +67,7 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
         try
         {
             var flag = clipped > OverexposedClippedRatio && clipped - SkyRatio(luma) > OverexposedClippedRatio ? ExposureFlag.Overexposed
-                : dark > UnderexposedDarkRatio || mean < UnderexposedMeanLuma ? ExposureFlag.Underexposed
+                : IsUnderexposed(dark, mean, histogram) ? ExposureFlag.Underexposed
                 : ExposureFlag.None;
 
             return new ExposureResult(
@@ -121,9 +131,25 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
         }
 
         // "Aşırı aydınlık" kalkınca karanlık kontrolü yeniden yapılır (Analyze'da aydınlık önceliklidir).
-        return exposure.DarkRatio > UnderexposedDarkRatio || exposure.MeanLuma < UnderexposedMeanLuma
-            ? ExposureFlag.Underexposed
-            : ExposureFlag.None;
+        return IsUnderexposed(exposure.DarkRatio, exposure.MeanLuma, exposure.Histogram) ? ExposureFlag.Underexposed : ExposureFlag.None;
+    }
+
+    /// <summary>Mutlak "aşırı karanlık": ortalama çok düşük ya da karanlık oran yüksek ve aydınlık konu yok (<see cref="LitSubjectShare"/>).</summary>
+    private static bool IsUnderexposed(double dark, double mean, IReadOnlyList<int> histogram)
+    {
+        if (mean < UnderexposedMeanLuma)
+        {
+            return true;
+        }
+
+        if (dark <= UnderexposedDarkRatio)
+        {
+            return false;
+        }
+
+        double total = histogram.Sum();
+        var lit = histogram.Skip(LitSubjectLevel).Take(ClippedLevel - LitSubjectLevel).Sum(); // patlak giysi konu sayılmaz
+        return total <= 0 || lit / total < LitSubjectShare;
     }
 
     /// <summary>Gökyüzü sayılan patlak bölgelerin kareye oranı (<see cref="SkyBottom"/>).</summary>

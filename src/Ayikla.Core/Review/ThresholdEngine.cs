@@ -133,7 +133,10 @@ public sealed class ThresholdEngine : IThresholdEngine
             var m = batch[indices[i]];
             logSharpness[i] = LogSharpness(m.Sharpness);
             luma[i] = m.MeanLuma;
-            underexposed += m.AbsoluteExposure == ExposureFlag.Underexposed ? 1 : 0;
+            // Ham karanlık (Aşama 13): aydınlık konulu karanlık kare bayrak taşımaz ama low-key bölümün parçasıdır.
+            underexposed += m.AbsoluteExposure == ExposureFlag.Underexposed
+                || m.DarkRatio > ExposureLimits.UnderexposedDarkRatio
+                || m.MeanLuma < ExposureLimits.UnderexposedMeanLuma ? 1 : 0;
             overexposed += m.AbsoluteExposure == ExposureFlag.Overexposed ? 1 : 0;
         }
 
@@ -202,8 +205,8 @@ public sealed class ThresholdEngine : IThresholdEngine
                     var severity = lumaStats.ShareAbove(luma[i]);
                     var explanation = absolute
                         ? m.DarkRatio > ExposureLimits.UnderexposedDarkRatio
-                            ? $"Karanlık piksel oranı %{Round(m.DarkRatio * 100)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
-                            : $"Ortalama parlaklık {Round(m.MeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
+                            ? $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
+                            : $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} düşük"
                             : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük";
@@ -222,7 +225,7 @@ public sealed class ThresholdEngine : IThresholdEngine
                 {
                     var severity = lumaStats.ShareBelow(luma[i]);
                     var explanation = absolute
-                        ? $"Patlamış piksel oranı %{Round(m.ClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
+                        ? $"Patlamış piksel oranı %{Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
                         : byRatio
                             ? $"Parlaklık bu segmentin {Percent(severity)} yüksek"
                             : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} yüksek";
@@ -263,6 +266,15 @@ public sealed class ThresholdEngine : IThresholdEngine
 
     private static string Round(double value) =>
         Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Sınırla karşılaştırılan değer: tam sayıya yuvarlanınca sınıra eşit görünürse bir ondalıkla yazılır ("%8,4 (sınır %8)";
+    /// Aşama 13: "%8 (sınır %8)" çelişkili okunuyordu).
+    /// </summary>
+    private static string Versus(double value, double limit) =>
+        Round(value) == Round(limit)
+            ? Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.GetCultureInfo("tr-TR"))
+            : Round(value);
 
     /// <summary>Bir segmentteki bir metriğin medyanı, MAD'ı ve sıralı kopyası (yüzdelik için).</summary>
     private sealed class Stats

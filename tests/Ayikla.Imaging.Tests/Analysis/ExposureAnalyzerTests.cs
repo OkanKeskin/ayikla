@@ -85,7 +85,8 @@ public class ExposureAnalyzerTests
     [InlineData(4510, ExposureFlag.Underexposed)]  // %45,1
     public void Underexposure_threshold_is_exclusive(int darkPixels, ExposureFlag expected)
     {
-        using var image = Pixels(darkPixels, Scalar.All(0), Scalar.All(200));
+        // Kalan pikseller aydınlık konu değil (Y < 128, Aşama 13): yalnız karanlık oran sınırı sınanır.
+        using var image = Pixels(darkPixels, Scalar.All(0), Scalar.All(100));
 
         Assert.Equal(expected, _analyzer.Analyze(image).Flag);
     }
@@ -168,9 +169,11 @@ public class ExposureAnalyzerTests
     {
         // Aşama 12 son inceleme: karanlık salonda flaş portresi, beyaz gömlek patlak, fon %45'ten çok karanlık. Yüz kuralı
         // "aşırı aydınlık"ı kaldırınca "aşırı karanlık" kontrolü yeniden yapılır (gömleksiz aynı kare karanlık sayılırdı).
+        // Yüz aydınlık konu eşiğinin (Y 128) altında: gömleksiz aynı kare karanlık sayılır; patlak gömlek aydınlık konu
+        // sayılmaz (Aşama 13).
         using var image = new Mat(200, 200, MatType.CV_8UC3, Scalar.All(0));
         var face = new Rect(70, 40, 60, 70);
-        Cv2.Rectangle(image, face, Scalar.All(128), -1);
+        Cv2.Rectangle(image, face, Scalar.All(100), -1);
         Cv2.Rectangle(image, new Rect(60, 120, 80, 60), Scalar.All(255), -1);
         var exposure = _analyzer.Analyze(image);
         Assert.Equal(ExposureFlag.Overexposed, exposure.Flag);
@@ -187,5 +190,46 @@ public class ExposureAnalyzerTests
         var exposure = _analyzer.Analyze(image);
 
         Assert.Equal(ExposureFlag.Overexposed, ExposureAnalyzer.WithFaces(exposure, image, [new Rect(70, 20, 60, 70)]));
+    }
+
+    /// <summary>100×100 kare, satır satır: <paramref name="black"/> satır 0, <paramref name="mid"/> satır 60, kalanı <paramref name="lit"/>.</summary>
+    private static Mat Bands(int black, int mid, byte lit)
+    {
+        var image = new Mat(100, 100, MatType.CV_8UC3, Scalar.All(lit));
+        Cv2.Rectangle(image, new Rect(0, 0, 100, black), Scalar.All(0), -1);
+        Cv2.Rectangle(image, new Rect(0, black, 100, mid), Scalar.All(60), -1);
+        return image;
+    }
+
+    [Fact]
+    public void Dark_background_with_a_lit_subject_is_not_underexposed()
+    {
+        // Aşama 13 (düğün seti DSC08962): gece fonunda ışıkla aydınlanmış gelin. Karanlık oran %45'i aşıyor ama ortalama
+        // normal ve karenin %10'u aydınlık: karanlık bölge fondur.
+        using var image = Bands(50, 40, 200);
+
+        var result = _analyzer.Analyze(image);
+
+        Assert.True(result.DarkRatio > 0.45);
+        Assert.Equal(ExposureFlag.None, result.Flag);
+    }
+
+    [Fact]
+    public void Dark_frame_without_a_lit_subject_is_underexposed()
+    {
+        using var image = Bands(50, 50, 60);
+
+        Assert.Equal(ExposureFlag.Underexposed, _analyzer.Analyze(image).Flag);
+    }
+
+    [Fact]
+    public void Very_dark_mean_is_underexposed_even_with_a_lit_subject()
+    {
+        using var image = Bands(75, 15, 150);
+
+        var result = _analyzer.Analyze(image);
+
+        Assert.True(result.MeanLuma < 25, $"ortalama {result.MeanLuma:F1}");
+        Assert.Equal(ExposureFlag.Underexposed, result.Flag);
     }
 }

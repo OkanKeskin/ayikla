@@ -22,7 +22,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(7, AnalysisVersion.Current); // Aşama 12: gökyüzü ve yüz bilgisiyle mutlak patlak
+        Assert.Equal(8, AnalysisVersion.Current); // Aşama 13: aydınlık konulu karanlık fon
     }
 
     [Fact]
