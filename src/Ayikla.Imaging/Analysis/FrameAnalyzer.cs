@@ -53,9 +53,16 @@ public sealed class FrameAnalyzer(
         var subjects = candidates.Where(c => !c.ByEyePair).Select(c => c.Bounds).ToList();
         var frameSharpness = sharpness.Analyze(gray, subjects.Count > 0 ? subjects : null);
         var (faceResults, faceScore) = AnalyzeFaces(preview, orientation, frame, candidates);
+
+        // Yüzler doğru pozlanmışsa patlak giysi / duvar tek başına "aşırı aydınlık" değildir (Aşama 12).
+        var exposureResult = exposure.Analyze(frame);
+        exposureResult = exposureResult with
+        {
+            Flag = ExposureAnalyzer.WithFaces(exposureResult, frame, faceResults.Select(f => f.Bounds).ToList()),
+        };
         var analysis = new FrameAnalysis(
             frameSharpness with { FaceScore = faceScore },
-            exposure.Analyze(frame),
+            exposureResult,
             hasher.ComputeDHash(gray),
             frame.Width,
             frame.Height,

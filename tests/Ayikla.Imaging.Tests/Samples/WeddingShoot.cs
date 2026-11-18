@@ -88,6 +88,16 @@ public static class WeddingShoot
         return new ThresholdEngine().Run(metrics, settings).Verdicts.SingleOrDefault(v => v.Path == frame.Path)?.Findings ?? [];
     }
 
+    /// <summary>Klasör tek başına değerlendirildiğinde her karenin bulgu sebepleri (dosya adına göre).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<CullReason>> Findings(CullSettings settings)
+    {
+        var analyses = Analyses.Value;
+        var verdicts = new ThresholdEngine().Run(analyses.Select(a => a.Metrics).ToList(), settings).Verdicts.ToDictionary(v => v.Path);
+        return analyses.ToDictionary(
+            a => Path.GetFileName(a.Path),
+            a => (IReadOnlyList<CullReason>)(verdicts.TryGetValue(a.Path, out var v) ? v.Findings.Select(f => f.Reason).ToList() : []));
+    }
+
     public static WeddingReport Evaluate(CullSettings settings)
     {
         var analyses = Analyses.Value;

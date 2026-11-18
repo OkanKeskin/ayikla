@@ -80,8 +80,9 @@ public static class AnalysisVersion
     /// 4: göz çifti önce yüz bulma, boyun / arka plan ile birleşen yüzler (Aşama 8).
     /// 5: göz yeniden bulma, çekirdek biçimi ve göz akı payıyla açıklık (Aşama 9).
     /// 6: düğün setinde göz çifti eşikleri, göz çizgisine hizalı simetri, gözü ölçülemeyen göz çifti yüzü düşer (Aşama 10).
+    /// 7: mutlak patlakta gökyüzü sayılmaz, yüzler patlak değilse giysi patlağı tek başına işaretlemez (Aşama 12).
     /// </remarks>
-    public const int Current = 6;
+    public const int Current = 7;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

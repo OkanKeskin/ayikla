@@ -16,6 +16,18 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
     public const double UnderexposedDarkRatio = ExposureLimits.UnderexposedDarkRatio;
     public const double UnderexposedMeanLuma = ExposureLimits.UnderexposedMeanLuma;
 
+    /// <summary>
+    /// Gökyüzü (Aşama 12): üst kenara değen ve alt sınırı karenin bu oranından yukarıda kalan patlak bölge mutlak "aşırı
+    /// aydınlık" kuralına sayılmaz. Dış çekimde patlak gökyüzü olağandır (düğün seti DSC07340); zemine inen patlak sayılır.
+    /// </summary>
+    public const double SkyBottom = 0.5;
+
+    /// <summary>
+    /// Yüz bölgesinde bundan çok patlak piksel varsa yüz patlak sayılır (Aşama 12). Flaşta alındaki küçük parlama (birkaç
+    /// %) yüzü patlak yapmaz.
+    /// </summary>
+    public const double MaxFaceClipped = 0.1;
+
     public ExposureResult Analyze(Mat bgr)
     {
         ArgumentNullException.ThrowIfNull(bgr);
@@ -38,7 +50,7 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
         var channels = Cv2.Split(bgr);
         try
         {
-            var flag = clipped > OverexposedClippedRatio ? ExposureFlag.Overexposed
+            var flag = clipped > OverexposedClippedRatio && clipped - SkyRatio(luma) > OverexposedClippedRatio ? ExposureFlag.Overexposed
                 : dark > UnderexposedDarkRatio || mean < UnderexposedMeanLuma ? ExposureFlag.Underexposed
                 : ExposureFlag.None;
 
@@ -59,6 +71,68 @@ public sealed class ExposureAnalyzer : IExposureAnalyzer
                 channel.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// Yüz bilgisiyle mutlak "aşırı aydınlık" (Aşama 12): karede yüz bulunmuş ve hiçbiri patlak değilse patlak giysi / duvar
+    /// tek başına kareyi işaretlemez (düğün seti DSC08682: flaşta beyaz gömlek). Göreceli kural eşik motorunda aynen kalır.
+    /// Yüz bulunamayan karede bayrak değişmez.
+    /// </summary>
+    public static ExposureFlag WithFaces(ExposureResult exposure, Mat bgr, IReadOnlyList<Rect> faces)
+    {
+        ArgumentNullException.ThrowIfNull(exposure);
+        ArgumentNullException.ThrowIfNull(bgr);
+        ArgumentNullException.ThrowIfNull(faces);
+        if (exposure.Flag != ExposureFlag.Overexposed || faces.Count == 0)
+        {
+            return exposure.Flag;
+        }
+
+        using var ycrcb = new Mat();
+        Cv2.CvtColor(bgr, ycrcb, ColorConversionCodes.BGR2YCrCb);
+        using var luma = new Mat();
+        Cv2.ExtractChannel(ycrcb, luma, 0);
+        foreach (var face in faces)
+        {
+            var box = face & new Rect(0, 0, luma.Width, luma.Height);
+            if (box.Width < 1 || box.Height < 1)
+            {
+                continue;
+            }
+
+            using var roi = new Mat(luma, box);
+            using var clipped = new Mat();
+            Cv2.Threshold(roi, clipped, ClippedLevel - 1, 255, ThresholdTypes.Binary);
+            if (Cv2.CountNonZero(clipped) > MaxFaceClipped * box.Width * box.Height)
+            {
+                return ExposureFlag.Overexposed;
+            }
+        }
+
+        return ExposureFlag.None;
+    }
+
+    /// <summary>Gökyüzü sayılan patlak bölgelerin kareye oranı (<see cref="SkyBottom"/>).</summary>
+    private static double SkyRatio(Mat luma)
+    {
+        using var clipped = new Mat();
+        Cv2.Threshold(luma, clipped, ClippedLevel - 1, 255, ThresholdTypes.Binary);
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        var count = Cv2.ConnectedComponentsWithStats(clipped, labels, stats, centroids);
+        var sky = 0L;
+        for (var i = 1; i < count; i++)
+        {
+            var top = stats.At<int>(i, (int)ConnectedComponentsTypes.Top);
+            var bottom = top + stats.At<int>(i, (int)ConnectedComponentsTypes.Height);
+            if (top == 0 && bottom <= SkyBottom * luma.Rows)
+            {
+                sky += stats.At<int>(i, (int)ConnectedComponentsTypes.Area);
+            }
+        }
+
+        return sky / (double)(luma.Rows * luma.Cols);
     }
 
     private static int[] Histogram(Mat luma)

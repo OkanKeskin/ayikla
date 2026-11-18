@@ -22,7 +22,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(6, AnalysisVersion.Current); // Aşama 10: düğün setinde göz çifti ve göz simetrisi
+        Assert.Equal(7, AnalysisVersion.Current); // Aşama 12: gökyüzü ve yüz bilgisiyle mutlak patlak
     }
 
     [Fact]

@@ -100,6 +100,22 @@ public class FrameAnalyzerTests
         Assert.Empty(frame.Faces);
     }
 
+    [Fact]
+    public void White_shirt_under_a_well_exposed_face_is_not_overexposed()
+    {
+        // Aşama 12: yüz bulunmuş ve patlak değilse giysideki patlak tek başına "aşırı aydınlık" saymaz (göreceli kural kalır).
+        using var canvas = SyntheticFaces.Canvas(2048, 1536);
+        SyntheticFaces.Draw(canvas, new OpenCvSharp.Rect(800, 200, 360, 460), EyeState.Open);
+        OpenCvSharp.Cv2.Rectangle(canvas, new OpenCvSharp.Rect(500, 800, 1000, 500), OpenCvSharp.Scalar.All(255), -1);
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+
+        var frame = FrameAnalyzer.CreateDefault().Analyze(new PreviewImage(jpeg, 2048, 1536, PreviewSource.JpegFile), ExifOrientation.Normal).Analysis;
+
+        Assert.NotEmpty(frame.Faces);
+        Assert.True(frame.Exposure.ClippedRatio > 0.08, $"patlak {frame.Exposure.ClippedRatio:P1}");
+        Assert.Equal(Ayikla.Core.Analysis.ExposureFlag.None, frame.Exposure.Flag);
+    }
+
     /// <summary>Boyun ve gövdeyle birleşik yüz (yalnız göz çifti geçişi bulur) ya da tek başına yüz (bileşen geçişi).</summary>
     private static PreviewImage MergedFacePreview(EyeState eyes, bool merged)
     {

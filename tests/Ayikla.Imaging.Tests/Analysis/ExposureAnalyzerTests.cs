@@ -9,13 +9,16 @@ public class ExposureAnalyzerTests
 {
     private readonly ExposureAnalyzer _analyzer = new();
 
-    /// <summary>100×100 kare: ilk <paramref name="count"/> piksel <paramref name="special"/>, gerisi <paramref name="rest"/>.</summary>
+    /// <summary>
+    /// 100×100 kare: son <paramref name="count"/> piksel (alttan) <paramref name="special"/>, gerisi <paramref name="rest"/>.
+    /// Alttan doldurulur: üst yarıda kalan, üst kenara değen patlak gökyüzü sayılır (Aşama 12).
+    /// </summary>
     private static Mat Pixels(int count, Scalar special, Scalar rest)
     {
         var image = new Mat(100, 100, MatType.CV_8UC3, rest);
         for (var i = 0; i < count; i++)
         {
-            image.Set(i / 100, i % 100, new Vec3b((byte)special.Val0, (byte)special.Val1, (byte)special.Val2));
+            image.Set(99 - (i / 100), i % 100, new Vec3b((byte)special.Val0, (byte)special.Val1, (byte)special.Val2));
         }
 
         return image;
@@ -110,5 +113,53 @@ public class ExposureAnalyzerTests
 
         Assert.Equal(256, result.Histogram.Count);
         Assert.Equal(640 * 480, result.Histogram.Sum());
+    }
+
+    [Fact]
+    public void Clipped_sky_in_the_upper_half_is_not_overexposed()
+    {
+        // Aşama 12 (düğün seti DSC07340): dış çekimde yalnız gökyüzü patlak; kişiler ve zemin doğru pozlanmış.
+        using var image = new Mat(100, 100, MatType.CV_8UC3, Scalar.All(128));
+        Cv2.Rectangle(image, new Rect(0, 0, 100, 30), Scalar.All(255), -1);
+
+        var result = _analyzer.Analyze(image);
+
+        Assert.Equal(ExposureFlag.None, result.Flag);
+        Assert.Equal(0.30, result.ClippedRatio, 2);
+    }
+
+    [Fact]
+    public void Clipped_region_reaching_the_lower_half_is_overexposed()
+    {
+        // Gökyüzünden zemine inen patlak (açık setteki anıt karesi) gökyüzü değildir.
+        using var image = new Mat(100, 100, MatType.CV_8UC3, Scalar.All(128));
+        Cv2.Rectangle(image, new Rect(0, 0, 100, 30), Scalar.All(255), -1);
+        Cv2.Rectangle(image, new Rect(40, 30, 20, 41), Scalar.All(255), -1);
+
+        Assert.Equal(ExposureFlag.Overexposed, _analyzer.Analyze(image).Flag);
+    }
+
+    [Fact]
+    public void Clipped_clothing_with_well_exposed_faces_is_not_overexposed()
+    {
+        // Aşama 12 (DSC08682): flaşta beyaz gömlek patlak, yüzler doğru pozlanmış.
+        using var image = new Mat(200, 200, MatType.CV_8UC3, Scalar.All(128));
+        Cv2.Rectangle(image, new Rect(60, 120, 80, 60), Scalar.All(255), -1);
+        var exposure = _analyzer.Analyze(image);
+        Assert.Equal(ExposureFlag.Overexposed, exposure.Flag);
+
+        Assert.Equal(ExposureFlag.None, ExposureAnalyzer.WithFaces(exposure, image, [new Rect(70, 40, 60, 70)]));
+        Assert.Equal(ExposureFlag.Overexposed, ExposureAnalyzer.WithFaces(exposure, image, []));
+    }
+
+    [Fact]
+    public void Blown_out_face_keeps_overexposed()
+    {
+        using var image = new Mat(200, 200, MatType.CV_8UC3, Scalar.All(128));
+        Cv2.Rectangle(image, new Rect(60, 120, 80, 60), Scalar.All(255), -1);
+        Cv2.Rectangle(image, new Rect(80, 60, 40, 30), Scalar.All(255), -1); // yüzün yarısı patlak
+        var exposure = _analyzer.Analyze(image);
+
+        Assert.Equal(ExposureFlag.Overexposed, ExposureAnalyzer.WithFaces(exposure, image, [new Rect(70, 40, 60, 70)]));
     }
 }

@@ -72,4 +72,16 @@ public class WeddingShootTests
 
         Assert.Empty(flagged);
     }
+
+    [WeddingShootFact]
+    public void Bright_flags_follow_the_photographers_judgement()
+    {
+        // Aşama 12 (kullanıcı kararı): DSC07340 yalnız gökyüzü patlak, DSC08682 flaşta beyaz gömlek patlak ama yüzler doğru
+        // pozlanmış: işaretlenmez. DSC02669'da gelinin yüzü de patlak: işaretlenir.
+        var findings = WeddingShoot.Findings(CullSettings.Default);
+
+        Assert.DoesNotContain(CullReason.Bright, findings["DSC07340.JPG"]);
+        Assert.DoesNotContain(CullReason.Bright, findings["DSC08682.JPG"]);
+        Assert.Contains(CullReason.Bright, findings["DSC02669.JPG"]);
+    }
 }
