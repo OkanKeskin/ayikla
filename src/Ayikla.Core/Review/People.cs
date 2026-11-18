@@ -1,0 +1,135 @@
+using Ayikla.Core.Analysis;
+
+namespace Ayikla.Core.Review;
+
+/// <summary>Kullanıcının seçtiği önemli kişi (Aşama 15): ad ve seçildiği yüzün görünüm imzası.</summary>
+public sealed record ImportantPerson(string Name, FaceAppearance Reference);
+
+/// <summary>
+/// Önemli kişi eşleme (Aşama 15). Eğitilmiş model ve yüz tanıma yoktur (Bölüm 2.1): kıyafet, saç ve ten renginin
+/// histogram uzaklığıdır. Düğünde gelinlik / takım kişiyi çoğunlukla ayırır; benzer giyinmiş kişiler karışabilir, eşleşme
+/// "olası"dır.
+/// </summary>
+public static class People
+{
+    /// <summary>Bu uzaklığın altındaki iki imza aynı kişi sayılır (0 = aynı, 1 = tümüyle farklı).</summary>
+    public const double MatchDistance = 0.35;
+
+    public const double ClothingWeight = 0.5;
+
+    public const double HairWeight = 0.3;
+
+    public const double SkinWeight = 0.2;
+
+    /// <summary>Ten (Cr, Cb / 255) farkı bu ölçekle 0–1'e taşınır: 0,1 fark tümüyle farklı ten.</summary>
+    public const double SkinScale = 10;
+
+    /// <summary>
+    /// Ağırlıklı uzaklık: histogramlarda Bhattacharyya, tende ölçekli Öklid. İki imzada da bulunmayan bölge (kadraj dışı
+    /// kıyafet) ağırlıktan düşer; ortak bölge yoksa 1.
+    /// </summary>
+    public static double Distance(FaceAppearance a, FaceAppearance b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        var total = 0.0;
+        var weight = 0.0;
+        if (Comparable(a.Clothing, b.Clothing))
+        {
+            total += ClothingWeight * Bhattacharyya(a.Clothing, b.Clothing);
+            weight += ClothingWeight;
+        }
+
+        if (Comparable(a.Hair, b.Hair))
+        {
+            total += HairWeight * Bhattacharyya(a.Hair, b.Hair);
+            weight += HairWeight;
+        }
+
+        if (a.Skin.Length == 2 && b.Skin.Length == 2)
+        {
+            var skin = Math.Sqrt(Math.Pow(a.Skin[0] - b.Skin[0], 2) + Math.Pow(a.Skin[1] - b.Skin[1], 2));
+            total += SkinWeight * Math.Min(1, skin * SkinScale);
+            weight += SkinWeight;
+        }
+
+        return weight <= 0 ? 1 : total / weight;
+    }
+
+    /// <summary>En yakın önemli kişi; hiçbiri <see cref="MatchDistance"/> altında değilse ya da imza yoksa null.</summary>
+    public static ImportantPerson? Match(FaceAppearance? face, IReadOnlyList<ImportantPerson> people)
+    {
+        ArgumentNullException.ThrowIfNull(people);
+        if (face is null)
+        {
+            return null;
+        }
+
+        return people
+            .Select(p => (Person: p, Distance: Distance(face, p.Reference)))
+            .Where(p => p.Distance < MatchDistance)
+            .OrderBy(p => p.Distance)
+            .Select(p => p.Person)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Açgözlü kümeleme (kişi seçimi ekranı): her imza, ilk üyesine <see cref="MatchDistance"/>'tan yakın olduğu ilk kümeye
+    /// girer, yoksa yeni küme açar. Kümeler büyükten küçüğe, üyeler girdi sırasıyla.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<int>> Cluster(IReadOnlyList<FaceAppearance> faces)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        var clusters = new List<List<int>>();
+        for (var i = 0; i < faces.Count; i++)
+        {
+            var home = clusters.FirstOrDefault(c => Distance(faces[c[0]], faces[i]) < MatchDistance);
+            if (home is null)
+            {
+                clusters.Add([i]);
+            }
+            else
+            {
+                home.Add(i);
+            }
+        }
+
+        return clusters.OrderByDescending(c => c.Count).ThenBy(c => c[0]).Select(c => (IReadOnlyList<int>)c).ToList();
+    }
+
+    /// <summary>
+    /// Odaklı kopya: her karede yalnız önemli kişilerle eşleşen yüzler kalır, adlarıyla. Odak yoksa girdi aynen döner.
+    /// </summary>
+    public static IReadOnlyList<PhotoMetrics> Focused(IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<ImportantPerson> people)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(people);
+        if (people.Count == 0)
+        {
+            return batch;
+        }
+
+        return batch.Select(m => m with
+        {
+            Faces = (m.Faces ?? [])
+                .Select(f => (Face: f, Person: Match(f.Appearance, people)))
+                .Where(p => p.Person is not null)
+                .Select(p => p.Face with { PersonName = p.Person!.Name })
+                .ToList(),
+        }).ToList();
+    }
+
+    private static bool Comparable(float[] a, float[] b) => a.Length > 0 && a.Length == b.Length;
+
+    /// <summary>Normalize histogramlar arasında Bhattacharyya uzaklığı: √(1 − Σ √(aᵢ·bᵢ)).</summary>
+    private static double Bhattacharyya(float[] a, float[] b)
+    {
+        var coefficient = 0.0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            coefficient += Math.Sqrt(Math.Max(0, a[i]) * Math.Max(0, b[i]));
+        }
+
+        return Math.Sqrt(Math.Max(0, 1 - coefficient));
+    }
+}

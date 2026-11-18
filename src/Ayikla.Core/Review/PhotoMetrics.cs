@@ -4,7 +4,10 @@ namespace Ayikla.Core.Review;
 
 /// <summary>Yüzün kare boyutuna göre normalize konumu (0–1); seri içinde aynı yüzü eşleştirmek için.</summary>
 /// <param name="Openness">Göz açıklığı; null → yüz göz analizi için çok küçüktü.</param>
-public sealed record FaceMetrics(double CenterX, double CenterY, double Width, double? Openness);
+/// <param name="Appearance">Görünüm imzası (kişi eşleme, Aşama 15); eski önbellekte null.</param>
+/// <param name="PersonName">Önemli kişiyle eşleşmişse adı (odaklı değerlendirmede doldurulur).</param>
+public sealed record FaceMetrics(
+    double CenterX, double CenterY, double Width, double? Openness, FaceAppearance? Appearance = null, string? PersonName = null);
 
 /// <summary>Eşik motorunun bir kare için kullandığı, önbellekteki metrikler.</summary>
 /// <param name="Path">Fotoğrafın birincil dosya yolu (kimlik).</param>
@@ -36,7 +39,8 @@ public sealed record PhotoMetrics(
                 (f.Bounds.X + (f.Bounds.Width / 2.0)) / width,
                 (f.Bounds.Y + (f.Bounds.Height / 2.0)) / height,
                 f.Bounds.Width / (double)width,
-                f.Eyes?.Openness))
+                f.Eyes?.Openness,
+                f.Appearance))
             .ToList();
 
         // Kareler arası karşılaştırma (segment z-skoru, önerilen kare) yüz bulunup bulunmamasından bağımsız olmalı:

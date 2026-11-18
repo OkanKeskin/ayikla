@@ -211,4 +211,56 @@ public class EyeRulesTests
         Assert.Equal(Describe(_engine.Run(burst, CullSettings.Default).Verdicts), Describe(_engine.Evaluate(burst, CullSettings.Default)));
         Assert.NotEmpty(_engine.Evaluate(burst, CullSettings.Default));
     }
+
+    private static CullSettings Focus(params ImportantPerson[] people) => Eyes(Sensitivity.Medium) with { Focus = people };
+
+    private static FaceMetrics Person(FaceMetrics face, FaceAppearance? appearance) => face with { Appearance = appearance };
+
+    [Fact]
+    public void Unimportant_closed_eyes_are_ignored_when_people_are_chosen()
+    {
+        // Aşama 15: önemli kişiler seçiliyse misafirin kapalı gözü işaretlenmez.
+        var frame = Frame(0, 500, false, Person(Face(0.8, cx: 0.3), PeopleTests.Bride), Person(Face(0.05, cx: 0.7), PeopleTests.Groom));
+
+        Assert.NotNull(EyeFinding(_engine.Run([frame], Eyes(Sensitivity.Medium)), 0));
+        Assert.Null(EyeFinding(_engine.Run([frame], Focus(new ImportantPerson("Gelin", PeopleTests.Bride))), 0));
+    }
+
+    [Fact]
+    public void Important_closed_eyes_are_named()
+    {
+        var frame = Frame(0, 500, false, Person(Face(0.05, cx: 0.3), PeopleTests.BrideElsewhere), Person(Face(0.8, cx: 0.7), PeopleTests.Groom));
+
+        var finding = EyeFinding(_engine.Run([frame], Focus(new ImportantPerson("Gelin", PeopleTests.Bride))), 0);
+
+        Assert.NotNull(finding);
+        Assert.EndsWith(" · Gelin", finding!.Explanation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Face_without_appearance_is_never_important()
+    {
+        var frame = Frame(0, 500, false, Face(0.05));
+
+        Assert.Null(EyeFinding(_engine.Run([frame], Focus(new ImportantPerson("Gelin", PeopleTests.Bride))), 0));
+    }
+
+    [Fact]
+    public void Burst_recommendation_follows_important_eyes()
+    {
+        // Kare 1 en keskin ve gelinin gözü açık; kare 0'da gelinin gözü kapalı, misafirin açık. Kare 2'de misafirin gözü kapalı
+        // ama misafir önemli değil: önerilen kare gelinin gözü açık olan en keskin kare (2).
+        var burst = new[]
+        {
+            Frame(0, 500, true, Person(Face(0.1, cx: 0.3), PeopleTests.Bride), Person(Face(0.8, cx: 0.7), PeopleTests.Groom)),
+            Frame(1, 520, true, Person(Face(0.7, cx: 0.3), PeopleTests.Bride), Person(Face(0.8, cx: 0.7), PeopleTests.Groom)),
+            Frame(2, 900, true, Person(Face(0.72, cx: 0.3), PeopleTests.Bride), Person(Face(0.1, cx: 0.7), PeopleTests.Groom)),
+        };
+
+        var result = _engine.Run(burst, Focus(new ImportantPerson("Gelin", PeopleTests.Bride)));
+
+        Assert.Equal(["f00002.NEF"], result.RecommendedPaths);
+        Assert.NotNull(EyeFinding(result, 0));
+        Assert.Null(EyeFinding(result, 2));
+    }
 }

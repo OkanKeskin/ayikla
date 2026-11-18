@@ -19,6 +19,12 @@ public sealed record CullSettings(CategorySettings Blurry, CategorySettings Dark
     /// <summary>Benzer kare (Bölüm 5.6): fotoğrafçı seriden birden fazla kare tutmak isteyebilir; varsayılan kapalı.</summary>
     public bool SimilarEnabled { get; init; }
 
+    /// <summary>
+    /// Önemli kişiler (Aşama 15): boş değilse göz kapalı kuralları ve serideki önerilen kare yalnız bunlarla eşleşen yüzlere
+    /// bakar. Boş = bugünkü davranış.
+    /// </summary>
+    public IReadOnlyList<ImportantPerson> Focus { get; init; } = [];
+
     public static CullSettings Default { get; } = new(
         new CategorySettings(true, Sensitivity.Medium),
         new CategorySettings(true, Sensitivity.Medium),

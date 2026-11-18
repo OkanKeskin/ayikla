@@ -132,6 +132,11 @@ internal static class EyeRules
     /// </summary>
     private static string Person(PhotoMetrics photo, FaceMetrics face)
     {
+        if (!string.IsNullOrWhiteSpace(face.PersonName))
+        {
+            return $" · {face.PersonName}"; // önemli kişi (Aşama 15)
+        }
+
         var faces = photo.Faces ?? [];
         if (faces.Count < 2)
         {
