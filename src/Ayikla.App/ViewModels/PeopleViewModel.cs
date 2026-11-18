@@ -9,7 +9,7 @@ using OpenCvSharp;
 
 namespace Ayikla.App.ViewModels;
 
-/// <summary>Kişi seçimi ekranında bir kişi adayı: görünümü benzeyen yüzlerin kümesi ve temsilcisi (en büyük yüz).</summary>
+/// <summary>Kişi seçimi ekranında bir kişi adayı: görünümü benzeyen yüzlerin kümesi.</summary>
 public sealed partial class PersonCandidate : ObservableObject
 {
     public PersonCandidate(PhotoItem item, Rect bounds, int frameWidth, FaceAppearance appearance, int count, int index)
@@ -22,21 +22,25 @@ public sealed partial class PersonCandidate : ObservableObject
         Index = index;
     }
 
+    /// <summary>Kesitin alındığı kare (kümenin en büyük yüzü).</summary>
     public PhotoItem Item { get; }
 
-    /// <summary>Temsilci yüzün analiz karesindeki (1024) sınırları.</summary>
+    /// <summary>Kesitin alındığı yüzün analiz karesindeki (1024) sınırları.</summary>
     public Rect Bounds { get; }
 
     public int FrameWidth { get; }
 
+    /// <summary>Eşleme referansı: kümenin kıyafeti görünen, diğerlerine en yakın üyesi (medoid).</summary>
     public FaceAppearance Appearance { get; }
 
-    /// <summary>Bu kişinin göründüğü yüz sayısı.</summary>
+    /// <summary>Bu kişinin göründüğü kare sayısı.</summary>
     public int Count { get; }
 
     public int Index { get; }
 
     public string CountText => $"{Count} karede";
+
+    public string AccessibleName => $"Kişi {Index}, {CountText}";
 
     [ObservableProperty]
     private bool _isSelected;
@@ -54,8 +58,9 @@ public sealed partial class PersonCandidate : ObservableObject
 
 /// <summary>
 /// Kişi seçimi ekranı (Aşama 15, "Önemli kişilere odaklan" iş akışı). Karelerdeki yüzler görünüm imzasına göre kümelenir
-/// (<see cref="People.Cluster"/>), en sık görünenler başta listelenir; seçilenler <see cref="CullSettings.Focus"/> olur ve
-/// eşik motoru yeniden analiz olmadan yeniden çalışır. Eşleşme renge dayalıdır, "olası"dır.
+/// (<see cref="People.Cluster"/>, arka planda), en sık görünenler başta listelenir; seçilenler
+/// <see cref="CullSettings.Focus"/> olur ve eşik motoru yeniden analiz olmadan yeniden çalışır. Eşleşme renge dayalıdır,
+/// "olası"dır.
 /// </summary>
 public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoItem, Rect, int, CancellationToken, Task<Bitmap?>>? loadCrop = null)
     : ObservableObject
@@ -63,48 +68,50 @@ public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoIt
     /// <summary>Ekranda en çok bu kadar kişi listelenir.</summary>
     public const int MaxCandidates = 24;
 
-    /// <summary>Ad önerileri.</summary>
-    public static IReadOnlyList<string> NameSuggestions { get; } = ["Gelin", "Damat"];
+    /// <summary>Göz analizine girmeyen ve bundan dar (analiz karesinde px) yüzler listelenmez: arka plandaki küçük yüzler.</summary>
+    public const int MinFaceWidth = 60;
 
-    private CancellationTokenSource? _crops;
+    /// <summary>Referans (medoid) bu kadar üyeden örneklenerek seçilir.</summary>
+    private const int MedoidSample = 40;
+
+    private CancellationTokenSource? _cts;
 
     public ObservableCollection<PersonCandidate> Candidates { get; } = [];
 
     [ObservableProperty]
     private bool _isOpen;
 
+    [ObservableProperty]
+    private bool _isBusy;
+
+    /// <summary>Son <see cref="OpenAsync"/> çalışması (testler ve bekleyenler için).</summary>
+    public Task LoadTask { get; private set; } = Task.CompletedTask;
+
     public bool HasCandidates => Candidates.Count > 0;
 
-    public string Hint => HasCandidates
-        ? "Önemli kişileri seçin (ör. gelin ve damat). Gözü kapalı kontrolü yalnız onlara bakar. Kişiler kıyafet, saç ve ten " +
-          "rengine göre tanınır; benzer giyinmiş kişiler karışabilir."
-        : "Bu fotoğraflarda kişi seçmeye yetecek yüz bulunamadı. Devam ederseniz tüm kişiler değerlendirilir.";
+    public string Hint => IsBusy
+        ? "Kişiler hazırlanıyor…"
+        : HasCandidates
+            ? "Önemli kişileri seçin (ör. gelin ve damat). Gözü kapalı kontrolü yalnız onlara bakar. Kişiler kıyafet, saç ve ten " +
+              "rengine göre tanınır; benzer giyinmiş kişiler karışabilir. Enter: devam · Esc: vazgeç."
+            : "Bu fotoğraflarda kişi seçmeye yetecek yüz bulunamadı. Devam ederseniz tüm kişiler değerlendirilir.";
 
-    /// <summary>Yüklü karelerden adayları kurar ve ekranı açar; seçili kişiler korunmaz (yeni çekim).</summary>
-    public void Open(IReadOnlyList<PhotoTileViewModel> tiles)
+    /// <summary>Ekranı açar ve adayları arka planda kurar; mevcut odaktaki kişiler seçili ve adlı gelir.</summary>
+    public Task OpenAsync(IReadOnlyList<PhotoTileViewModel> tiles)
     {
         ArgumentNullException.ThrowIfNull(tiles);
-        _crops?.Cancel();
-        Candidates.Clear();
-
-        var faces = tiles
-            .Where(t => t.Analysis is not null)
-            .SelectMany(t => t.Analysis!.Frame.Faces
-                .Where(f => f.Appearance is not null)
-                .Select(f => (Tile: t, Face: f, Width: t.Analysis!.Frame.Width)))
-            .ToList();
-        var clusters = People.Cluster(faces.Select(f => f.Face.Appearance!).ToList());
-        foreach (var cluster in clusters.Take(MaxCandidates))
-        {
-            var best = cluster.Select(i => faces[i]).MaxBy(f => f.Face.Bounds.Width * f.Face.Bounds.Height);
-            Candidates.Add(new PersonCandidate(best.Tile.Item, best.Face.Bounds, best.Width, best.Face.Appearance!, cluster.Count, Candidates.Count + 1));
-        }
-
-        OnPropertyChanged(nameof(HasCandidates));
-        OnPropertyChanged(nameof(Hint));
+        Reset();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
         IsOpen = true;
-        _ = LoadCropsAsync();
+        IsBusy = true;
+        RaiseState();
+        LoadTask = BuildAsync(tiles, review.Focus, cts.Token);
+        return LoadTask;
     }
+
+    /// <summary>Esc: odağı değiştirmeden kapatır.</summary>
+    public void Cancel() => Close();
 
     [RelayCommand]
     private void Continue()
@@ -114,7 +121,7 @@ public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoIt
             .Select(c => new ImportantPerson(string.IsNullOrWhiteSpace(c.Name) ? $"Kişi {c.Index}" : c.Name.Trim(), c.Appearance))
             .ToList();
         review.SetFocus(people);
-        IsOpen = false;
+        Close();
     }
 
     /// <summary>Kişi seçmeden devam: tüm kişiler değerlendirilir.</summary>
@@ -122,36 +129,130 @@ public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoIt
     private void Skip()
     {
         review.SetFocus([]);
-        IsOpen = false;
+        Close();
     }
 
-    private async Task LoadCropsAsync()
+    private void Close()
+    {
+        IsOpen = false;
+        Reset();
+        RaiseState();
+    }
+
+    /// <summary>Bekleyen kesit yüklemesini keser, eski kesitleri bırakır.</summary>
+    private void Reset()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+        foreach (var candidate in Candidates)
+        {
+            candidate.Crop?.Dispose();
+        }
+
+        Candidates.Clear();
+    }
+
+    private void RaiseState()
+    {
+        OnPropertyChanged(nameof(HasCandidates));
+        OnPropertyChanged(nameof(Hint));
+    }
+
+    private sealed record Built(PhotoItem Item, Rect Bounds, int Width, FaceAppearance Reference, int Count);
+
+    private async Task BuildAsync(IReadOnlyList<PhotoTileViewModel> tiles, IReadOnlyList<ImportantPerson> focus, CancellationToken ct)
+    {
+        var faces = tiles
+            .Where(t => t.Analysis is not null)
+            .SelectMany(t => t.Analysis!.Frame.Faces
+                .Where(f => f.Appearance is not null && (f.Eyes is not null || f.Bounds.Width >= MinFaceWidth))
+                .Select(f => (Tile: t, Face: f, Width: t.Analysis!.Frame.Width)))
+            .ToList();
+
+        // Kümeleme yüz sayısıyla büyür: arayüz iş parçacığı bloklanmaz (Bölüm 7.2).
+        var built = await Task.Run(() => Build(faces), ct).ConfigureAwait(true);
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        foreach (var b in built)
+        {
+            var candidate = new PersonCandidate(b.Item, b.Bounds, b.Width, b.Reference, b.Count, Candidates.Count + 1);
+            if (focus.Count > 0 && People.Match(b.Reference, focus) is { } person)
+            {
+                candidate.IsSelected = true;
+                candidate.Name = person.Name;
+            }
+
+            Candidates.Add(candidate);
+        }
+
+        IsBusy = false;
+        RaiseState();
+        await LoadCropsAsync(ct).ConfigureAwait(true);
+    }
+
+    private static List<Built> Build(List<(PhotoTileViewModel Tile, FaceAnalysis Face, int Width)> faces)
+    {
+        var clusters = People.Cluster(faces.Select(f => f.Face.Appearance!).ToList());
+        return clusters.Take(MaxCandidates).Select(cluster =>
+        {
+            var members = cluster.Select(i => faces[i]).ToList();
+            var largest = members.MaxBy(f => f.Face.Bounds.Width * f.Face.Bounds.Height);
+            return new Built(largest.Tile.Item, largest.Face.Bounds, largest.Width, Medoid(members.Select(m => m.Face.Appearance!).ToList()),
+                members.Select(m => m.Tile).Distinct().Count());
+        })
+        .OrderByDescending(b => b.Count)
+        .ToList();
+    }
+
+    /// <summary>Kıyafeti görünen üyeler arasında diğerlerine toplam uzaklığı en küçük olan (yoksa tüm üyeler arasında).</summary>
+    private static FaceAppearance Medoid(List<FaceAppearance> members)
+    {
+        var pool = members.Where(m => m.Clothing.Length > 0).ToList();
+        if (pool.Count == 0)
+        {
+            pool = members;
+        }
+
+        var sample = pool.Count > MedoidSample ? pool.Take(MedoidSample).ToList() : pool;
+        return sample.MinBy(a => sample.Sum(b => People.Distance(a, b)))!;
+    }
+
+    private async Task LoadCropsAsync(CancellationToken ct)
     {
         if (loadCrop is null)
         {
             return;
         }
 
-        var cts = new CancellationTokenSource();
-        _crops = cts;
         foreach (var candidate in Candidates.ToList())
         {
-            if (cts.IsCancellationRequested)
+            if (ct.IsCancellationRequested)
             {
                 return;
             }
 
             try
             {
-                candidate.Crop = await loadCrop(candidate.Item, candidate.Bounds, candidate.FrameWidth, cts.Token);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Önizleme alınamayan kişi kesitsiz gösterilir.
+                var crop = await loadCrop(candidate.Item, candidate.Bounds, candidate.FrameWidth, ct).ConfigureAwait(true);
+                if (ct.IsCancellationRequested)
+                {
+                    crop?.Dispose();
+                    return;
+                }
+
+                candidate.Crop = crop;
             }
             catch (OperationCanceledException)
             {
                 return;
+            }
+            catch (Exception)
+            {
+                // Önizleme alınamayan kişi kesitsiz gösterilir.
             }
         }
     }

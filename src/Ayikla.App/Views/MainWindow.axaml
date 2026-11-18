@@ -65,8 +65,8 @@
                   ToolTip.Tip="Küçük resim boyutu"
                   VerticalAlignment="Center"
                   Margin="0,0,12,0" />
-          <Button Command="{Binding ChoosePeopleCommand}" IsVisible="{Binding IsPeopleWorkflow}"
-                  ToolTip.Tip="Önemli kişileri seç / değiştir" AutomationProperties.Name="Kişiler" Margin="0,0,4,0">
+          <Button Command="{Binding ChoosePeopleCommand}" IsVisible="{Binding HasItems}"
+                  ToolTip.Tip="Önemli kişilere odaklan: kişileri seç / değiştir" AutomationProperties.Name="Kişiler" Margin="0,0,4,0">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconUsers}" />
               <TextBlock Text="Kişiler" VerticalAlignment="Center" />

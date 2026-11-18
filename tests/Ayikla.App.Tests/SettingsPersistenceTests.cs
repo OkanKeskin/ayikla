@@ -249,11 +249,12 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
-    public void People_workflow_offers_the_people_screen_after_analysis()
+    public async Task People_workflow_offers_the_people_screen_after_analysis()
     {
         var main = Loaded(Workflows.People);
 
         main.OfferPeople();
+        await main.People.LoadTask;
 
         Assert.True(main.People.IsOpen);
         Assert.Single(main.People.Candidates);
@@ -270,11 +271,12 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
-    public void Switching_workflow_on_a_loaded_folder_opens_people_or_clears_focus()
+    public async Task Switching_workflow_on_a_loaded_folder_opens_people_or_clears_focus()
     {
         var main = Loaded(Workflows.Cull);
 
         main.ChooseWorkflowCommand.Execute(Workflows.People);
+        await main.People.LoadTask;
         Assert.True(main.People.IsOpen);
         main.People.Candidates[0].IsSelected = true;
         main.People.ContinueCommand.Execute(null);
@@ -294,5 +296,69 @@ public class SettingsPersistenceTests
 
         Assert.False(main.People.IsOpen);
         Assert.Empty(main.Review.Focus);
+    }
+
+    private sealed class FixedDiscovery : IFileDiscoveryService
+    {
+        public Task<DiscoveryResult> DiscoverAsync(IReadOnlyList<string> paths, CancellationToken ct) =>
+            Task.FromResult(new DiscoveryResult([new PhotoItem($@"{paths[0]}\a.NEF", null), new PhotoItem($@"{paths[0]}\b.NEF", null)], 0, []));
+    }
+
+    [Fact]
+    public async Task Reloading_the_same_folder_keeps_people_and_does_not_reopen_the_picker()
+    {
+        // Son inceleme (kritik): Uygula / Geri al klasörü yeniden yükler; seçilen kişiler kalmalı, seçim ekranı yeniden açılmamalı.
+        var main = new MainWindowViewModel(
+            new FixedDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(),
+            NullAppLog.Instance, new MemoryStore(AppSettings.Default with { Workflow = Workflows.People }), saveDelay: TimeSpan.Zero);
+        await main.LoadPathsAsync([@"C:\cekim"]);
+        main.OfferPeople();
+        await main.People.LoadTask;
+        main.People.SkipCommand.Execute(null);
+        main.Review.SetFocus([new ImportantPerson("Gelin", BrideLook)]);
+
+        await main.LoadPathsAsync([@"C:\cekim"]);
+        main.OfferPeople();
+
+        Assert.False(main.People.IsOpen);
+        Assert.Single(main.Review.Focus);
+
+        await main.LoadPathsAsync([@"C:\baska"]);
+        Assert.Empty(main.Review.Focus);
+    }
+
+    [Fact]
+    public async Task Grid_shortcuts_are_blocked_while_the_people_screen_is_open_and_enter_continues()
+    {
+        var main = Loaded(Workflows.People);
+        main.OfferPeople();
+        await main.People.LoadTask;
+
+        Assert.False(main.HandleKey(Avalonia.Input.Key.P, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+        Assert.False(main.HandleKey(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.Control, textInputFocused: false));
+        Assert.False(main.HandleKey(Avalonia.Input.Key.Z, Avalonia.Input.KeyModifiers.Control, textInputFocused: false));
+        Assert.True(main.People.IsOpen);
+
+        Assert.True(main.HandleKey(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None, textInputFocused: true));
+        Assert.False(main.People.IsOpen);
+    }
+
+    [Fact]
+    public async Task People_button_switches_a_loaded_cull_folder_to_people()
+    {
+        var main = Loaded(Workflows.Cull);
+
+        Assert.True(main.ChoosePeopleCommand.CanExecute(null));
+        main.ChoosePeopleCommand.Execute(null);
+        await main.People.LoadTask;
+
+        Assert.Equal(Workflows.People, main.Workflow);
+        Assert.True(main.People.IsOpen);
+    }
+
+    [Fact]
+    public void People_button_is_disabled_without_a_folder()
+    {
+        Assert.False(Create(new MemoryStore(AppSettings.Default)).ChoosePeopleCommand.CanExecute(null));
     }
 }

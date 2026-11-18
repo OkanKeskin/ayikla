@@ -17,6 +17,8 @@
       <TextBlock Grid.Row="1" Classes="secondary" Text="{Binding Hint}" TextWrapping="Wrap" Margin="0,8,0,16" MaxWidth="900"
                  HorizontalAlignment="Left" />
 
+      <ProgressBar Grid.Row="2" IsIndeterminate="True" Width="200" VerticalAlignment="Top" HorizontalAlignment="Left"
+                   IsVisible="{Binding IsBusy}" />
       <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
         <ItemsControl ItemsSource="{Binding Candidates}">
           <ItemsControl.ItemsPanel>
@@ -28,7 +30,7 @@
             <DataTemplate x:DataType="vm:PersonCandidate">
               <Border Classes="person" Classes.selected="{Binding IsSelected}" Width="176" Margin="0,0,12,12">
                 <StackPanel Spacing="8">
-                  <Button Classes="person-face" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding CountText}">
+                  <ToggleButton Classes="person-face" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding AccessibleName}">
                     <Panel Width="152" Height="152">
                       <Border Background="{StaticResource SurfaceBrush}" CornerRadius="6" />
                       <c:LucideIcon Data="{StaticResource IconUsers}" Width="40" Height="40"
@@ -40,9 +42,10 @@
                         <c:LucideIcon Data="{StaticResource IconCheck}" Width="14" Height="14" />
                       </Border>
                     </Panel>
-                  </Button>
+                  </ToggleButton>
                   <TextBlock Classes="secondary" FontSize="12" Text="{Binding CountText}" />
-                  <TextBox Text="{Binding Name}" Watermark="Ad (ör. Gelin)" IsEnabled="{Binding IsSelected}" />
+                  <TextBox Text="{Binding Name}" Watermark="Ad (ör. Gelin)" IsEnabled="{Binding IsSelected}"
+                           AutomationProperties.Name="Kişinin adı" />
                 </StackPanel>
               </Border>
             </DataTemplate>

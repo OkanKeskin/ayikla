@@ -317,6 +317,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Her taramada tek seferde atanır; binlerce öğede tek tek koleksiyon bildirimi üretilmez.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasItems), nameof(ShowDropOverlay), nameof(ShowStart))]
+    [NotifyCanExecuteChangedFor(nameof(ChoosePeopleCommand))]
     private IReadOnlyList<PhotoTileViewModel> _tiles = [];
 
     /// <summary>Seçili iş akışının kimliği (Aşama 15, <see cref="Workflows"/>).</summary>
@@ -351,41 +352,50 @@ public partial class MainWindowViewModel : ObservableObject
         {
             if (value == Workflows.People)
             {
-                People.Open(Tiles);
+                _peopleOffered = true;
+                _ = People.OpenAsync(Tiles);
             }
             else
             {
-                People.IsOpen = false;
+                People.Cancel();
                 Review.SetFocus([]);
             }
         }
 
         ScheduleSave();
-        WorkflowChanged?.Invoke(value);
     }
-
-    /// <summary>İş akışı değişince.</summary>
-    public event Action<string>? WorkflowChanged;
 
     /// <summary>Kişi seçimi ekranı (Aşama 15, "Önemli kişilere odaklan").</summary>
     public PeopleViewModel People { get; }
 
-    /// <summary>"Kişiler" akışında, kişi seçilmemişse analiz bitince seçim ekranı açılır.</summary>
+    /// <summary>Bu klasör için kişi seçimi ekranı bir kez önerildi mi (Uygula / Geri al sonrası yeniden yüklemede tekrar açılmaz).</summary>
+    private bool _peopleOffered;
+
+    /// <summary>"Kişiler" akışında, bu klasör için daha önce önerilmediyse analiz bitince seçim ekranı açılır.</summary>
     public void OfferPeople()
     {
-        if (Workflow == Workflows.People && HasItems && !People.IsOpen && Review.Focus.Count == 0)
+        if (Workflow == Workflows.People && HasItems && !People.IsOpen && !_peopleOffered && Review.Focus.Count == 0)
         {
-            People.Open(Tiles);
+            _peopleOffered = true;
+            _ = People.OpenAsync(Tiles);
         }
     }
 
-    /// <summary>Üst çubuktaki "Kişiler" düğmesi: seçimi değiştirmek için ekranı yeniden açar.</summary>
-    [RelayCommand]
+    /// <summary>
+    /// Üst çubuktaki "Kişiler" düğmesi: ayıklama akışındaysa önemli kişiler akışına geçer (seçim ekranı açılır), zaten
+    /// oradaysa seçimi değiştirmek için ekranı yeniden açar.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(HasItems))]
     private void ChoosePeople()
     {
-        if (HasItems)
+        if (Workflow != Workflows.People)
         {
-            People.Open(Tiles);
+            Workflow = Workflows.People;
+        }
+        else
+        {
+            _peopleOffered = true;
+            _ = People.OpenAsync(Tiles);
         }
     }
 
@@ -451,7 +461,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (People.IsOpen)
         {
-            People.SkipCommand.Execute(null);
+            People.Cancel(); // odak değişmez; "Kişi seçmeden devam" odağı açıkça temizler
         }
         else if (Loupe.IsOpen)
         {
@@ -511,6 +521,18 @@ public partial class MainWindowViewModel : ObservableObject
 
             EscapeCommand.Execute(null);
             return true;
+        }
+
+        // Kişi seçimi açıkken altındaki ızgaranın kısayolları çalışmaz; Enter devam eder (ad kutusundan da).
+        if (People.IsOpen)
+        {
+            if (key == Key.Enter && modifiers == KeyModifiers.None && !People.IsBusy)
+            {
+                People.ContinueCommand.Execute(null);
+                return true;
+            }
+
+            return false;
         }
 
         if (textInputFocused || Import.IsOpen)
@@ -641,6 +663,7 @@ public partial class MainWindowViewModel : ObservableObject
         _scanCts?.Cancel();
         var cts = new CancellationTokenSource();
         _scanCts = cts;
+        var sameFolder = _loadedPaths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
         _loadedPaths = paths;
 
         IsScanning = true;
@@ -663,8 +686,14 @@ public partial class MainWindowViewModel : ObservableObject
                 Loupe.Close(); // eski listenin karesi gösterilmesin
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
                 _tilesByPath = Tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
-                People.IsOpen = false;
-                Review.SetFocus([]); // yeni çekim: önceki kişiler geçerli değil
+                if (!sameFolder)
+                {
+                    // Yeni çekim: önceki kişiler geçerli değil. Aynı klasörün yeniden yüklenmesinde (Uygula / Geri al) kalır.
+                    People.Cancel();
+                    Review.SetFocus([]);
+                    _peopleOffered = false;
+                }
+
                 Review.Load(Tiles);
                 foreach (var tile in previous)
                 {

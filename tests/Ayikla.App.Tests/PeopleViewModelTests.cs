@@ -47,7 +47,7 @@ public class PeopleViewModelTests
     }
 
     [Fact]
-    public void Clusters_are_listed_by_frequency()
+    public async Task Clusters_are_listed_by_frequency()
     {
         var tiles = new List<PhotoTileViewModel>
         {
@@ -58,19 +58,19 @@ public class PeopleViewModelTests
         };
         var (_, people) = Create(tiles);
 
-        people.Open(tiles);
+        await people.OpenAsync(tiles);
 
         Assert.True(people.IsOpen);
         Assert.Equal([3, 1], people.Candidates.Select(c => c.Count));
-        Assert.Equal(160, people.Candidates[0].Bounds.Width); // en büyük yüz temsilcidir
+        Assert.Equal(160, people.Candidates[0].Bounds.Width); // kesit en büyük yüzden
     }
 
     [Fact]
-    public void Continue_sets_focus_with_names()
+    public async Task Continue_sets_focus_with_names()
     {
         var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(Groom, x: 600)), Tile(1, Face(Bride)) };
         var (review, people) = Create(tiles);
-        people.Open(tiles);
+        await people.OpenAsync(tiles);
 
         people.Candidates[0].IsSelected = true;
         people.Candidates[0].Name = "Gelin";
@@ -82,12 +82,12 @@ public class PeopleViewModelTests
     }
 
     [Fact]
-    public void No_faces_offers_to_continue()
+    public async Task No_faces_offers_to_continue()
     {
         var tiles = new List<PhotoTileViewModel> { Tile(0), Tile(1) };
         var (review, people) = Create(tiles);
 
-        people.Open(tiles);
+        await people.OpenAsync(tiles);
         people.ContinueCommand.Execute(null);
 
         Assert.False(people.HasCandidates);
@@ -96,7 +96,7 @@ public class PeopleViewModelTests
     }
 
     [Fact]
-    public void Choosing_people_reevaluates_without_reanalysis()
+    public async Task Choosing_people_reevaluates_without_reanalysis()
     {
         // Misafirin (damat görünümlü) gözü kapalı: odak yokken işaretlenir, yalnız gelin seçilince işaretlenmez.
         var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(Groom, openness: 0.05, x: 600)), Tile(1, Face(Bride)) };
@@ -104,7 +104,7 @@ public class PeopleViewModelTests
         var closed = review.Filters.Single(f => f.Reason == CullReason.ClosedEyes);
         Assert.Equal(1, closed.Count);
 
-        people.Open(tiles);
+        await people.OpenAsync(tiles);
         people.Candidates.Single(c => c.Count == 2).IsSelected = true;
         people.ContinueCommand.Execute(null);
 
@@ -146,5 +146,63 @@ public class PeopleViewModelTests
         Assert.DoesNotContain("kıyafet", new ReviewHeaderRow(review, ReviewGroupKind.ClosedEyes, 1, true).InfoText!, StringComparison.Ordinal);
         review.SetFocus([new ImportantPerson("Gelin", Bride)]);
         Assert.Contains("kıyafet", new ReviewHeaderRow(review, ReviewGroupKind.ClosedEyes, 1, true).InfoText!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Reference_prefers_a_face_with_clothing_over_the_close_up()
+    {
+        // Son inceleme: en büyük yüz çoğu zaman yakın plandır, kıyafet bölgesi boştur; kıyafet ağırlığın yarısıdır.
+        var closeUp = Bride with { Clothing = [] };
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride)), Tile(1, Face(Bride)), Tile(2, Face(closeUp, width: 300)) };
+        var (_, people) = Create(tiles);
+
+        await people.OpenAsync(tiles);
+
+        var candidate = Assert.Single(people.Candidates);
+        Assert.Equal(300, candidate.Bounds.Width);
+        Assert.NotEmpty(candidate.Appearance.Clothing);
+    }
+
+    [Fact]
+    public async Task Tiny_faces_without_eye_analysis_are_not_listed()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride)), Tile(1, Face(Groom, openness: null, width: 40)) };
+        var (_, people) = Create(tiles);
+
+        await people.OpenAsync(tiles);
+
+        Assert.Single(people.Candidates);
+    }
+
+    [Fact]
+    public async Task Count_is_frames_not_faces()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(BrideTwin, x: 600)), Tile(1, Face(Bride)) };
+        var (_, people) = Create(tiles);
+
+        await people.OpenAsync(tiles);
+
+        Assert.Equal(2, people.Candidates[0].Count);
+    }
+
+    private static readonly FaceAppearance BrideTwin = new([0.88f, 0.12f, 0f, 0f], [0f, 0.12f, 0.88f, 0f], [0.60f, 0.42f]);
+
+    [Fact]
+    public async Task Reopening_keeps_the_current_selection_and_cancel_keeps_focus()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(Groom, x: 600)), Tile(1, Face(Bride)) };
+        var (review, people) = Create(tiles);
+        await people.OpenAsync(tiles);
+        people.Candidates[0].IsSelected = true;
+        people.Candidates[0].Name = "Gelin";
+        people.ContinueCommand.Execute(null);
+
+        await people.OpenAsync(tiles);
+
+        Assert.True(people.Candidates[0].IsSelected);
+        Assert.Equal("Gelin", people.Candidates[0].Name);
+        people.Cancel();
+        Assert.False(people.IsOpen);
+        Assert.Equal(["Gelin"], review.Focus.Select(p => p.Name));
     }
 }
