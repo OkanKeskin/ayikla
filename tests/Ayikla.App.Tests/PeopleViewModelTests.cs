@@ -1,0 +1,124 @@
+using Ayikla.App.ViewModels;
+using Ayikla.Core;
+using Ayikla.Core.Analysis;
+using Ayikla.Core.Caching;
+using Ayikla.Core.Files;
+using Ayikla.Core.Imaging;
+using Ayikla.Core.Review;
+using OpenCvSharp;
+
+namespace Ayikla.App.Tests;
+
+/// <summary>Kişi seçimi ekranı (Aşama 15): karelerdeki yüzler görünüme göre kümelenir, kullanıcı önemli kişileri seçer.</summary>
+public class PeopleViewModelTests
+{
+    private static readonly FaceAppearance Bride = new([0.9f, 0.1f, 0f, 0f], [0f, 0.1f, 0.9f, 0f], [0.60f, 0.42f]);
+    private static readonly FaceAppearance Groom = new([0f, 0f, 0.1f, 0.9f], [0f, 0f, 0.95f, 0.05f], [0.58f, 0.43f]);
+
+    private sealed class NoThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) =>
+            Task.FromResult(new ThumbnailResult(null, PhotoMetadata.Empty, null));
+    }
+
+    private static PhotoTileViewModel Tile(int i, params FaceAnalysis[] faces)
+    {
+        var tile = new PhotoTileViewModel(new PhotoItem($@"C:\cekim\f{i:D3}.NEF", null), new NoThumbnails());
+        var frame = new FrameAnalysis(
+            new SharpnessResult(500, Enumerable.Repeat(500.0, 36).ToArray(), 6, null, 0, 0, BlurKind.Defocus),
+            new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
+            (ulong)(i + 1) * 0x9E3779B97F4A7C15UL,
+            1024,
+            683,
+            faces);
+        tile.ApplyAnalysis(new PhotoAnalysis(new FileStamp(tile.Item.PrimaryPath, 1, 1), frame), PhotoMetadata.Empty, null);
+        return tile;
+    }
+
+    private static FaceAnalysis Face(FaceAppearance? appearance, double? openness = 0.8, int x = 300, int width = 120) =>
+        new(new Rect(x, 150, width, 156), openness is { } o ? new EyeResult(o, []) : null, appearance);
+
+    private static (ReviewViewModel Review, PeopleViewModel People) Create(List<PhotoTileViewModel> tiles)
+    {
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+        review.Load(tiles);
+        review.Evaluate();
+        return (review, new PeopleViewModel(review));
+    }
+
+    [Fact]
+    public void Clusters_are_listed_by_frequency()
+    {
+        var tiles = new List<PhotoTileViewModel>
+        {
+            Tile(0, Face(Bride), Face(Groom, x: 600)),
+            Tile(1, Face(Bride)),
+            Tile(2, Face(Bride, width: 160)),
+            Tile(3, Face(null)),
+        };
+        var (_, people) = Create(tiles);
+
+        people.Open(tiles);
+
+        Assert.True(people.IsOpen);
+        Assert.Equal([3, 1], people.Candidates.Select(c => c.Count));
+        Assert.Equal(160, people.Candidates[0].Bounds.Width); // en büyük yüz temsilcidir
+    }
+
+    [Fact]
+    public void Continue_sets_focus_with_names()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(Groom, x: 600)), Tile(1, Face(Bride)) };
+        var (review, people) = Create(tiles);
+        people.Open(tiles);
+
+        people.Candidates[0].IsSelected = true;
+        people.Candidates[0].Name = "Gelin";
+        people.Candidates[1].IsSelected = true;
+        people.ContinueCommand.Execute(null);
+
+        Assert.False(people.IsOpen);
+        Assert.Equal(["Gelin", "Kişi 2"], review.CurrentSettings.Focus.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void No_faces_offers_to_continue()
+    {
+        var tiles = new List<PhotoTileViewModel> { Tile(0), Tile(1) };
+        var (review, people) = Create(tiles);
+
+        people.Open(tiles);
+        people.ContinueCommand.Execute(null);
+
+        Assert.False(people.HasCandidates);
+        Assert.False(people.IsOpen);
+        Assert.Empty(review.CurrentSettings.Focus);
+    }
+
+    [Fact]
+    public void Choosing_people_reevaluates_without_reanalysis()
+    {
+        // Misafirin (damat görünümlü) gözü kapalı: odak yokken işaretlenir, yalnız gelin seçilince işaretlenmez.
+        var tiles = new List<PhotoTileViewModel> { Tile(0, Face(Bride), Face(Groom, openness: 0.05, x: 600)), Tile(1, Face(Bride)) };
+        var (review, people) = Create(tiles);
+        var closed = review.Filters.Single(f => f.Reason == CullReason.ClosedEyes);
+        Assert.Equal(1, closed.Count);
+
+        people.Open(tiles);
+        people.Candidates.Single(c => c.Count == 2).IsSelected = true;
+        people.ContinueCommand.Execute(null);
+
+        Assert.Equal(0, review.Filters.Single(f => f.Reason == CullReason.ClosedEyes).Count);
+    }
+
+    [Fact]
+    public void Focus_is_not_saved_with_the_settings()
+    {
+        // Odak çekime özeldir; ayar dosyasına görünüm imzası yazılmaz.
+        var settings = CullSettings.Default with { Focus = [new ImportantPerson("Gelin", Bride)] };
+
+        var json = System.Text.Json.JsonSerializer.Serialize(settings);
+
+        Assert.DoesNotContain("Focus", json, StringComparison.Ordinal);
+    }
+}

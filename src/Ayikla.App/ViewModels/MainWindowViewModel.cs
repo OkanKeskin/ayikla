@@ -51,6 +51,14 @@ public partial class MainWindowViewModel : ObservableObject
         _saveDelay = saveDelay ?? TimeSpan.FromMilliseconds(300);
         Review = new ReviewViewModel(thresholds, log);
         Loupe = new LoupeViewModel(Review, previews ?? NoPreviews.Instance);
+        People = new PeopleViewModel(Review, previews is null ? null : FaceCropLoader(previews));
+        People.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PeopleViewModel.IsOpen))
+            {
+                EscapeCommand.NotifyCanExecuteChanged();
+            }
+        };
         Loupe.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(LoupeViewModel.IsOpen))
@@ -313,7 +321,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Seçili iş akışının kimliği (Aşama 15, <see cref="Workflows"/>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WorkflowTitle))]
+    [NotifyPropertyChangedFor(nameof(WorkflowTitle), nameof(IsPeopleWorkflow))]
     private string _workflow = Workflows.Cull;
 
     /// <summary>Açılış ekranının seçenekleri.</summary>
@@ -338,12 +346,58 @@ public partial class MainWindowViewModel : ObservableObject
             card.IsSelected = card.Option.Id == value;
         }
 
+        // Yüklü klasörde akış değişirse: kişilere geçişte seçim ekranı açılır, ayıklamaya dönüşte odak kalkar.
+        if (HasItems && !_restoring)
+        {
+            if (value == Workflows.People)
+            {
+                People.Open(Tiles);
+            }
+            else
+            {
+                People.IsOpen = false;
+                Review.SetFocus([]);
+            }
+        }
+
         ScheduleSave();
         WorkflowChanged?.Invoke(value);
     }
 
-    /// <summary>İş akışı değişince (kişi seçimi ekranı bunu dinler).</summary>
+    /// <summary>İş akışı değişince.</summary>
     public event Action<string>? WorkflowChanged;
+
+    /// <summary>Kişi seçimi ekranı (Aşama 15, "Önemli kişilere odaklan").</summary>
+    public PeopleViewModel People { get; }
+
+    /// <summary>"Kişiler" akışında, kişi seçilmemişse analiz bitince seçim ekranı açılır.</summary>
+    public void OfferPeople()
+    {
+        if (Workflow == Workflows.People && HasItems && !People.IsOpen && Review.Focus.Count == 0)
+        {
+            People.Open(Tiles);
+        }
+    }
+
+    /// <summary>Üst çubuktaki "Kişiler" düğmesi: seçimi değiştirmek için ekranı yeniden açar.</summary>
+    [RelayCommand]
+    private void ChoosePeople()
+    {
+        if (HasItems)
+        {
+            People.Open(Tiles);
+        }
+    }
+
+    public bool IsPeopleWorkflow => Workflow == Workflows.People;
+
+    private static Func<PhotoItem, OpenCvSharp.Rect, int, CancellationToken, Task<Avalonia.Media.Imaging.Bitmap?>> FaceCropLoader(IPreviewLoader previews) =>
+        async (item, bounds, analysisWidth, ct) =>
+        {
+            var preview = await previews.LoadAsync(item, ct);
+            var jpeg = await Task.Run(() => Ayikla.Imaging.Analysis.FaceCrop.Crop(preview, bounds, analysisWidth, 160), ct);
+            return jpeg is null ? null : new Avalonia.Media.Imaging.Bitmap(new MemoryStream(jpeg));
+        };
 
     /// <summary>Izgara hücresinin küçük resim alanı (px), kaydırıcıdan gelir.</summary>
     [ObservableProperty]
@@ -395,7 +449,11 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEscape))]
     private void Escape()
     {
-        if (Loupe.IsOpen)
+        if (People.IsOpen)
+        {
+            People.SkipCommand.Execute(null);
+        }
+        else if (Loupe.IsOpen)
         {
             Loupe.Close();
         }
@@ -413,7 +471,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private bool CanEscape() => Loupe.IsOpen || Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
+    private bool CanEscape() => People.IsOpen || Loupe.IsOpen || Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
 
     /// <summary>Kopyalama sürerken Esc katmanı kapatmaz: yarım içe aktarma yanlışlıkla kesilmesin (Durdur düğmesi var).</summary>
     private bool CanCloseImport => Import.IsOpen && !Import.IsImporting;
@@ -605,6 +663,8 @@ public partial class MainWindowViewModel : ObservableObject
                 Loupe.Close(); // eski listenin karesi gösterilmesin
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
                 _tilesByPath = Tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
+                People.IsOpen = false;
+                Review.SetFocus([]); // yeni çekim: önceki kişiler geçerli değil
                 Review.Load(Tiles);
                 foreach (var tile in previous)
                 {
@@ -702,6 +762,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             // Analiz sürerken değerlendirme yapılmaz: sonuçlar her bildirimde oynamasın.
             Review.Evaluate();
+            OfferPeople();
         }
     }
 }

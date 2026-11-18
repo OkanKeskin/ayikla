@@ -217,4 +217,82 @@ public class SettingsPersistenceTests
         Assert.Equal(Workflows.People, main.Workflow);
         Assert.Equal([false, true], main.WorkflowCards.Select(c => c.IsSelected));
     }
+
+    private static readonly Ayikla.Core.Analysis.FaceAppearance BrideLook = new([0.9f, 0.1f, 0f, 0f], [0f, 0.1f, 0.9f, 0f], [0.60f, 0.42f]);
+
+    private static List<PhotoTileViewModel> AnalyzedTiles()
+    {
+        var tiles = new List<PhotoTileViewModel>();
+        for (var i = 0; i < 2; i++)
+        {
+            var tile = new PhotoTileViewModel(new PhotoItem($@"C:\cekim\k{i}.NEF", null), new NoThumbnails());
+            var frame = new FrameAnalysis(
+                new SharpnessResult(500, Enumerable.Repeat(500.0, 36).ToArray(), 6, null, 0, 0, BlurKind.Defocus),
+                new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None),
+                (ulong)(i + 1) * 0x9E3779B97F4A7C15UL, 1024, 683,
+                [new FaceAnalysis(new OpenCvSharp.Rect(300, 150, 120, 156), new EyeResult(0.8, []), BrideLook)]);
+            tile.ApplyAnalysis(new PhotoAnalysis(new FileStamp(tile.Item.PrimaryPath, 1, 1), frame), PhotoMetadata.Empty, null);
+            tiles.Add(tile);
+        }
+
+        return tiles;
+    }
+
+    private static MainWindowViewModel Loaded(string workflow)
+    {
+        var main = Create(new MemoryStore(AppSettings.Default with { Workflow = workflow }));
+        var tiles = AnalyzedTiles();
+        main.Tiles = tiles;
+        main.Review.Load(tiles);
+        main.Review.Evaluate();
+        return main;
+    }
+
+    [Fact]
+    public void People_workflow_offers_the_people_screen_after_analysis()
+    {
+        var main = Loaded(Workflows.People);
+
+        main.OfferPeople();
+
+        Assert.True(main.People.IsOpen);
+        Assert.Single(main.People.Candidates);
+    }
+
+    [Fact]
+    public void Cull_workflow_does_not_offer_the_people_screen()
+    {
+        var main = Loaded(Workflows.Cull);
+
+        main.OfferPeople();
+
+        Assert.False(main.People.IsOpen);
+    }
+
+    [Fact]
+    public void Switching_workflow_on_a_loaded_folder_opens_people_or_clears_focus()
+    {
+        var main = Loaded(Workflows.Cull);
+
+        main.ChooseWorkflowCommand.Execute(Workflows.People);
+        Assert.True(main.People.IsOpen);
+        main.People.Candidates[0].IsSelected = true;
+        main.People.ContinueCommand.Execute(null);
+        Assert.Single(main.Review.Focus);
+
+        main.ChooseWorkflowCommand.Execute(Workflows.Cull);
+        Assert.Empty(main.Review.Focus);
+    }
+
+    [Fact]
+    public void Escape_closes_the_people_screen_without_choosing()
+    {
+        var main = Loaded(Workflows.People);
+        main.OfferPeople();
+
+        Assert.True(main.HandleKey(Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+
+        Assert.False(main.People.IsOpen);
+        Assert.Empty(main.Review.Focus);
+    }
 }

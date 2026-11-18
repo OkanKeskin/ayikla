@@ -565,6 +565,19 @@ public sealed partial class ReviewViewModel : ObservableObject
     partial void OnSegmentGapMinutesChanged(decimal? value) => ApplySettings();
 
     /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
+    private IReadOnlyList<ImportantPerson> _focus = [];
+
+    /// <summary>Önemli kişiler (Aşama 15); seçim değişince yeniden analiz olmadan eşik motoru yeniden çalışır.</summary>
+    public IReadOnlyList<ImportantPerson> Focus => _focus;
+
+    public void SetFocus(IReadOnlyList<ImportantPerson> people)
+    {
+        ArgumentNullException.ThrowIfNull(people);
+        _focus = people;
+        OnPropertyChanged(nameof(Focus));
+        ApplySettings();
+    }
+
     private void ApplySettings()
     {
         var minutes = (double)Math.Clamp(SegmentGapMinutes ?? 15, 1, 240);
@@ -576,6 +589,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         {
             ClosedEyes = new CategorySettings(ClosedEyesEnabled, ToSensitivity(ClosedEyesSensitivity)),
             SimilarEnabled = SimilarEnabled,
+            Focus = _focus,
         };
 
         if (settings == _settings)

@@ -23,6 +23,7 @@ public sealed record CullSettings(CategorySettings Blurry, CategorySettings Dark
     /// Önemli kişiler (Aşama 15): boş değilse göz kapalı kuralları ve serideki önerilen kare yalnız bunlarla eşleşen yüzlere
     /// bakar. Boş = bugünkü davranış.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore] // çekime özel: ayar dosyasına yazılmaz
     public IReadOnlyList<ImportantPerson> Focus { get; init; } = [];
 
     public static CullSettings Default { get; } = new(

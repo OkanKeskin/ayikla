@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Ayikla.App.Controls"
+             xmlns:vm="using:Ayikla.App.ViewModels"
+             x:Class="Ayikla.App.Views.PeopleView"
+             x:DataType="vm:PeopleViewModel">
+
+  <!-- Kişi seçimi (Aşama 15): karelerde görünen kişiler, en sık görünen başta; seçilenlere odaklanılır -->
+  <Border Classes="overlay" Classes.open="{Binding IsOpen}" Background="{StaticResource BackgroundBrush}">
+    <Grid Classes="stage" RowDefinitions="Auto,Auto,*,Auto" Margin="24,16,24,16">
+
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
+        <c:LucideIcon Data="{StaticResource IconUsers}" Width="22" Height="22" Foreground="{StaticResource AccentBrush}" />
+        <TextBlock Classes="title" Text="Önemli kişileri seçin" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <TextBlock Grid.Row="1" Classes="secondary" Text="{Binding Hint}" TextWrapping="Wrap" Margin="0,8,0,16" MaxWidth="900"
+                 HorizontalAlignment="Left" />
+
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding Candidates}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PersonCandidate">
+              <Border Classes="person" Classes.selected="{Binding IsSelected}" Width="176" Margin="0,0,12,12">
+                <StackPanel Spacing="8">
+                  <Button Classes="person-face" Command="{Binding ToggleCommand}" AutomationProperties.Name="{Binding CountText}">
+                    <Panel Width="152" Height="152">
+                      <Border Background="{StaticResource SurfaceBrush}" CornerRadius="6" />
+                      <c:LucideIcon Data="{StaticResource IconUsers}" Width="40" Height="40"
+                                    Foreground="{StaticResource SecondaryTextBrush}"
+                                    IsVisible="{Binding Crop, Converter={x:Static ObjectConverters.IsNull}}" />
+                      <Image Source="{Binding Crop}" Stretch="UniformToFill" />
+                      <Border Classes="person-check" IsVisible="{Binding IsSelected}"
+                              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
+                        <c:LucideIcon Data="{StaticResource IconCheck}" Width="14" Height="14" />
+                      </Border>
+                    </Panel>
+                  </Button>
+                  <TextBlock Classes="secondary" FontSize="12" Text="{Binding CountText}" />
+                  <TextBox Text="{Binding Name}" Watermark="Ad (ör. Gelin)" IsEnabled="{Binding IsSelected}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
+        <Button Content="Kişi seçmeden devam" Command="{Binding SkipCommand}" ToolTip.Tip="Tüm kişiler değerlendirilir (Esc)" />
+        <Button Classes="accent" Content="Devam" Command="{Binding ContinueCommand}" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>
