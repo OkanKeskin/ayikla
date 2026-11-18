@@ -63,6 +63,31 @@ public static class WeddingShoot
         ["DSC_4618.JPG"] = [new(new(0.070, 0.388), new(0.126, 0.390), EyeMark.Unsure)],
     };
 
+    /// <summary>Elle seçilmiş net kareler (Aşama 11): bulanık karelerin gerçek çekimdeki gibi değerlendirildiği referans.</summary>
+    public static IReadOnlyList<string> SharpFiles { get; } =
+    [
+        "DSC01435.JPG", "DSC01509.JPG", "DSC01532.JPG", "DSC02319.JPG", "DSC02694.JPG", "DSC03268.JPG", "DSC03269.JPG",
+        "DSC03301.JPG", "DSC03305.JPG", "DSC03315.JPG", "DSC03358.JPG", "DSC07340.JPG", "DSC08682.JPG", "DSC08708.JPG",
+        "DSC08881.JPG", "DSC08888.JPG", "DSC08889.JPG", "DSC08934.JPG", "DSC08935.JPG", "DSC08962.JPG", "DSC08963.JPG",
+        "DSC09165.JPG", "DSC09451.JPG", "DSC09453.JPG", "DSC09455.JPG", "DSC09457.JPG", "DSC09459.JPG",
+    ];
+
+    /// <summary>Açıkça bulanık kareler (odak kaçmış ya da hareket); arka plan odaklı / bilinçli hareketli kareler dahil değil.</summary>
+    public static IReadOnlyList<string> BlurryFiles { get; } = ["DSC02340.JPG", "DSC02800.JPG", "DSC08710.JPG", "DSC09224.JPG", "DSC09657.JPG"];
+
+    /// <summary>Kare, kendisi hariç net kareler referansına eklenip değerlendirilir; yalnız onun bulguları döner.</summary>
+    public static IReadOnlyList<Finding> FindingsAgainstSharp(string file, CullSettings settings)
+    {
+        var analyses = Analyses.Value;
+        var frame = analyses.Single(a => Path.GetFileName(a.Path) == file);
+        var metrics = analyses
+            .Where(a => SharpFiles.Contains(Path.GetFileName(a.Path)) && a.Path != frame.Path)
+            .Append(frame)
+            .Select(a => a.Metrics with { CaptureTime = null })
+            .ToList();
+        return new ThresholdEngine().Run(metrics, settings).Verdicts.SingleOrDefault(v => v.Path == frame.Path)?.Findings ?? [];
+    }
+
     public static WeddingReport Evaluate(CullSettings settings)
     {
         var analyses = Analyses.Value;

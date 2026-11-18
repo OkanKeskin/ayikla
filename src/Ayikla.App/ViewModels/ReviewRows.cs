@@ -32,8 +32,13 @@ public sealed partial class ReviewHeaderRow : ReviewRow
 
     public string Title => $"{TitleOf(Kind)} ({Count.ToString("N0", Turkish)})";
 
-    /// <summary>Grubun altında gösterilen bilgi metni (göz için bilinen sınırlamalar, Bölüm 5.5.5).</summary>
-    public string? InfoText => Kind == ReviewGroupKind.ClosedEyes ? ReviewViewModel.EyeLimitationsText : null;
+    /// <summary>Grubun altında gösterilen bilgi metni (göz için bilinen sınırlamalar, Bölüm 5.5.5; bulanık için göreceli eşik).</summary>
+    public string? InfoText => Kind switch
+    {
+        ReviewGroupKind.ClosedEyes => ReviewViewModel.EyeLimitationsText,
+        ReviewGroupKind.Blurry => ReviewViewModel.RelativeLimitationsText,
+        _ => null,
+    };
 
     public bool HasInfo => InfoText is not null && IsExpanded;
 

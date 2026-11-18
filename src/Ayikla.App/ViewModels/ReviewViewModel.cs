@@ -279,6 +279,14 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private bool CanApply() => _session.RejectedCount > 0 || (ActionMode == ActionMode.TagXmp && _session.RecommendedCount > 0);
 
+    /// <summary>
+    /// Göreceli eşiğin bilinen sınırı (Bölüm 6, Aşama 11): bulanık grubunda ve ayarlarda gösterilir. Kullanıcının düğün setinde
+    /// bulanık kareler net kareler arasında Orta'da yakalanıyor, farklı çekimlerden seçilmiş karışık klasörde yakalanmıyordu.
+    /// </summary>
+    public const string RelativeLimitationsText =
+        "Eşikler her bölümün kendi karelerine göre hesaplanır: bir karenin bulanık sayılması aynı çekimdeki diğer karelere " +
+        "bağlıdır. Farklı çekimlerden seçilmiş ya da çoğu sorunlu karelerden oluşan bir klasörde sorunlu kareler daha az işaretlenir.";
+
     /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
     public const string EyeLimitationsText =
         "Göz tespiti kural tabanlıdır; sonuçlar \"olası\"dır ve tek başına eleme sebebi sayılmaz. Güneş gözlüğü, profil yüz, " +

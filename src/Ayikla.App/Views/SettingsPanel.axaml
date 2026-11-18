@@ -107,6 +107,7 @@
                  FontSize="12"
                  TextWrapping="Wrap"
                  Text="Çekim zamanları arasında bu süreden uzun boşluk yeni bir bölüm başlatır. Her bölüm kendi içinde değerlendirilir." />
+      <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{x:Static vm:ReviewViewModel.RelativeLimitationsText}" />
     </StackPanel>
 
     <Border Height="1" Background="{StaticResource BorderBrush}" />

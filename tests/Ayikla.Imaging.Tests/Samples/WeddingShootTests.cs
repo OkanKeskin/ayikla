@@ -49,4 +49,27 @@ public class WeddingShootTests
         var median = open[open.Count / 2];
         Assert.True(closed.Average() < 0.5 * median, $"kapalı ort. {closed.Average():F2}, açık medyan {median:F2}");
     }
+
+    [WeddingShootFact]
+    public void Blurry_frames_are_caught_among_sharp_frames()
+    {
+        // Aşama 11: gerçek çekimde bulanık kare net karelerin arasındadır. Her bulanık kare net kareler referansına eklenince
+        // Orta'da yakalanır. Klasör tek başına (farklı düğünlerden, çoğu sorunlu) değerlendirilince yalnız 09657 yakalanıyor:
+        // göreceli eşiğin bilinen sınırı.
+        var missed = WeddingShoot.BlurryFiles
+            .Where(f => !WeddingShoot.FindingsAgainstSharp(f, CullSettings.Default).Any(x => x.Reason == CullReason.Blurry))
+            .ToList();
+
+        Assert.Empty(missed);
+    }
+
+    [WeddingShootFact]
+    public void Sharp_frames_are_not_flagged_blurry_among_sharp_frames()
+    {
+        var flagged = WeddingShoot.SharpFiles
+            .Where(f => WeddingShoot.FindingsAgainstSharp(f, CullSettings.Default).Any(x => x.Reason == CullReason.Blurry))
+            .ToList();
+
+        Assert.Empty(flagged);
+    }
 }

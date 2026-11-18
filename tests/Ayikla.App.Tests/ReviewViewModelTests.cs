@@ -35,4 +35,15 @@ public class ReviewViewModelTests
         Assert.False(review.Filters.Single(f => f.Reason == CullReason.Blurry).IsSelected);
         Assert.Equal(next, review.VisibleTiles);
     }
+
+    [Fact]
+    public void Blurry_group_explains_the_relative_threshold_limit()
+    {
+        // Aşama 11: eşikler bölümün kendi karelerine göre hesaplanır. Farklı çekimlerden seçilmiş, çoğu sorunlu karelerden
+        // oluşan bir klasörde bulanık kareler az işaretlenir (düğün seti: tek başına 1, net kareler arasında 5).
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+
+        Assert.Equal(ReviewViewModel.RelativeLimitationsText, new ReviewHeaderRow(review, ReviewGroupKind.Blurry, 3, true).InfoText);
+        Assert.Contains("Farklı çekimlerden", ReviewViewModel.RelativeLimitationsText, StringComparison.Ordinal);
+    }
 }
