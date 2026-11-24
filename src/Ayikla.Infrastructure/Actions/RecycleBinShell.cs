@@ -16,7 +16,6 @@ internal static class RecycleBinShell
     private const uint ShcontfNonFolders = 0x40;
     private const uint ShgdnForParsing = 0x8000;
     private const uint CmfNormal = 0;
-    private const uint CmicMaskFlagNoUi = 0x400;
     private const int StrRetSize = 272; // STRRET (x64: 4 + hizalama + 260), fazlası zararsız
 
     private static readonly Guid ShellFolderId = new("000214E6-0000-0000-C000-000000000046");
@@ -83,10 +82,11 @@ internal static class RecycleBinShell
             }
 
             verb = Marshal.StringToHGlobalAnsi("undelete");
+            // Pencere bastırılmaz (CMIC_MASK_FLAG_NO_UI yok): denemede bayrakla dolu özgün yoldaki dosyanın üzerine sessizce
+            // yazıldı. Dolu yollar çağırandan önce elenir; arada biri yeniden oluşursa Windows sorar, üzerine yazmaz.
             var invoke = new CmInvokeCommandInfo
             {
                 cbSize = Marshal.SizeOf<CmInvokeCommandInfo>(),
-                fMask = CmicMaskFlagNoUi,
                 lpVerb = verb,
                 nShow = 1,
             };

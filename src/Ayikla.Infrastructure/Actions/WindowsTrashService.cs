@@ -82,8 +82,24 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         var recycled = new string?[receipts.Count];
         var bins = new Dictionary<string, List<BinEntry>>(StringComparer.OrdinalIgnoreCase);
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var k = 0; k < receipts.Count; k++)
         {
+            // Son inceleme (kural 3): kabuk, dolu özgün yolda yeni dosyanın üzerine yazabiliyor (denendi). Dolu yol ve aynı
+            // yola ikinci öğe kabuğa hiç gitmez.
+            var original = receipts[k].OriginalPath;
+            if (File.Exists(original) || Directory.Exists(original))
+            {
+                errors[k] = "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
+                continue;
+            }
+
+            if (!targets.Add(original))
+            {
+                errors[k] = "Aynı konuma ikinci bir öğe geri yüklenmez; öğe çöpte kaldı.";
+                continue;
+            }
+
             recycled[k] = FindRecycled(receipts[k], bins, taken);
             if (recycled[k] is null)
             {
@@ -130,8 +146,10 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
                 {
                     errors[k] = $"Çöp kutusundan geri yüklenemedi: {failure}";
                 }
-                else if (!File.Exists(receipts[k].OriginalPath) && !Directory.Exists(receipts[k].OriginalPath))
+                else if ((!File.Exists(receipts[k].OriginalPath) && !Directory.Exists(receipts[k].OriginalPath))
+                    || File.Exists(item) || Directory.Exists(item))
                 {
+                    // Geri yüklendi sayılmak için özgün yerde olmalı ve çöpten çıkmış olmalı.
                     errors[k] = "Çöp kutusundan geri yükleme tamamlanmadı.";
                 }
             }

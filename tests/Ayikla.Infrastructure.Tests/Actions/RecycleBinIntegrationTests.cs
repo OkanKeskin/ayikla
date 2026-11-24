@@ -88,4 +88,26 @@ public sealed class RecycleBinIntegrationTests(ITestOutputHelper output) : IDisp
         Assert.All(errors, Assert.Null);
         Assert.All(files, f => Assert.True(File.Exists(f), f));
     }
+
+    [RecycleBinFact]
+    [SupportedOSPlatform("windows")]
+    public void Restore_never_overwrites_a_file_recreated_at_the_original_path()
+    {
+        // Aşama 22 son inceleme: pencere göstermeyen toplu geri yükleme denemede yeni dosyanın üzerine yazdı.
+        var path = Path.Combine(_dir, $"ayikla-cakisma-{Guid.NewGuid():N}.CR2");
+        File.WriteAllText(path, "eski");
+        Ayikla.Core.Actions.ITrashService trash = new WindowsTrashService();
+        var receipt = trash.MoveToTrash(path);
+        File.WriteAllText(path, "yeni");
+
+        var errors = trash.RestoreAll([receipt]);
+
+        Assert.Equal("Özgün konumda artık başka bir dosya var; geri yüklenmedi.", Assert.Single(errors));
+        Assert.Equal("yeni", File.ReadAllText(path));
+
+        // Çöpte kalan öğe geri yüklenir: test çöpte iz bırakmaz.
+        File.Move(path, path + ".yeni");
+        Assert.Null(trash.RestoreAll([receipt])[0]);
+        Assert.Equal("eski", File.ReadAllText(path));
+    }
 }
