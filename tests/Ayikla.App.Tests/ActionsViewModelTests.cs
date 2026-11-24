@@ -111,7 +111,8 @@ public class ActionsViewModelTests
         await actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder);
 
         Assert.NotNull(report);
-        Assert.Equal("2 fotoğraf _Elenenler klasörüne taşındı · 1 hata", report!.Value.Summary);
+        // Son inceleme (Aşama 20): bu cümle pencereye gömülüydü, içe aktarma raporunda da çıkıyordu.
+        Assert.Equal("2 fotoğraf _Elenenler klasörüne taşındı · 1 hata. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:", report!.Value.Summary);
         Assert.Equal(["x.CR3: kilitli"], report.Value.Lines);
     }
 

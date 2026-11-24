@@ -66,6 +66,21 @@ public class CardImportServiceTests : ActionTestBase
         }
     }
 
+    /// <summary>Meta veri okunurken kart çıkarılır: dosya kaybolur, okuma null döner (MetadataReader G/Ç hatasında).</summary>
+    private sealed class PulledWhileReading(string file, string elsewhere) : IMetadataReader
+    {
+        public PhotoMetadata? Read(string path)
+        {
+            if (string.Equals(path, file, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+            {
+                File.Move(file, elsewhere);
+                return null;
+            }
+
+            return PhotoMetadata.Empty;
+        }
+    }
+
     private sealed class ListProgress : IProgress<ImportProgress>
     {
         public List<ImportProgress> Reports { get; } = [];
@@ -393,6 +408,64 @@ public class CardImportServiceTests : ActionTestBase
         Assert.Equal("Kartta bulunamadı; kart çıkarılmış olabilir.", failure.Message);
         Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
         Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
+    }
+
+    [Fact]
+    public async Task Card_pulled_while_reading_the_date_creates_no_1601_folder()
+    {
+        // Son inceleme: File.Exists ile meta veri okuması arasında kart çıkarılırsa tarih yine 1601-01-01 oluyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        var gone = Path.Combine(_card, "IMG_0002.CR3");
+        var importer = new CardImportService(
+            new FileDiscoveryService(), new PulledWhileReading(gone, Path.Combine(Root, "çıkarıldı.CR3")), new FileCopier(), Trash, NullAppLog.Instance);
+
+        var result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        Assert.Equal("Kartta bulunamadı; kart çıkarılmış olabilir.", Assert.Single(result.Failures).Message);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
+    }
+
+    [Fact]
+    public async Task Day_with_only_unreadable_files_gets_no_folder()
+    {
+        // Son inceleme: hiçbir dosyası kopyalanamayan gün için de boş klasör açılıp analize gönderiliyordu.
+        OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        var bad = Path.Combine(_card, "IMG_0002.CR3");
+
+        ImportResult result;
+        using (new FileStream(bad, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = await Importer().ImportAsync([_card], _archive, null, CancellationToken.None);
+        }
+
+        Assert.Equal(bad, Assert.Single(result.Failures).Source);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Target_folder_error_fails_that_file_and_keeps_the_rest()
+    {
+        // Son inceleme: hedefte gün klasörü açılamazsa (aynı adlı dosya, NAS koptu, izin) tüm içe aktarma duruyor,
+        // kopyalananlar açılmıyor ve hata listesi kayboluyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        Directory.CreateDirectory(_archive);
+        File.WriteAllText(Archive("2026-06-14"), "klasör değil");
+
+        var result = await Importer().ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(Path.Combine(_card, "IMG_0002.CR3"), failure.Source);
+        Assert.StartsWith("Hedef klasör açılamadı: ", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
         Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
     }
 }

@@ -52,7 +52,6 @@ public sealed class CardImportService(
         var watch = Stopwatch.StartNew();
         var all = found.Items.SelectMany(i => i.Files).ToList();
         var state = new State(all.Count, all.Sum(LengthOf), watch, progress);
-        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
@@ -62,7 +61,7 @@ public sealed class CardImportService(
 
                 // Aşama 20: kart çıkarıldıysa tarih 1601-01-01 okunur ve arşivde boş klasör açılırdı.
                 var dated = File.Exists(item.PrimaryPath) ? item.PrimaryPath : item.Files.FirstOrDefault(File.Exists);
-                if (dated is null)
+                if ((dated is null ? null : CaptureDay(dated)) is not { } day)
                 {
                     foreach (var file in item.Files)
                     {
@@ -75,9 +74,9 @@ public sealed class CardImportService(
                     continue;
                 }
 
-                var folder = Path.Combine(targetRoot, CaptureDay(dated).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                Directory.CreateDirectory(folder);
-                folders.Add(folder);
+                // Klasör ilk dosya oraya kopyalanırken açılır (ImportFileCoreAsync): hiçbir dosyası okunamayan gün için
+                // arşivde boş klasör açılıp analize gönderilmesin.
+                var folder = Path.Combine(targetRoot, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
                 foreach (var file in item.Files)
                 {
@@ -93,7 +92,7 @@ public sealed class CardImportService(
         }
 
         log.Info($"İçe aktarma: {state.Copied} kopyalandı, {state.Skipped} atlandı, {state.Failures.Count} hata, {state.Bytes / 1048576.0:F1} MB, {watch.Elapsed.TotalSeconds:F1} sn");
-        return new ImportResult(folders.ToList(), state.Copied, state.Skipped, state.Failures, state.Cancelled);
+        return new ImportResult(state.Folders.ToList(), state.Copied, state.Skipped, state.Failures, state.Cancelled);
     }
 
     private static long LengthOf(string path)
@@ -108,8 +107,18 @@ public sealed class CardImportService(
         }
     }
 
-    private DateTime CaptureDay(string path) =>
-        (metadata.Read(path)?.CaptureTime ?? File.GetLastWriteTime(path)).Date;
+    /// <summary>Çekim günü; dosya artık yoksa (okuma sırasında kart çıkarıldı) null.</summary>
+    private DateTime? CaptureDay(string path)
+    {
+        if (metadata.Read(path)?.CaptureTime is { } taken)
+        {
+            return taken.Date;
+        }
+
+        // Var olmayan dosya için GetLastWriteTime hata vermez, 1601-01-01 (yerel saatle) döner.
+        var modified = File.GetLastWriteTime(path);
+        return modified == DateTime.FromFileTime(0) ? null : modified.Date;
+    }
 
     private async Task ImportFileAsync(string source, string folder, State state, CancellationToken ct)
     {
@@ -139,10 +148,25 @@ public sealed class CardImportService(
             return;
         }
 
-        var index = state.IndexOf(folder);
+        // Son inceleme (Aşama 20): hedef tarafı hatası (aynı adlı dosya, NAS koptu, izin) yalnız bu dosyayı düşürür;
+        // tüm içe aktarma durup kopyalananlar ve hata listesi kaybolmaz.
+        FolderIndex index;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            index = state.IndexOf(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warn($"{folder}: hedef klasör açılamadı.", ex);
+            state.Failures.Add(new ImportFailure(source, $"Hedef klasör açılamadı: {ex.Message}"));
+            return;
+        }
+
         if (await AlreadyThereAsync(index, length, sourceHash, ct).ConfigureAwait(false))
         {
             state.Skipped++;
+            state.Folders.Add(folder);
             return;
         }
 
@@ -159,6 +183,7 @@ public sealed class CardImportService(
                     File.Move(temp, destination);
                     index.Add(length, destination, sourceHash); // hash'i biliniyor: bir daha okunmaz
                     state.Copied++;
+                    state.Folders.Add(folder);
                     return;
                 }
 
@@ -302,6 +327,9 @@ public sealed class CardImportService(
         public bool Cancelled { get; set; }
 
         public List<ImportFailure> Failures { get; } = [];
+
+        /// <summary>En az bir dosyanın kopyalandığı ya da zaten bulunduğu gün klasörleri (analize gönderilir).</summary>
+        public SortedSet<string> Folders { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<string, FolderIndex> _indexes = new(StringComparer.OrdinalIgnoreCase);
 
