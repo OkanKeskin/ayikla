@@ -99,19 +99,19 @@ public sealed partial class ReviewViewModel : ObservableObject
     // Ten maskesi eşikleri (Bölüm 5.4: "ayarlardan değiştirilebilir olmalı"). Yüz / göz sonuçları analiz sırasında
     // üretildiği için değişiklik uygulama yeniden açıldığında geçerli olur (önbellek anahtarı değişir, yeniden analiz).
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart), nameof(SkinRangeError), nameof(HasSkinRangeError))]
     private int _skinCrMin = 133;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart), nameof(SkinRangeError), nameof(HasSkinRangeError))]
     private int _skinCrMax = 173;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart), nameof(SkinRangeError), nameof(HasSkinRangeError))]
     private int _skinCbMin = 77;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart))]
+    [NotifyPropertyChangedFor(nameof(FaceOptions), nameof(SkinChangedSinceStart), nameof(SkinRangeError), nameof(HasSkinRangeError))]
     private int _skinCbMax = 127;
 
     [ObservableProperty]
@@ -132,14 +132,39 @@ public sealed partial class ReviewViewModel : ObservableObject
     public bool HasRows => Rows.Count > 0;
 
     /// <summary>Ayarlardaki ten maskesi alanlarından kurulan yüz seçenekleri (kaydedilen değer).</summary>
+    /// <remarks>Ters aralık (alt &gt; üst, Aşama 19) kaydedilmez: o eksende açılıştaki aralık kalır.</remarks>
     public FaceDetectionOptions FaceOptions => _startupFace with
     {
-        CrMin = SkinCrMin,
-        CrMax = SkinCrMax,
-        CbMin = SkinCbMin,
-        CbMax = SkinCbMax,
+        CrMin = SkinCrMin <= SkinCrMax ? SkinCrMin : _startupFace.CrMin,
+        CrMax = SkinCrMin <= SkinCrMax ? SkinCrMax : _startupFace.CrMax,
+        CbMin = SkinCbMin <= SkinCbMax ? SkinCbMin : _startupFace.CbMin,
+        CbMax = SkinCbMin <= SkinCbMax ? SkinCbMax : _startupFace.CbMax,
         YMin = SkinYMin,
     };
+
+    /// <summary>Ten aralığında alt sınır üst sınırdan büyükse ayarlarda gösterilen uyarı; geçerliyse null.</summary>
+    public string? SkinRangeError
+    {
+        get
+        {
+            var axes = new List<string>(2);
+            if (SkinCrMin > SkinCrMax)
+            {
+                axes.Add("Cr");
+            }
+
+            if (SkinCbMin > SkinCbMax)
+            {
+                axes.Add("Cb");
+            }
+
+            return axes.Count == 0
+                ? null
+                : $"{string.Join(" ve ", axes)}: alt sınır üst sınırdan büyük. Düzeltilene kadar açılıştaki aralık kullanılır.";
+        }
+    }
+
+    public bool HasSkinRangeError => SkinRangeError is not null;
 
     /// <summary>Ten maskesi açılıştakinden farklı: "yeniden açınca geçerli olur" notu gösterilir.</summary>
     public bool SkinChangedSinceStart => FaceOptions != _startupFace;

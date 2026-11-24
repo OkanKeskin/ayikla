@@ -184,6 +184,26 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public void Reversed_skin_range_is_reported_and_not_saved()
+    {
+        // Aşama 19: alt > üst girilince uyarı görünür; kaydedilen değer o eksende açılıştaki aralıktır (maske boşalmaz).
+        var main = Create(new MemoryStore(Stored));
+
+        main.Review.SkinCbMin = 130;
+
+        Assert.True(main.Review.HasSkinRangeError);
+        Assert.Contains("Cb", main.Review.SkinRangeError, StringComparison.Ordinal);
+        Assert.Equal((77, 127), (main.Review.FaceOptions.CbMin, main.Review.FaceOptions.CbMax));
+        Assert.Equal(140, main.Review.FaceOptions.CrMin); // doğru eksen etkilenmez
+
+        main.Review.SkinCbMax = 140;
+
+        Assert.False(main.Review.HasSkinRangeError);
+        Assert.Null(main.Review.SkinRangeError);
+        Assert.Equal((130, 140), (main.Review.FaceOptions.CbMin, main.Review.FaceOptions.CbMax));
+    }
+
+    [Fact]
     public void Start_lists_both_workflows_and_defaults_to_cull()
     {
         // Aşama 15: açılışta iki iş akışı; liste genişletilebilir (yeni seçenek = Workflows.All'a yeni kayıt).

@@ -38,8 +38,16 @@ public sealed record AppSettings(
     {
         var defaults = Default.Cull;
         var cull = Cull ?? defaults;
+        // Aşama 19: ters aralık (alt > üst) ten maskesini boşaltırdı; o eksen varsayılana döner.
         var face = Face is { } stored
-            ? Default.Face with { CrMin = stored.CrMin, CrMax = stored.CrMax, CbMin = stored.CbMin, CbMax = stored.CbMax, YMin = stored.YMin }
+            ? Default.Face with
+            {
+                CrMin = stored.CrMin <= stored.CrMax ? stored.CrMin : Default.Face.CrMin,
+                CrMax = stored.CrMin <= stored.CrMax ? stored.CrMax : Default.Face.CrMax,
+                CbMin = stored.CbMin <= stored.CbMax ? stored.CbMin : Default.Face.CbMin,
+                CbMax = stored.CbMin <= stored.CbMax ? stored.CbMax : Default.Face.CbMax,
+                YMin = stored.YMin,
+            }
             : Default.Face;
         return this with
         {
