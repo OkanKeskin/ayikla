@@ -25,6 +25,13 @@ public sealed partial class ActionsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
     private bool _canUndo;
 
+    /// <summary>İçe aktarma ekranı açık: geri alma düğmesi de çalışmaz (kısayollar zaten kapalı).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
+    private bool _isImportOpen;
+
+    private IReadOnlyList<string> _folders = [];
+
     /// <summary>Son işlemin sonucu ("143 fotoğraf _Elenenler klasörüne taşındı · 2 hata").</summary>
     [ObservableProperty]
     private string? _message;
@@ -33,6 +40,17 @@ public sealed partial class ActionsViewModel : ObservableObject
     {
         _actions = actions;
         _log = log;
+        RefreshUndo();
+    }
+
+    /// <summary>
+    /// Açık klasörler (Aşama 18): geri alma yalnız bunlardaki son işlemi alır; başka klasördeki işlem sessizce geri
+    /// alınmaz. Klasör açık değilse (uygulama yeni açıldı) en son işlem.
+    /// </summary>
+    public void SetFolders(IReadOnlyList<string> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        _folders = folders;
         RefreshUndo();
     }
 
@@ -96,7 +114,7 @@ public sealed partial class ActionsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunUndo))]
     private async Task UndoAsync()
     {
-        if (_actions.LastUndoable() is not { } journal)
+        if (_actions.LastUndoable(_folders) is not { } journal)
         {
             RefreshUndo();
             return;
@@ -120,16 +138,18 @@ public sealed partial class ActionsViewModel : ObservableObject
             IsBusy = false;
         }
 
-        Message = $"Son işlem geri alındı ({N(result.Restored)} dosya){Errors(result.Failures.Count)}";
+        var folder = Path.GetFileName(journal.Folder ?? string.Empty);
+        var where = folder.Length > 0 ? $"{folder} klasörü, " : string.Empty;
+        Message = $"Son işlem geri alındı ({where}{N(result.Restored)} dosya){Errors(result.Failures.Count)}";
         _log.Info(Message);
         RefreshUndo();
         Undone?.Invoke(journal.Mode);
         await ReportFailuresAsync(result.Failures);
     }
 
-    private bool CanRunUndo() => CanUndo && !IsBusy;
+    private bool CanRunUndo() => CanUndo && !IsBusy && !IsImportOpen;
 
-    private void RefreshUndo() => CanUndo = _actions.LastUndoable() is not null;
+    private void RefreshUndo() => CanUndo = _actions.LastUndoable(_folders) is not null;
 
     private static string Done(ActionMode mode) => mode switch
     {

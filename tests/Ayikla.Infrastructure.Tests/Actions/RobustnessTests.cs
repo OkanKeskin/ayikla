@@ -38,7 +38,7 @@ public class RobustnessTests : ActionTestBase
         Assert.False(File.Exists(In("IMG_0001.xmp")));
         var aside = Assert.Single(Directory.GetFiles(Shoot, "IMG_0001.xmp.*"));
         Assert.Contains("xmp:Label=\"Red\"", File.ReadAllText(aside)); // bizim yazdığımız, silinmedi
-        Assert.Null(service.LastUndoable());
+        Assert.Null(service.LastUndoable([]));
     }
 
     [Fact]

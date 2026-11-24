@@ -41,7 +41,26 @@ public class FileActionServiceTests : ActionTestBase
         Assert.Equal(xmp, File.ReadAllBytes(In("IMG_0001.xmp")));
         Assert.Equal(keep, File.ReadAllBytes(In("IMG_0002.CR2")));
         Assert.Empty(Directory.GetFiles(In(AppConstants.RejectFolderName)));
-        Assert.Null(service.LastUndoable());
+        Assert.Null(service.LastUndoable([]));
+    }
+
+    [Fact]
+    public async Task Last_undoable_is_limited_to_the_open_folders()
+    {
+        // Aşama 18: B klasörü açıkken Ctrl+Z, A klasöründeki daha yeni işlemi geri almamalı.
+        Directory.CreateDirectory(In("A"));
+        Directory.CreateDirectory(In("B"));
+        Write(Path.Combine("B", "IMG_0002.CR2"));
+        Write(Path.Combine("A", "IMG_0001.CR2"));
+        var service = Service();
+        var inB = await service.ApplyAsync([Reject(new PhotoItem(In("B", "IMG_0002.CR2"), null))], ActionMode.MoveToRejectFolder, None);
+        await Task.Delay(20);
+        var inA = await service.ApplyAsync([Reject(new PhotoItem(In("A", "IMG_0001.CR2"), null))], ActionMode.MoveToRejectFolder, None);
+
+        Assert.Equal(inB.Journal.Id, service.LastUndoable([In("B")])?.Id);
+        Assert.Equal(inA.Journal.Id, service.LastUndoable([In("A")])?.Id);
+        Assert.Equal(inA.Journal.Id, service.LastUndoable([])?.Id); // klasör açık değil: en son işlem
+        Assert.Null(service.LastUndoable([In("C")]));
     }
 
     [Fact]
@@ -262,13 +281,13 @@ public class FileActionServiceTests : ActionTestBase
         var applied = await Service().ApplyAsync([Reject(new PhotoItem(In("IMG_0001.CR2"), null))], ActionMode.MoveToRejectFolder, None);
 
         var restarted = Service(); // uygulama yeniden açıldı: günlük diskten okunur
-        var last = restarted.LastUndoable();
+        var last = restarted.LastUndoable([]);
 
         Assert.NotNull(last);
         Assert.Equal(applied.Journal.Id, last!.Id);
         await restarted.UndoAsync(last, None);
         Assert.True(File.Exists(In("IMG_0001.CR2")));
-        Assert.Null(Service().LastUndoable());
+        Assert.Null(Service().LastUndoable([]));
     }
 
     [Fact]
@@ -278,7 +297,7 @@ public class FileActionServiceTests : ActionTestBase
 
         await service.ApplyAsync([], ActionMode.MoveToRejectFolder, None);
 
-        Assert.Null(service.LastUndoable());
+        Assert.Null(service.LastUndoable([]));
         Assert.False(Directory.Exists(JournalDirectory) && Directory.GetFiles(JournalDirectory).Length > 0);
     }
 }

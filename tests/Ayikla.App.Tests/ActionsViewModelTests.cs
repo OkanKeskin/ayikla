@@ -29,7 +29,7 @@ public class ActionsViewModelTests
             }
 
             Applied.Add((approved, mode));
-            _last = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [new JournalStep(JournalStepKind.Moved, "a", "b", null, null, DateTime.UtcNow)], false);
+            _last = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [new JournalStep(JournalStepKind.Moved, @"C:\Çekim\Düğün\a.CR3", "b", null, null, DateTime.UtcNow)], false);
             return Task.FromResult(new ActionResult(_last, approved.Count, [new ActionFailure("x.CR3", "kilitli")]));
         }
 
@@ -45,7 +45,13 @@ public class ActionsViewModelTests
             return Task.FromResult(new UndoResult(1, []));
         }
 
-        public ActionJournal? LastUndoable() => _last;
+        public IReadOnlyList<string>? LastFolders { get; private set; }
+
+        public ActionJournal? LastUndoable(IReadOnlyList<string> folders)
+        {
+            LastFolders = folders;
+            return _last is not null && _last.IsWithin(folders) ? _last : null;
+        }
     }
 
     private sealed class NoThumbnails : IThumbnailService
@@ -150,7 +156,7 @@ public class ActionsViewModelTests
         Assert.Equal(1, service.Undos);
         Assert.Equal(ActionMode.MoveToTrash, undoneMode);
         Assert.False(actions.CanUndo);
-        Assert.Equal("Son işlem geri alındı (1 dosya)", actions.Message);
+        Assert.Equal("Son işlem geri alındı (Düğün klasörü, 1 dosya)", actions.Message);
     }
 
     [Fact]
@@ -209,5 +215,38 @@ public class ActionsViewModelTests
         review.Evaluate();
 
         Assert.False(review.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Undo_is_limited_to_the_open_folder_and_names_it()
+    {
+        // Aşama 18: başka klasördeki işlem sessizce geri alınmaz; mesaj hangi klasörün geri alındığını söyler.
+        var service = new FakeActions();
+        var actions = new ActionsViewModel(service, NullAppLog.Instance) { Confirm = _ => Task.FromResult(true) };
+        await actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder);
+
+        actions.SetFolders([@"D:\Başka"]);
+        Assert.False(actions.CanUndo);
+
+        actions.SetFolders([@"C:\Çekim\Düğün"]);
+        Assert.True(actions.CanUndo);
+        await actions.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, service.Undos);
+        Assert.Equal([@"C:\Çekim\Düğün"], service.LastFolders);
+        Assert.StartsWith("Son işlem geri alındı (Düğün klasörü, 1 dosya)", actions.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Undo_is_disabled_while_import_is_open()
+    {
+        var service = new FakeActions();
+        var actions = new ActionsViewModel(service, NullAppLog.Instance) { Confirm = _ => Task.FromResult(true) };
+        await actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder);
+        Assert.True(actions.UndoCommand.CanExecute(null));
+
+        actions.IsImportOpen = true;
+
+        Assert.False(actions.UndoCommand.CanExecute(null));
     }
 }

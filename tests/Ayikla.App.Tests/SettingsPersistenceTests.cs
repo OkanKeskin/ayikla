@@ -51,7 +51,7 @@ public class SettingsPersistenceTests
 
         public Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct) => throw new NotSupportedException();
 
-        public ActionJournal? LastUndoable() => null;
+        public ActionJournal? LastUndoable(IReadOnlyList<string> folders) => null;
     }
 
     private sealed class NoImport : ICardImportService

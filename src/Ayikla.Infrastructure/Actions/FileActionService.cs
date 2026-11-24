@@ -36,8 +36,11 @@ public sealed class FileActionService(
         return Task.Run(() => Undo(toUndo), CancellationToken.None);
     }
 
-    public ActionJournal? LastUndoable() =>
-        journal.LoadAll().Where(j => !j.Undone && j.Steps.Count > 0).OrderByDescending(j => j.StartedUtc).FirstOrDefault();
+    public ActionJournal? LastUndoable(IReadOnlyList<string> folders) =>
+        journal.LoadAll()
+            .Where(j => !j.Undone && j.Steps.Count > 0 && j.IsWithin(folders))
+            .OrderByDescending(j => j.StartedUtc)
+            .FirstOrDefault();
 
     private ActionResult Apply(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
     {

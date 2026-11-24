@@ -50,7 +50,30 @@ public sealed record JournalStep(
     DateTime AtUtc);
 
 /// <summary>Bir uygulama işleminin günlüğü (Bölüm 8.3); JSON olarak uygulama veri klasöründe saklanır.</summary>
-public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode, IReadOnlyList<JournalStep> Steps, bool Undone);
+public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode, IReadOnlyList<JournalStep> Steps, bool Undone)
+{
+    /// <summary>İşlemin yapıldığı klasör (ilk adımın özgün konumu); adımsız günlükte null.</summary>
+    public string? Folder => Steps.Count == 0 ? null : Path.GetDirectoryName(Steps[0].Source);
+
+    /// <summary>
+    /// İşlem verilen klasörlerden birinde (ya da alt klasöründe) mi yapıldı (Aşama 18: geri alma açık klasörle sınırlı).
+    /// Klasör verilmezse her işlem uyar.
+    /// </summary>
+    public bool IsWithin(IReadOnlyList<string> folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        if (folders.Count == 0)
+        {
+            return true;
+        }
+
+        return Steps.Any(step => folders.Any(folder =>
+        {
+            var root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+            return step.Source.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }));
+    }
+}
 
 public sealed record ActionFailure(string Path, string Message);
 
@@ -66,7 +89,8 @@ public interface IFileActionService
     Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct);
 
     /// <summary>Geri alınmamış en son işlem (uygulama yeniden açıldıktan sonra da); yoksa null.</summary>
-    ActionJournal? LastUndoable();
+    /// <summary>Verilen klasörlerdeki en son geri alınabilir işlem; liste boşsa tüm klasörlerdeki.</summary>
+    ActionJournal? LastUndoable(IReadOnlyList<string> folders);
 }
 
 /// <summary>Çöpe gönderme alındısı; geri yüklemede kullanılır.</summary>

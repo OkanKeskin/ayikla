@@ -33,7 +33,7 @@ public class CompareViewModelTests
         public Task<Ayikla.Core.Actions.UndoResult> UndoAsync(Ayikla.Core.Actions.ActionJournal journal, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Ayikla.Core.Actions.ActionJournal? LastUndoable() => null;
+        public Ayikla.Core.Actions.ActionJournal? LastUndoable(IReadOnlyList<string> folders) => null;
     }
 
     private sealed class NoImport : Ayikla.Infrastructure.Import.ICardImportService
