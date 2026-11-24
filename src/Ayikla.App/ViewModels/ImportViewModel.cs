@@ -167,8 +167,10 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             if (result.Failures.Count > 0 && Report is not null)
             {
                 // Analiz başlamadan: liste kapanınca kopyalananlar açılır. Kartta klasörler aynı adlı dosya içerebilir, tam yol.
+                // Durdurulduysa liste eksiktir: denenmeyen dosyalar da kartta (Aşama 22).
+                var which = result.Cancelled ? "Aşağıdaki dosyalar ve durdurulduğu için denenmeyen dosyalar" : "Aşağıdaki dosyalar";
                 await Report(
-                    $"{Message}. Aşağıdaki dosyalar kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+                    $"{Message}. {which} kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
                     result.Failures.Select(f => $"{f.Source}: {f.Message}").ToList());
             }
 

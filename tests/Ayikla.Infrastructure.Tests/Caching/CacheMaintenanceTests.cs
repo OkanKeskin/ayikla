@@ -244,4 +244,45 @@ public sealed class CacheMaintenanceTests : CacheTestBase
         Assert.Equal(0, result.RecordsRemoved);
         Assert.NotNull(await _cache.TryGetAnalysisAsync(StampOf(gone), CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Size_includes_folders_left_by_an_earlier_clean()
+    {
+        // Aşama 22: önceki temizlikten kalan klasör de çöpe gidecek; ölçüm onu saymıyordu.
+        await Thumbnail(Photo("a.CR2"), 1000);
+        var leftover = Directory.CreateDirectory(_thumbs + "-temizlik-20261124-101010").FullName;
+        File.WriteAllBytes(Path.Combine(leftover, "eski.jpg"), new byte[300]);
+
+        var usage = await Maintenance().MeasureAsync(CancellationToken.None);
+
+        Assert.Equal(1300, usage.ThumbnailBytes);
+        Assert.Equal(2, usage.ThumbnailCount);
+    }
+
+    [Fact]
+    public async Task Bad_open_photo_path_does_not_stop_the_clean()
+    {
+        // Aşama 22: korunacak yollardan biri geçersizse (GetFullPath hatası) temizliğin kalanı ve kayıt temizliği atlanıyordu.
+        await Thumbnail(Photo("b.CR2"), 500);
+        await Cached(Path.Combine(_photos, "silindi.CR2"));
+
+        var result = await Maintenance().CleanAsync(["geçersiz\0yol"], CancellationToken.None);
+
+        Assert.Equal(500, result.ThumbnailBytesTrashed);
+        Assert.Equal(1, result.RecordsRemoved);
+    }
+
+    [Fact]
+    public async Task Record_cleaning_failure_after_trashing_is_a_warning_not_a_failure()
+    {
+        // Aşama 22: küçük resimler çöpe gittikten sonra kayıt temizliği hata verirse arayüz "temizlenemedi" diyordu.
+        await Thumbnail(Photo("b.CR2"), 500);
+        await Cached(Path.Combine(_photos, "silindi.CR2"));
+        _cache.Dispose();
+
+        var result = await Maintenance().CleanAsync([], CancellationToken.None);
+
+        Assert.Equal(500, result.ThumbnailBytesTrashed);
+        Assert.StartsWith("Analiz kayıtları temizlenemedi: ", result.Warning, StringComparison.Ordinal);
+    }
 }

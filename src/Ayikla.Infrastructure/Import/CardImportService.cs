@@ -141,6 +141,13 @@ public sealed class CardImportService(
         {
             sourceHash = await Hash(source, ct).ConfigureAwait(false);
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Eşi (JPEG) dururken RAW kayboldu: "okunamadı" değil, kart çıkarılmış ya da dosya taşınmış (Aşama 22).
+            log.Warn($"{source}: kartta bulunamadı.", ex);
+            state.Failures.Add(new ImportFailure(source, "Kartta bulunamadı; kart çıkarılmış olabilir."));
+            return;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.Warn($"{source}: kartta okunamadı.", ex);
@@ -224,7 +231,7 @@ public sealed class CardImportService(
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     entry.Unreadable = true;
-                    log.Warn($"{entry.Path}: hedefteki dosya okunamadı; aynı adlı kart dosyası yeni adla kopyalanır.", ex);
+                    log.Warn($"{entry.Path}: hedefteki dosya okunamadı; aynı boyutlu kart dosyası yeni adla kopyalanır.", ex);
                 }
             }
 

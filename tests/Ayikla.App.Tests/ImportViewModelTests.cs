@@ -269,4 +269,28 @@ public class ImportViewModelTests
 
         Assert.True(main.Import.StartCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task Stopped_import_report_says_untried_files_stay_on_the_card()
+    {
+        // Aşama 22: durdurulan içe aktarmada liste tam sanılıyordu; denenmeyen dosyalar da kartta.
+        var (main, _, importer) = Create();
+        importer.Result = new ImportResult([@"D:\Arşiv\2026-06-13"], 2, 0, [new ImportFailure(@"E:\DCIM\IMG_0002.CR3", "bozuk")], Cancelled: true);
+        string? summary = null;
+        main.Import.Report = (s, _) =>
+        {
+            summary = s;
+            return Task.CompletedTask;
+        };
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+
+        await main.Import.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal(
+            "İçe aktarma durduruldu: 2 kopyalandı · 1 hata. Aşağıdaki dosyalar ve durdurulduğu için denenmeyen dosyalar kopyalanmadı, "
+            + "kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+            summary);
+    }
 }

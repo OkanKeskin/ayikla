@@ -468,4 +468,23 @@ public class CardImportServiceTests : ActionTestBase
         Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
         Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
     }
+
+    [Fact]
+    public async Task Raw_gone_while_its_jpeg_remains_is_reported_as_not_found()
+    {
+        // Aşama 22: RAW kaybolup JPEG kalınca RAW "Kartta okunamadı: Could not find file" diyordu.
+        OnCard("IMG_0001.CR3", Day1);
+        var jpg = OnCard("IMG_0001.JPG", Day1);
+        var raw = Path.Combine(_card, "IMG_0001.CR3");
+        var importer = new CardImportService(
+            new VanishingDiscovery(raw, Path.Combine(Root, "çıkarıldı.CR3")), new NoExif(), new FileCopier(), Trash, NullAppLog.Instance);
+
+        var result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(raw, failure.Source);
+        Assert.Equal("Kartta bulunamadı; kart çıkarılmış olabilir.", failure.Message);
+        Assert.Equal(jpg, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.JPG")));
+    }
 }
