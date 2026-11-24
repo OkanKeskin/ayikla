@@ -27,6 +27,7 @@ public sealed partial class LoupeViewModel : ObservableObject
     private readonly Func<byte[], Bitmap?> _decode;
     private CancellationTokenSource? _cts;
     private int _version;
+    private PhotoTileViewModel? _watched;
 
     [ObservableProperty]
     private bool _isOpen;
@@ -97,6 +98,7 @@ public sealed partial class LoupeViewModel : ObservableObject
 
     public void Close()
     {
+        Watch(null);
         _cts?.Cancel();
         _version++;
         IsOpen = false;
@@ -146,12 +148,55 @@ public sealed partial class LoupeViewModel : ObservableObject
     {
         _review.Reveal(tile);
         Tile = tile;
+        Watch(tile);
         Error = null;
 
         // Önceki karenin pikselleri yeni karenin adı ve odak haritası altında kalmasın ("→ X" yanlış kareyi elerdi).
         LoadedTile = null;
         SetImage(null);
         IsLoading = true;
+        ShowAnalysis(tile);
+
+        _cts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        var version = ++_version;
+        LoadTask = LoadAsync(tile, version, cts.Token);
+    }
+
+    /// <summary>
+    /// Gösterilen karenin analizi sonradan gelirse (Aşama 19: büyük önizleme analiz bitmeden açıldı) odak haritası,
+    /// histogram ve EXIF yenilenir; görüntü yeniden yüklenmez.
+    /// </summary>
+    private void Watch(PhotoTileViewModel? tile)
+    {
+        if (ReferenceEquals(_watched, tile))
+        {
+            return;
+        }
+
+        if (_watched is not null)
+        {
+            _watched.PropertyChanged -= OnWatchedChanged;
+        }
+
+        _watched = tile;
+        if (tile is not null)
+        {
+            tile.PropertyChanged += OnWatchedChanged;
+        }
+    }
+
+    private void OnWatchedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PhotoTileViewModel.Analysis) && ReferenceEquals(sender, Tile) && sender is PhotoTileViewModel tile)
+        {
+            ShowAnalysis(tile);
+        }
+    }
+
+    private void ShowAnalysis(PhotoTileViewModel tile)
+    {
         ExifText = FormatExif(tile.Metadata);
 
         var frame = tile.Analysis?.Frame;
@@ -163,12 +208,6 @@ public sealed partial class LoupeViewModel : ObservableObject
         HistogramPoints = frame is null
             ? []
             : HistogramPolygon(LoupeMath.HistogramPoints(frame.Exposure.Histogram, HistogramWidth, HistogramHeight));
-
-        _cts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _cts = cts;
-        var version = ++_version;
-        LoadTask = LoadAsync(tile, version, cts.Token);
     }
 
     private async Task LoadAsync(PhotoTileViewModel tile, int version, CancellationToken ct)

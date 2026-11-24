@@ -160,4 +160,44 @@ public class LoupeViewModelTests
         Assert.False(loupe.IsOpen);
         Assert.False(loupe.IsZoomed);
     }
+
+    [Fact]
+    public async Task Analysis_arriving_while_open_fills_focus_map_and_histogram_without_reloading()
+    {
+        // Aşama 19: analiz bitmeden açılan karede odak haritası ve histogram boştu, kapatıp açana kadar öyle kalıyordu.
+        var (loupe, loader, _) = Create();
+        var pending = new PhotoTileViewModel(new PhotoItem(null, @"C:\cekim\d.JPG"), new NoThumbnails());
+        loupe.Open(pending);
+        loader.Pending["d"].SetResult([1]);
+        await loupe.LoadTask;
+        Assert.Empty(loupe.Cells);
+        Assert.Empty(loupe.HistogramPoints);
+
+        var analyzed = Tile("d");
+        pending.ApplyAnalysis(analyzed.Analysis, analyzed.Metadata!, null);
+
+        Assert.Equal(36, loupe.Cells.Count);
+        Assert.Equal(256 + 2, loupe.HistogramPoints.Count);
+        Assert.Contains("ISO 400", loupe.ExifText, StringComparison.Ordinal);
+        Assert.Same(pending, loupe.LoadedTile); // görüntü yeniden yüklenmez
+        Assert.Single(loader.Pending);
+    }
+
+    [Fact]
+    public void Analysis_of_a_tile_that_is_no_longer_shown_does_not_change_the_loupe()
+    {
+        var (loupe, _, tiles) = Create();
+        var pending = new PhotoTileViewModel(new PhotoItem(null, @"C:\cekim\d.JPG"), new NoThumbnails());
+        loupe.Open(pending);
+        loupe.Open(tiles[0]);
+        var shownCells = loupe.Cells;
+
+        var analyzed = Tile("d");
+        pending.ApplyAnalysis(analyzed.Analysis, analyzed.Metadata!, null);
+        Assert.Same(shownCells, loupe.Cells);
+
+        loupe.Close();
+        tiles[0].ApplyAnalysis(analyzed.Analysis, analyzed.Metadata!, null);
+        Assert.Same(shownCells, loupe.Cells);
+    }
 }
