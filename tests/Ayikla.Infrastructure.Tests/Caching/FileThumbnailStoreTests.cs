@@ -56,4 +56,26 @@ public sealed class FileThumbnailStoreTests : CacheTestBase
         Assert.Equal(store.GetPath(photo), file);
         Assert.Equal([4, 5], await File.ReadAllBytesAsync(file));
     }
+
+    [Fact]
+    public async Task Write_survives_the_folder_being_set_aside_before_the_move()
+    {
+        // Son inceleme (Aşama 21): önbellek temizliği klasörü yazma ile taşıma arasında yeni ada alırsa geçici dosya da
+        // gidiyordu; taşıma beş denemede de bulamıyor, karo "Önizleme alınamadı" gösteriyordu.
+        var store = new FileThumbnailStore(StoreDirectory);
+        var setAside = false;
+        store.BeforeMove = () =>
+        {
+            if (!setAside)
+            {
+                setAside = true;
+                Directory.Move(StoreDirectory, StoreDirectory + "-temizlik-x");
+            }
+        };
+        const string photo = @"C:\Fotoğraflar\IMG_0001.CR2";
+
+        await store.WriteAsync(photo, [4, 5, 6], CancellationToken.None);
+
+        Assert.Equal([4, 5, 6], File.ReadAllBytes(store.GetPath(photo)));
+    }
 }

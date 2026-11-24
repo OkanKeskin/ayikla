@@ -357,6 +357,67 @@ public class SettingsPersistenceTests
             Task.FromResult(new DiscoveryResult([new PhotoItem($@"{paths[0]}\a.NEF", null), new PhotoItem($@"{paths[0]}\b.NEF", null)], 0, []));
     }
 
+    private sealed class NoCacheWork : ICacheMaintenance
+    {
+        public Task<CacheUsage> MeasureAsync(CancellationToken ct) => Task.FromResult(new CacheUsage(0, 0, 0));
+
+        public Task<CacheCleanResult> CleanAsync(IReadOnlyCollection<string> keepPhotos, CancellationToken ct) =>
+            Task.FromResult(new CacheCleanResult(0, 0, null));
+    }
+
+    [Fact]
+    public async Task Opening_a_folder_or_a_file_action_waits_while_the_cache_is_being_cleaned()
+    {
+        // Son inceleme (Aşama 21): temizlik yalnız başlarken engelleniyordu; sürerken klasör açma, uygulama ve içe
+        // aktarma serbestti (çöpün yer kontrolü boşa çıkar, taşınan karelerin kayıtları silinebilirdi).
+        var main = new MainWindowViewModel(
+            new FixedDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(),
+            NullAppLog.Instance, new MemoryStore(AppSettings.Default), saveDelay: TimeSpan.Zero, cacheMaintenance: new NoCacheWork());
+        await main.LoadPathsAsync([@"C:\cekim"]);
+
+        main.Cache.IsBusy = true;
+
+        Assert.Equal("Önbellek temizleniyor…", main.Notice);
+        Assert.True(main.Actions.IsBlocked);
+        await main.LoadPathsAsync([@"C:\baska"]);
+        Assert.All(main.Tiles, t => Assert.StartsWith(@"C:\cekim", t.Item.PrimaryPath, StringComparison.Ordinal));
+
+        main.Cache.IsBusy = false;
+
+        Assert.False(main.Actions.IsBlocked);
+    }
+
+    [Fact]
+    public async Task Cache_cleaning_keeps_the_open_folder_and_waits_for_running_work()
+    {
+        // Aşama 21: açık klasörün küçük resimleri korunur; analiz / içe aktarma / dosya işlemi sürerken temizlenmez.
+        var main = new MainWindowViewModel(
+            new FixedDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(),
+            NullAppLog.Instance, new MemoryStore(AppSettings.Default), saveDelay: TimeSpan.Zero, cacheMaintenance: new NoCacheWork());
+        await main.LoadPathsAsync([@"C:\cekim"]);
+        main.IsAnalyzing = false;
+
+        Assert.True(main.Cache.IsAvailable);
+        Assert.Equal([@"C:\cekim\a.NEF", @"C:\cekim\b.NEF"], main.Cache.KeepPhotos());
+        Assert.True(main.Cache.CleanCommand.CanExecute(null));
+
+        main.IsAnalyzing = true;
+
+        Assert.True(main.Cache.IsBlocked);
+        Assert.False(main.Cache.CleanCommand.CanExecute(null));
+
+        main.IsAnalyzing = false;
+
+        Assert.False(main.Cache.IsBlocked);
+
+        // Onay penceresi açılınca ayarlar paneli kapanır: sonuç ana penceredeki bildirimde de görünür.
+        main.Cache.Confirm = _ => Task.FromResult(true);
+        await main.Cache.CleanCommand.ExecuteAsync(null);
+
+        Assert.NotNull(main.Cache.Message);
+        Assert.Equal(main.Cache.Message, main.Notice);
+    }
+
     [Fact]
     public async Task Reloading_the_same_folder_keeps_people_and_does_not_reopen_the_picker()
     {

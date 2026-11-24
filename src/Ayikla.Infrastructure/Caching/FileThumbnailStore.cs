@@ -12,6 +12,9 @@ public sealed class FileThumbnailStore(string directory) : IThumbnailStore
 {
     private const int MoveAttempts = 5;
 
+    /// <summary>Yalnız testler: taşımadan hemen önce çağrılır (önbellek temizliğinin klasörü yeni ada alması).</summary>
+    internal Action? BeforeMove { get; set; }
+
     public string GetPath(string photoPath)
     {
         // Windows ve macOS dosya sistemleri büyük/küçük harf duyarsız: aynı dosya tek ada eşlenmeli.
@@ -34,6 +37,7 @@ public sealed class FileThumbnailStore(string directory) : IThumbnailStore
         {
             try
             {
+                BeforeMove?.Invoke();
                 File.Move(temporary, target, overwrite: true);
                 return;
             }
@@ -42,6 +46,13 @@ public sealed class FileThumbnailStore(string directory) : IThumbnailStore
                 // Hedef o an ızgara tarafından okunuyor olabilir (FileShare.Read ile açık dosyanın üzerine taşıma
                 // UnauthorizedAccessException verir); kısa bir bekleme yeterli.
                 await Task.Delay(50 * attempt, ct).ConfigureAwait(false);
+
+                // Önbellek temizliği klasörü yeni ada aldıysa geçici dosya da gitti (Aşama 21): yeni klasöre yeniden yaz.
+                if (!File.Exists(temporary))
+                {
+                    Directory.CreateDirectory(directory);
+                    await File.WriteAllBytesAsync(temporary, jpeg, ct).ConfigureAwait(false);
+                }
             }
         }
     }

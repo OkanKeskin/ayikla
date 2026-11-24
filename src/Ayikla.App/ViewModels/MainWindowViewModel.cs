@@ -41,7 +41,8 @@ public partial class MainWindowViewModel : ObservableObject
         IAppLog log,
         ISettingsStore? settings = null,
         TimeSpan? saveDelay = null,
-        IPreviewLoader? previews = null)
+        IPreviewLoader? previews = null,
+        ICacheMaintenance? cacheMaintenance = null)
     {
         _discovery = discovery;
         _thumbnails = thumbnails;
@@ -67,9 +68,30 @@ public partial class MainWindowViewModel : ObservableObject
             }
         };
         Actions = new ActionsViewModel(actions, log);
+        Cache = new CacheViewModel(cacheMaintenance, log) { KeepPhotos = () => Tiles.Select(t => t.Item.PrimaryPath).ToList() };
 
         // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
         Import = new ImportViewModel(importer, drives, log);
+        Cache.PropertyChanged += (_, e) =>
+        {
+            // Onay penceresi açılınca ayarlar paneli kapanır: sonuç bildirimde görünsün.
+            if (e.PropertyName == nameof(CacheViewModel.Message) && Cache.Message is { } message)
+            {
+                Notice = message;
+            }
+
+            // Son inceleme: temizlik sürerken başka iş başlamaz (çöpün yer kontrolü boşa çıkmasın, taşınan karelerin
+            // kayıtları silinmesin).
+            if (e.PropertyName == nameof(CacheViewModel.IsBusy))
+            {
+                Actions.IsBlocked = Cache.IsBusy;
+                Import.IsBlocked = Cache.IsBusy;
+                if (Cache.IsBusy)
+                {
+                    Notice = "Önbellek temizleniyor…";
+                }
+            }
+        };
 
         RestoreSettings(log);
         Review.SettingsChanged += ScheduleSave;
@@ -86,6 +108,11 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 Notice = Actions.Message;
             }
+
+            if (e.PropertyName == nameof(ActionsViewModel.IsBusy))
+            {
+                UpdateCacheBlocked();
+            }
         };
         Import.PropertyChanged += (_, e) =>
         {
@@ -98,6 +125,7 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 Actions.IsImportOpen = Import.IsOpen;
                 EscapeCommand.NotifyCanExecuteChanged();
+                UpdateCacheBlocked();
             }
         };
         Import.Completed = async folders =>
@@ -119,11 +147,21 @@ public partial class MainWindowViewModel : ObservableObject
         };
     }
 
+    /// <summary>Önbelleğe yazan ya da dosya taşıyan bir iş sürerken önbellek temizlenmez (Aşama 21).</summary>
+    private void UpdateCacheBlocked() => Cache.IsBlocked = IsAnalyzing || IsScanning || Actions.IsBusy || Import.IsImporting;
+
+    partial void OnIsAnalyzingChanged(bool value) => UpdateCacheBlocked();
+
+    partial void OnIsScanningChanged(bool value) => UpdateCacheBlocked();
+
     /// <summary>Eşik motoru sonuçları, filtreler ve kullanıcı kararları.</summary>
     public ReviewViewModel Review { get; }
 
     /// <summary>Onaylananları uygula / son işlemi geri al.</summary>
     public ActionsViewModel Actions { get; }
+
+    /// <summary>Ayarlardaki önbellek bölümü (Aşama 21).</summary>
+    public CacheViewModel Cache { get; }
 
     /// <summary>Büyük önizleme (Enter / çift tık).</summary>
     public LoupeViewModel Loupe { get; }
@@ -666,6 +704,12 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (paths.Count == 0)
         {
+            return;
+        }
+
+        if (Cache.IsBusy)
+        {
+            Notice = "Önbellek temizleniyor; bitince klasörü yeniden açın.";
             return;
         }
 

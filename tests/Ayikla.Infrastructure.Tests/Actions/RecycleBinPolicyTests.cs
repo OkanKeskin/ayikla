@@ -22,6 +22,67 @@ public sealed class RecycleBinPolicyTests : IDisposable
         }
     }
 
+    private sealed class RecordingRefusal : IRecycleBinPolicy
+    {
+        public long? Length { get; private set; }
+
+        public bool CanRecycle(string fullPath, long length, out string reason)
+        {
+            Length = length;
+            reason = "Kapasiteden büyük.";
+            return false;
+        }
+    }
+
+    [Fact]
+    public void Folder_is_checked_against_the_policy_with_its_total_size()
+    {
+        // Aşama 21: önbellek temizliği küçük resim klasörünü tek parça gönderir; kapasite kontrolü klasörün toplam
+        // boyutuyla yapılmalı (FileInfo klasörde hata veriyordu).
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "thumbs")).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "a.jpg"), new byte[3]);
+        Directory.CreateDirectory(Path.Combine(folder, "alt"));
+        File.WriteAllBytes(Path.Combine(folder, "alt", "b.jpg"), new byte[5]);
+        var policy = new RecordingRefusal();
+
+        Assert.Throws<InvalidOperationException>(() => new WindowsTrashService(policy).MoveToTrash(folder));
+
+        Assert.Equal(8, policy.Length);
+        Assert.True(File.Exists(Path.Combine(folder, "alt", "b.jpg")));
+    }
+
+    [Fact]
+    public void Room_check_refuses_more_than_the_recycle_bin_can_hold()
+    {
+        // Çöp kutusu dolarsa Windows en eski öğeleri kalıcı siler: önbellek temizliği önceden reddedilmeli.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var reason = new WindowsRecycleBinPolicy().RefuseForRoom(Path.Combine(_dir, "thumbs"), long.MaxValue);
+
+        Assert.NotNull(reason);
+        Assert.Contains("çöp kutusunda", reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Recycle_bin_usage_can_be_read_for_a_local_drive()
+    {
+        // Okunamazsa (yapı boyutu yanlış: E_INVALIDARG) çöp boş sayılır ve yer kontrolü hiçbir şeyi korumaz.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.NotNull(WindowsRecycleBinPolicy.UsedBytes(_dir));
+    }
+
     [Fact]
     public void Drive_without_a_working_recycle_bin_is_refused_and_the_file_stays()
     {
@@ -52,5 +113,27 @@ public sealed class RecycleBinPolicyTests : IDisposable
         policy.CanRecycle(Path.Combine(_dir, "a.CR2"), 1024, out _);
         Assert.False(policy.CanRecycle(Path.Combine(_dir, "dev.CR2"), long.MaxValue, out var reason));
         Assert.NotEmpty(reason);
+    }
+
+    private const long Gb = 1L << 30;
+
+    [Theory]
+    [InlineData(20 * Gb, 0L, 1 * Gb, true)]
+    [InlineData(20 * Gb, 14 * Gb, 1 * Gb, true)]                // sonra 5 GB boş: kapasitenin %25'i
+    [InlineData(20 * Gb, 15 * Gb, 1 * Gb, false)]               // sonra 4 GB boş: pay kalmaz
+    [InlineData(2 * Gb, 0L, 1536L * 1024 * 1024, false)]        // sonra 0,5 GB boş: en az 1 GB kalmalı
+    [InlineData(0L, 0L, 1L, false)]                             // kapasite bilinmiyor
+    public void Room_decision_leaves_headroom_for_the_users_own_deletions(long capacity, long used, long length, bool allowed)
+    {
+        // Son inceleme (Aşama 21): "sığıyor mu" yetmez; çöp neredeyse dolu kalırsa kullanıcının bir sonraki silmesi
+        // en eski öğeleri (kullanıcının gerçek dosyaları) kalıcı siler.
+        Assert.Equal(allowed, WindowsRecycleBinPolicy.RoomDecision(capacity, used, length) is null);
+    }
+
+    [Fact]
+    public void Unreadable_recycle_bin_usage_is_refused()
+    {
+        // Son inceleme: okunamayan doluluk boş sayılıyordu; bilinmeyen kapasite gibi reddedilmeli.
+        Assert.NotNull(WindowsRecycleBinPolicy.RoomDecision(20 * Gb, null, 1));
     }
 }

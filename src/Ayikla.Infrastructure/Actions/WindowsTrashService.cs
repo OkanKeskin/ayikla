@@ -39,7 +39,9 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         }
 
         // Çöp kapalıysa ya da dosya kapasiteden büyükse Windows kalıcı silmeyi önerir: önceden reddet (kural 3).
-        if (!_policy.CanRecycle(full, new FileInfo(full).Length, out var reason))
+        // Klasör (Aşama 21, önbellek temizliği) tek öğe olarak gider: kapasite içindeki dosyaların toplamıyla ölçülür.
+        var length = Directory.Exists(full) ? Files.FolderSize.Of(full) : new FileInfo(full).Length;
+        if (!_policy.CanRecycle(full, length, out var reason))
         {
             throw new InvalidOperationException(reason);
         }
@@ -53,7 +55,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         };
 
         var code = SHFileOperationW(ref operation);
-        if (code != 0 || operation.fAnyOperationsAborted || File.Exists(full))
+        if (code != 0 || operation.fAnyOperationsAborted || File.Exists(full) || Directory.Exists(full))
         {
             throw new IOException($"Çöpe gönderilemedi (kod 0x{code:X}).");
         }
@@ -87,7 +89,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
             throw new TrashRestoreException($"Çöp kutusundan geri yüklenemedi: {failure.Message}", failure);
         }
 
-        if (!File.Exists(receipt.OriginalPath))
+        if (!File.Exists(receipt.OriginalPath) && !Directory.Exists(receipt.OriginalPath))
         {
             throw new TrashRestoreException("Çöp kutusundan geri yükleme tamamlanmadı.");
         }
@@ -134,7 +136,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
             }
 
             var recycled = Path.Combine(bin, "$R" + Path.GetFileName(info)[2..]);
-            if (File.Exists(recycled) && (best is null || entry.DeletedUtc > best.Value.Deleted))
+            if ((File.Exists(recycled) || Directory.Exists(recycled)) && (best is null || entry.DeletedUtc > best.Value.Deleted))
             {
                 best = (recycled, entry.DeletedUtc);
             }

@@ -93,8 +93,13 @@
           <Button x:Name="SettingsButton" Classes="icon" ToolTip.Tip="Ayarlar (Ctrl+,)" AutomationProperties.Name="Ayarlar">
             <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
             <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedRight">
-                <views:SettingsPanel DataContext="{Binding Review}" />
+              <Flyout Placement="BottomEdgeAlignedRight" Opened="OnSettingsOpened">
+                <ScrollViewer MaxHeight="720" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel>
+                    <views:SettingsPanel DataContext="{Binding Review}" />
+                    <views:CachePanel DataContext="{Binding Cache}" />
+                  </StackPanel>
+                </ScrollViewer>
               </Flyout>
             </Button.Flyout>
           </Button>

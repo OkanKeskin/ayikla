@@ -23,6 +23,8 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     private int _version;
     private int _realizeCount;
 
+    private bool _missingRetried;
+
     [ObservableProperty]
     private Bitmap? _thumbnail;
 
@@ -157,6 +159,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
             }
 
             Thumbnail = bitmap;
+            _missingRetried = false;
             Error = result.Error;
             Metadata = result.Metadata;
             ToolTip = BuildToolTip();
@@ -168,6 +171,13 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             // Biz iptal etmedik ama iş iptal edildi: hücre boş kalmasın, bir kez daha iste.
+            retry = true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException && !_missingRetried)
+        {
+            // Küçük resim dosyası o an yok (önbellek temizliği klasörü yeni ada aldı, Aşama 21): bir kez daha iste,
+            // servis dosyayı bulamazsa yeniden üretir. Sonsuz döngü olmasın diye yalnız bir kez.
+            _missingRetried = true;
             retry = true;
         }
         catch (Exception)

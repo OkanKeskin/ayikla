@@ -87,7 +87,15 @@ public abstract class ActionTestBase : IDisposable
             }
 
             var target = Path.Combine(folder, $"{Guid.NewGuid():N}{Path.GetExtension(path)}");
-            File.Move(path, target);
+            if (Directory.Exists(path))
+            {
+                Directory.Move(path, target); // klasör de tek öğe olarak gider (önbellek temizliği)
+            }
+            else
+            {
+                File.Move(path, target);
+            }
+
             Trashed.Add(path);
             return new TrashReceipt(path, DateTime.UtcNow, target);
         }

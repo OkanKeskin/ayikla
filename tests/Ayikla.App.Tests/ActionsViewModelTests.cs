@@ -250,4 +250,24 @@ public class ActionsViewModelTests
 
         Assert.False(actions.UndoCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task Apply_is_refused_while_the_cache_is_being_cleaned()
+    {
+        // Son inceleme (Aşama 21): temizlik sürerken "çöpe gönder" çöpün yer kontrolünü boşa çıkarırdı.
+        var service = new FakeActions();
+        var asked = false;
+        var actions = new ActionsViewModel(service, NullAppLog.Instance)
+        {
+            Confirm = _ =>
+            {
+                asked = true;
+                return Task.FromResult(true);
+            },
+            IsBlocked = true,
+        };
+
+        Assert.False(await actions.ApplyAsync(TwoRejects, ActionMode.MoveToTrash));
+        Assert.False(asked);
+    }
 }
