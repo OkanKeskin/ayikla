@@ -39,6 +39,11 @@ public partial class App : Application
             var settings = new SettingsStore(paths.SettingsFile, log);
             var face = settings.Load().Face;
             var cache = new SqlitePhotoCache(paths.CacheDatabase, face);
+            if (cache.SetAsidePath is { } setAside)
+            {
+                log.Warn($"Önbellek bozuktu, kenara ayrıldı ve yeniden oluşturuldu: {setAside}");
+            }
+
             var store = new FileThumbnailStore(paths.ThumbnailDirectory);
             var extractor = CreatePreviewExtractor(log);
             var metadata = new MetadataReader();

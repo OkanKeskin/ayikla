@@ -32,7 +32,45 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Pooling = true,
         }.ToString();
 
-        Migrate();
+        try
+        {
+            Migrate();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase)
+        {
+            // Bozuk önbellek uygulamayı açtırmamalı (Aşama 18). Önbellek yeniden üretilebilir veridir ama dosya yine de
+            // silinmez (Bölüm 2.3): yanına ayrılır, boş önbellekle devam edilir.
+            SqliteConnection.ClearPool(new SqliteConnection(_connectionString));
+            SetAsidePath = SetAside(databasePath);
+            Migrate();
+        }
+    }
+
+    private const int SqliteCorrupt = 11;
+
+    private const int SqliteNotADatabase = 26;
+
+    /// <summary>Açılışta bozuk bulunup kenara ayrılan veritabanı dosyası; sağlamsa null.</summary>
+    public string? SetAsidePath { get; }
+
+    private static string SetAside(string databasePath)
+    {
+        var target = $"{databasePath}.bozuk-{DateTime.Now:yyyyMMdd-HHmmss}";
+        for (var i = 2; File.Exists(target); i++)
+        {
+            target = $"{databasePath}.bozuk-{DateTime.Now:yyyyMMdd-HHmmss}-{i}";
+        }
+
+        File.Move(databasePath, target);
+        foreach (var suffix in new[] { "-wal", "-shm" })
+        {
+            if (File.Exists(databasePath + suffix))
+            {
+                File.Move(databasePath + suffix, target + suffix);
+            }
+        }
+
+        return target;
     }
 
     public async Task<CachedPhoto?> TryGetAsync(FileStamp stamp, CancellationToken ct)

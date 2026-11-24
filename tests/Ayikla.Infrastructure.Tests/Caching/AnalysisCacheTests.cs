@@ -35,6 +35,33 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Corrupt_database_is_set_aside_and_recreated()
+    {
+        // Aşama 18: bozuk cache.db uygulamayı açtırmıyordu. Dosya silinmez, yanına ayrılır; önbellek boş başlar.
+        await File.WriteAllBytesAsync(DatabasePath, Enumerable.Range(0, 8192).Select(i => (byte)(i * 7)).ToArray());
+
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+
+        AssertSame(Analysis(Stamp()), await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+        Assert.NotNull(cache.SetAsidePath);
+        Assert.StartsWith(DatabasePath + ".bozuk-", cache.SetAsidePath, StringComparison.Ordinal);
+        Assert.Equal(8192, new FileInfo(cache.SetAsidePath).Length);
+    }
+
+    [Fact]
+    public void Healthy_database_is_not_set_aside()
+    {
+        using (new SqlitePhotoCache(DatabasePath))
+        {
+        }
+
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+        Assert.Null(reopened.SetAsidePath);
+        Assert.Empty(Directory.GetFiles(Root, "*.bozuk-*"));
+    }
+
+    [Fact]
     public async Task Roundtrips_analysis()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);
