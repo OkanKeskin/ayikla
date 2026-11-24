@@ -573,8 +573,8 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Kişi eşlemenin bilinen sınırı (Aşama 15): göz grubunda, odak varken gösterilir.</summary>
     public const string PeopleLimitationsText =
-        "Önemli kişiler kıyafet, saç ve ten rengine göre tanınır (yüz tanıma yoktur): benzer giyinmiş kişiler karışabilir, " +
-        "ışık çok değişirse aynı kişi tanınmayabilir.";
+        "Önemli kişiler kıyafet, saç ve ten rengine göre tanınır (yüz tanıma yoktur): benzer giyinmiş kişiler (farklı ten " +
+        "tonlarında da) karışabilir; çok bulanık ya da çok farklı ışıktaki karede aynı kişi tanınmayabilir.";
 
     /// <summary>Önemli kişiler (Aşama 15); seçim değişince yeniden analiz olmadan eşik motoru yeniden çalışır.</summary>
     public IReadOnlyList<ImportantPerson> Focus => _focus;

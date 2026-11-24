@@ -90,4 +90,34 @@ public class AppearanceSignatureTests
         Assert.True(L1(a.Clothing, b.Clothing) < 0.5, $"kıyafet {L1(a.Clothing, b.Clothing):F2}");
         Assert.True(L1(a.Hair, b.Hair) < 0.5, $"saç {L1(a.Hair, b.Hair):F2}");
     }
+
+    [Fact]
+    public void Very_dark_frame_of_the_same_person_stays_close()
+    {
+        // Son inceleme: ten parlaklığı ten maskesinin tabanının (Y 50) altına inince düzeltme hiç uygulanmıyordu.
+        using var normal = Canvas(1024, 768);
+        var face = Person(normal, new Rect(400, 150, 120, 156), new Scalar(200, 200, 205));
+        using var dark = new Mat();
+        normal.ConvertTo(dark, MatType.CV_8UC3, 0.28);
+
+        var a = AppearanceSignature.Compute(normal, face);
+        var b = AppearanceSignature.Compute(dark, face);
+
+        Assert.True(L1(a.Clothing, b.Clothing) < 0.5, $"kıyafet {L1(a.Clothing, b.Clothing):F2}");
+    }
+
+    [Fact]
+    public void Flash_bright_frame_of_the_bride_stays_close()
+    {
+        // Son inceleme: flaşta yüz çok parlakken imza gelinliği koyulaştırıp ortadaki parlaklık kutusuna düşürüyordu.
+        using var normal = Canvas(1024, 768);
+        var face = Person(normal, new Rect(400, 150, 120, 156), Scalar.All(245));
+        using var flash = new Mat();
+        normal.ConvertTo(flash, MatType.CV_8UC3, 1.4); // ten ≈ 228, gelinlik 255'te kırpılır
+
+        var a = AppearanceSignature.Compute(normal, face);
+        var b = AppearanceSignature.Compute(flash, face);
+
+        Assert.True(L1(a.Clothing, b.Clothing) < 0.5, $"kıyafet {L1(a.Clothing, b.Clothing):F2}");
+    }
 }

@@ -368,7 +368,10 @@ public class SettingsPersistenceTests
         var main = Loaded(Workflows.Cull);
 
         Assert.True(main.HandleKey(Avalonia.Input.Key.D8, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+        Assert.True(main.Review.SelectedFilter.IsPeopleFilter);
 
+        main.HandleKey(Avalonia.Input.Key.D1, Avalonia.Input.KeyModifiers.None, textInputFocused: false);
+        Assert.True(main.HandleKey(Avalonia.Input.Key.NumPad8, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
         Assert.True(main.Review.SelectedFilter.IsPeopleFilter);
     }
 

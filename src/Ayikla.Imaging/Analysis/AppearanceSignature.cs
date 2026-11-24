@@ -32,6 +32,7 @@ public static class AppearanceSignature
     /// <summary>Yüz teni bu parlaklığa (Y) getirilecek şekilde kıyafet / saç parlaklığı ölçeklenir.</summary>
     public const double ReferenceSkinLuma = 150;
 
+    /// <summary>Alt sınır; pratikte ten Y en çok 255 olduğundan kazanç ≈ 0,59'un altına inmez.</summary>
     public const double MinGain = 0.4;
 
     public const double MaxGain = 4;
@@ -109,14 +110,24 @@ public static class AppearanceSignature
         using var roi = new Mat(bgr, center);
         using var ycrcb = new Mat();
         Cv2.CvtColor(roi, ycrcb, ColorConversionCodes.BGR2YCrCb);
-        using var mask = new Mat();
-        Cv2.InRange(ycrcb, new Scalar(options.YMin, options.CrMin, options.CbMin), new Scalar(255, options.CrMax, options.CbMax), mask);
-        if (Cv2.CountNonZero(mask) == 0)
+        // Parlaklık tahmini daha düşük tabanla (Aşama 16 son inceleme): çok karanlık karede ten Y tabanın altına iner,
+        // düzeltme tam orada gerekir. Ten rengi (Cr / Cb) ayardaki tabanla ölçülür.
+        using var lit = new Mat();
+        Cv2.InRange(ycrcb, new Scalar(Math.Max(1, options.YMin / 3), options.CrMin, options.CbMin), new Scalar(255, options.CrMax, options.CbMax), lit);
+        if (Cv2.CountNonZero(lit) == 0)
         {
             return ([], 0);
         }
 
+        var luma = Cv2.Mean(ycrcb, lit).Val0;
+        using var mask = new Mat();
+        Cv2.InRange(ycrcb, new Scalar(options.YMin, options.CrMin, options.CbMin), new Scalar(255, options.CrMax, options.CbMax), mask);
+        if (Cv2.CountNonZero(mask) == 0)
+        {
+            return ([], luma);
+        }
+
         var mean = Cv2.Mean(ycrcb, mask);
-        return ([(float)(mean.Val1 / 255), (float)(mean.Val2 / 255)], mean.Val0);
+        return ([(float)(mean.Val1 / 255), (float)(mean.Val2 / 255)], luma);
     }
 }
