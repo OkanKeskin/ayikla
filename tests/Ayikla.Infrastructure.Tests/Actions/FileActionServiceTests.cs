@@ -151,6 +151,49 @@ public class FileActionServiceTests : ActionTestBase
         Assert.Equal(original, File.ReadAllText(In("IMG_0001.xmp")));
     }
 
+    public static TheoryData<string> SidecarEncodings => ["utf-8-bom", "utf-16le", "utf-16be"];
+
+    private static System.Text.Encoding EncodingFor(string name) => name switch
+    {
+        "utf-8-bom" => new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+        "utf-16le" => new System.Text.UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+        _ => new System.Text.UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+    };
+
+    [Theory]
+    [MemberData(nameof(SidecarEncodings))]
+    public async Task Xmp_merge_and_undo_keep_the_sidecar_encoding(string name)
+    {
+        // Aşama 18: BOM düşüyor, UTF-16 sidecar UTF-8 bayt olarak yazılıp okunamaz hale geliyordu.
+        Write("IMG_0001.CR2");
+        var encoding = EncodingFor(name);
+        const string original = """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="3"/></rdf:RDF></x:xmpmeta>""";
+        File.WriteAllText(In("IMG_0001.xmp"), original, encoding);
+        var originalBytes = File.ReadAllBytes(In("IMG_0001.xmp"));
+        var service = Service();
+
+        var result = await service.ApplyAsync([Reject(new PhotoItem(In("IMG_0001.CR2"), null))], ActionMode.TagXmp, None);
+
+        var written = File.ReadAllBytes(In("IMG_0001.xmp"));
+        Assert.Equal(encoding.GetPreamble(), written.Take(encoding.GetPreamble().Length).ToArray());
+        Assert.Contains("xmp:Rating=\"-1\"", encoding.GetString(written, encoding.GetPreamble().Length, written.Length - encoding.GetPreamble().Length));
+
+        await service.UndoAsync(result.Journal, None);
+
+        Assert.Equal(originalBytes, File.ReadAllBytes(In("IMG_0001.xmp")));
+    }
+
+    [Fact]
+    public async Task Xmp_merge_keeps_a_sidecar_without_bom_without_bom()
+    {
+        Write("IMG_0001.CR2");
+        File.WriteAllText(In("IMG_0001.xmp"), XmpSidecar.Create(ActionKind.Recommend), new System.Text.UTF8Encoding(false));
+
+        await Service().ApplyAsync([Reject(new PhotoItem(In("IMG_0001.CR2"), null))], ActionMode.TagXmp, None);
+
+        Assert.Equal((byte)'<', File.ReadAllBytes(In("IMG_0001.xmp"))[0]);
+    }
+
     [Fact]
     public async Task Undo_does_not_overwrite_xmp_changed_afterwards()
     {
