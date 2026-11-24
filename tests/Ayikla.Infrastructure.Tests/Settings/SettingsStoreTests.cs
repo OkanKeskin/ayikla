@@ -116,4 +116,63 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(AppSettings.Default, store.Load());
     }
+
+    [Fact]
+    public void Locked_file_at_startup_is_retried()
+    {
+        // Aşama 18: virüs tarayıcı / OneDrive dosyayı açılışta kısa süre kilitleyebilir.
+        var store = new SettingsStore(File_, NullAppLog.Instance);
+        store.Save(AppSettings.Default with { TileSize = 260 });
+
+        AppSettings loaded;
+        using (var lockHandle = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var release = Task.Delay(150).ContinueWith(_ => lockHandle.Dispose(), TaskScheduler.Default);
+            loaded = store.Load();
+            release.Wait();
+        }
+
+        Assert.Equal(260, loaded.TileSize);
+    }
+
+    [Fact]
+    public void Unreadable_file_is_backed_up_before_the_first_save()
+    {
+        // Aşama 18: okunamayan dosyanın üzerine ilk değişiklikle varsayılanlar yazılıyordu; içerik yedeklenir.
+        File.WriteAllText(File_, "{ yarım");
+        var store = new SettingsStore(File_, NullAppLog.Instance);
+        store.Load();
+
+        store.Save(AppSettings.Default with { TileSize = 240 });
+        store.Save(AppSettings.Default with { TileSize = 250 });
+
+        var backup = Assert.Single(Directory.GetFiles(_dir, "settings.json.yedek-*"));
+        Assert.Equal("{ yarım", File.ReadAllText(backup));
+        Assert.Equal(250, store.Load().TileSize);
+    }
+
+    [Fact]
+    public void Readable_file_is_not_backed_up()
+    {
+        var store = new SettingsStore(File_, NullAppLog.Instance);
+        store.Save(AppSettings.Default);
+        store.Load();
+
+        store.Save(AppSettings.Default with { TileSize = 240 });
+
+        Assert.Empty(Directory.GetFiles(_dir, "settings.json.yedek-*"));
+    }
+
+    [Fact]
+    public void Concurrent_saves_do_not_fail()
+    {
+        // Aşama 18: gecikmeli kayıt ile kapanış kaydı aynı anda yazabiliyordu (aynı geçici dosya).
+        var log = new ListLog();
+        var store = new SettingsStore(File_, log);
+
+        Parallel.For(0, 40, i => store.Save(AppSettings.Default with { TileSize = 200 + i }));
+
+        Assert.Empty(log.Warnings);
+        Assert.InRange(store.Load().TileSize, 200, 239);
+    }
 }
