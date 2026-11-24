@@ -3,7 +3,7 @@
 #   artifacts/release  : Ayikla-win-Setup.exe, Ayikla-<sürüm>-full.nupkg, RELEASES / releases.win.json
 # Kurulum paketi bu betikte ÇALIŞTIRILMAZ (kullanıcının bilgisayarına uygulama kurar).
 param(
-    [string] $Version = '0.7.0',
+    [string] $Version = '0.8.0',
     [string] $Runtime = 'win-x64'
 )
 
