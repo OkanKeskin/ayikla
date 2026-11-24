@@ -383,6 +383,19 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Analiz durduruldu (Esc / Durdur): o ana kadar gelen sonuçlarla değerlendirilir. "Kişiler" akışında (Aşama 19) en az
+    /// bir kare analiz edildiyse kişi seçimi de önerilir; durdurulan çalıştırma son bildirimi göndermez.
+    /// </summary>
+    public void OnAnalysisStopped()
+    {
+        Review.Evaluate();
+        if (Tiles.Any(t => t.Analysis is not null))
+        {
+            OfferPeople();
+        }
+    }
+
+    /// <summary>
     /// Üst çubuktaki "Kişiler" düğmesi: ayıklama akışındaysa önemli kişiler akışına geçer (seçim ekranı açılır), zaten
     /// oradaysa seçimi değiştirmek için ekranı yeniden açar.
     /// </summary>
@@ -749,7 +762,7 @@ public partial class MainWindowViewModel : ObservableObject
                 {
                     if (run == _analysisRun)
                     {
-                        Review.Evaluate();
+                        OnAnalysisStopped();
                     }
                 });
             }

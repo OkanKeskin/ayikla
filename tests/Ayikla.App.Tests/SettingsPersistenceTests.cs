@@ -268,6 +268,32 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public async Task Stopping_the_analysis_still_offers_the_people_screen()
+    {
+        // Aşama 19: büyük klasörde analizi yarıda durduran kullanıcıya kişi seçimi hiç açılmıyordu (yalnız tam bitişte).
+        var main = Loaded(Workflows.People);
+
+        main.OnAnalysisStopped();
+        await main.People.LoadTask;
+
+        Assert.True(main.People.IsOpen);
+        Assert.Single(main.People.Candidates);
+    }
+
+    [Fact]
+    public void Stopping_before_any_frame_is_analyzed_does_not_offer_the_people_screen()
+    {
+        var main = Create(new MemoryStore(AppSettings.Default with { Workflow = Workflows.People }));
+        List<PhotoTileViewModel> tiles = [new PhotoTileViewModel(new PhotoItem(@"C:\cekim\x.NEF", null), new NoThumbnails())];
+        main.Tiles = tiles;
+        main.Review.Load(tiles);
+
+        main.OnAnalysisStopped();
+
+        Assert.False(main.People.IsOpen);
+    }
+
+    [Fact]
     public void Cull_workflow_does_not_offer_the_people_screen()
     {
         var main = Loaded(Workflows.Cull);
