@@ -109,7 +109,7 @@ public sealed partial class ActionsViewModel : ObservableObject
     private Task ReportFailuresAsync(IReadOnlyList<ActionFailure> failures) =>
         failures.Count == 0 || Report is null
             ? Task.CompletedTask
-            : Report(Message ?? string.Empty, failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : "İşlem")}: {f.Message}").ToList());
+            : Report($"{Message}. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:", failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : "İşlem")}: {f.Message}").ToList());
 
     [RelayCommand(CanExecute = nameof(CanRunUndo))]
     private async Task UndoAsync()

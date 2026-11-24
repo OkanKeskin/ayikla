@@ -11,7 +11,7 @@
 
   <!-- Başarısız dosyalar kullanıcıya listelenir (yalnız günlükte kalmaz) -->
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24" RowSpacing="12">
-    <TextBlock Text="İşlem sonucu" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock x:Name="Heading" Text="İşlem sonucu" FontSize="16" FontWeight="SemiBold" />
     <TextBlock x:Name="Summary" Grid.Row="1" TextWrapping="Wrap" />
     <Border Grid.Row="2"
             Background="{StaticResource SurfaceBrush}"

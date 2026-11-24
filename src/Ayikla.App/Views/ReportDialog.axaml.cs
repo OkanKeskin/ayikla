@@ -11,10 +11,13 @@ public partial class ReportDialog : Window
         Ok.Click += (_, _) => Close();
     }
 
-    public ReportDialog(string summary, IReadOnlyList<string> lines)
+    /// <param name="summary">Olduğu gibi gösterilir; açıklama cümlesi çağırana aittir (dosya işlemi / içe aktarma).</param>
+    public ReportDialog(string title, string summary, IReadOnlyList<string> lines)
         : this()
     {
-        Summary.Text = $"{summary}. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:";
+        Title = title;
+        Heading.Text = title;
+        Summary.Text = summary;
         Lines.ItemsSource = lines;
     }
 }

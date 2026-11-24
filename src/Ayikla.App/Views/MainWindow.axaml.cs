@@ -62,7 +62,8 @@ public partial class MainWindow : Window
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
-            vm.Actions.Report = (summary, lines) => new ReportDialog(summary, lines).ShowDialog(this);
+            vm.Actions.Report = (summary, lines) => new ReportDialog("İşlem sonucu", summary, lines).ShowDialog(this);
+            vm.Import.Report = (summary, lines) => new ReportDialog("İçe aktarma sonucu", summary, lines).ShowDialog(this);
         }
     }
 

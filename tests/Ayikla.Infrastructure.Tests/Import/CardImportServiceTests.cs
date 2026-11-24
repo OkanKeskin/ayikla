@@ -1,4 +1,5 @@
 using Ayikla.Core;
+using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
 using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
@@ -51,6 +52,32 @@ public class CardImportServiceTests : ActionTestBase
             copied?.Invoke(new FileInfo(source).Length / 2);
             await Task.Delay(150, ct);
             await new FileCopier().CopyAsync(source, destination, ct, copied);
+        }
+    }
+
+    /// <summary>Keşiften hemen sonra bir dosyayı karttan kaldırır (kart aktarma sırasında çıkarıldı).</summary>
+    private sealed class VanishingDiscovery(string file, string elsewhere) : IFileDiscoveryService
+    {
+        public async Task<DiscoveryResult> DiscoverAsync(IReadOnlyList<string> paths, CancellationToken ct)
+        {
+            var found = await new FileDiscoveryService().DiscoverAsync(paths, ct);
+            File.Move(file, elsewhere);
+            return found;
+        }
+    }
+
+    /// <summary>Meta veri okunurken kart çıkarılır: dosya kaybolur, okuma null döner (MetadataReader G/Ç hatasında).</summary>
+    private sealed class PulledWhileReading(string file, string elsewhere) : IMetadataReader
+    {
+        public PhotoMetadata? Read(string path)
+        {
+            if (string.Equals(path, file, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+            {
+                File.Move(file, elsewhere);
+                return null;
+            }
+
+            return PhotoMetadata.Empty;
         }
     }
 
@@ -299,5 +326,146 @@ public class CardImportServiceTests : ActionTestBase
         Assert.True(seen.Count >= 2);
         Assert.Equal(seen.Order(), seen);
         Assert.Equal((3 * 1024 * 1024) + 5, seen[^1]);
+    }
+
+    [Fact]
+    public async Task Unreadable_card_file_is_reported_and_the_rest_are_imported()
+    {
+        // Aşama 20: kaynağın hash'i hata yakalamanın dışındaydı; karttaki tek okunamayan dosya (bozuk sektör, kilit) tüm
+        // içe aktarmayı durduruyor, o ana kadar kopyalananlar da açılmıyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day1);
+        var third = OnCard("IMG_0003.CR3", Day1);
+        var bad = Path.Combine(_card, "IMG_0002.CR3");
+
+        ImportResult result;
+        using (new FileStream(bad, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = await Importer().ImportAsync([_card], _archive, null, CancellationToken.None);
+        }
+
+        Assert.Equal(2, result.Copied);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(bad, failure.Source);
+        Assert.StartsWith("Kartta okunamadı: ", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
+        Assert.Equal(third, File.ReadAllBytes(Archive("2026-06-13", "IMG_0003.CR3")));
+        Assert.Equal(2, Directory.GetFiles(Archive("2026-06-13")).Length);
+    }
+
+    [Fact]
+    public async Task Unreadable_file_in_the_archive_does_not_stop_the_import()
+    {
+        // Hedefteki aynı boyutlu dosya okunamıyorsa (başka program kilitli) aynı içerikte mi bilinmez: kart dosyası yeni
+        // adla kopyalanır (veri kaybı yok), içe aktarma sürer; okunamayan dosya her kart dosyası için yeniden denenmez.
+        var raw = OnCard("IMG_0001.CR3", Day1);
+        var second = OnCard("IMG_0002.CR3", Day1);
+        Directory.CreateDirectory(Archive("2026-06-13"));
+        var locked = Archive("2026-06-13", "IMG_0001.CR3");
+        File.WriteAllBytes(locked, raw);
+        var lockedReads = 0;
+        var importer = new CardImportService(
+            new FileDiscoveryService(), new NoExif(), new FileCopier(), Trash, NullAppLog.Instance,
+            hasher: (path, ct) =>
+            {
+                if (string.Equals(path, locked, StringComparison.OrdinalIgnoreCase))
+                {
+                    lockedReads++;
+                }
+
+                return FileHasher.XxHash64Async(path, ct);
+            });
+
+        ImportResult result;
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+        }
+
+        Assert.Equal(2, result.Copied);
+        Assert.Empty(result.Failures);
+        Assert.Equal(raw, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001_1.CR3")));
+        Assert.Equal(second, File.ReadAllBytes(Archive("2026-06-13", "IMG_0002.CR3")));
+        Assert.Equal(1, lockedReads);
+    }
+
+    [Fact]
+    public async Task File_gone_from_the_card_is_reported_without_an_empty_date_folder()
+    {
+        // Aşama 20: kart aktarma sırasında çıkarılırsa dosyanın tarihi 1601-01-01 okunuyor, arşivde boş "1601-01-01"
+        // klasörü açılıp analize gönderiliyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        var gone = Path.Combine(_card, "IMG_0002.CR3");
+        var importer = new CardImportService(
+            new VanishingDiscovery(gone, Path.Combine(Root, "çıkarıldı.CR3")), new NoExif(), new FileCopier(), Trash, NullAppLog.Instance);
+
+        var result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(gone, failure.Source);
+        Assert.Equal("Kartta bulunamadı; kart çıkarılmış olabilir.", failure.Message);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
+    }
+
+    [Fact]
+    public async Task Card_pulled_while_reading_the_date_creates_no_1601_folder()
+    {
+        // Son inceleme: File.Exists ile meta veri okuması arasında kart çıkarılırsa tarih yine 1601-01-01 oluyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        var gone = Path.Combine(_card, "IMG_0002.CR3");
+        var importer = new CardImportService(
+            new FileDiscoveryService(), new PulledWhileReading(gone, Path.Combine(Root, "çıkarıldı.CR3")), new FileCopier(), Trash, NullAppLog.Instance);
+
+        var result = await importer.ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        Assert.Equal("Kartta bulunamadı; kart çıkarılmış olabilir.", Assert.Single(result.Failures).Message);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
+    }
+
+    [Fact]
+    public async Task Day_with_only_unreadable_files_gets_no_folder()
+    {
+        // Son inceleme: hiçbir dosyası kopyalanamayan gün için de boş klasör açılıp analize gönderiliyordu.
+        OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        var bad = Path.Combine(_card, "IMG_0002.CR3");
+
+        ImportResult result;
+        using (new FileStream(bad, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            result = await Importer().ImportAsync([_card], _archive, null, CancellationToken.None);
+        }
+
+        Assert.Equal(bad, Assert.Single(result.Failures).Source);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(["2026-06-13"], Directory.GetDirectories(_archive).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Target_folder_error_fails_that_file_and_keeps_the_rest()
+    {
+        // Son inceleme: hedefte gün klasörü açılamazsa (aynı adlı dosya, NAS koptu, izin) tüm içe aktarma duruyor,
+        // kopyalananlar açılmıyor ve hata listesi kayboluyordu.
+        var first = OnCard("IMG_0001.CR3", Day1);
+        OnCard("IMG_0002.CR3", Day2);
+        Directory.CreateDirectory(_archive);
+        File.WriteAllText(Archive("2026-06-14"), "klasör değil");
+
+        var result = await Importer().ImportAsync([_card], _archive, null, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(Path.Combine(_card, "IMG_0002.CR3"), failure.Source);
+        Assert.StartsWith("Hedef klasör açılamadı: ", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([Archive("2026-06-13")], result.DestinationFolders);
+        Assert.Equal(first, File.ReadAllBytes(Archive("2026-06-13", "IMG_0001.CR3")));
     }
 }

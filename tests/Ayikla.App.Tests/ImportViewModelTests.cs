@@ -205,4 +205,50 @@ public class ImportViewModelTests
 
         Assert.Equal("12/412 · 12 atlandı · 0 hata", text);
     }
+
+    [Fact]
+    public async Task Import_failures_are_listed_for_the_user()
+    {
+        // Aşama 20: yalnız "1 hata" yazıyordu; fotoğrafçı hangi karenin kartta kaldığını bilmeden kartı biçimlendirebilir.
+        var (main, discovery, importer) = Create();
+        importer.Result = new ImportResult(
+            [@"D:\Arşiv\2026-06-13"], 2, 0, [new ImportFailure(@"E:\DCIM\100CANON\IMG_0002.CR3", "Kartta okunamadı: G/Ç hatası")], false);
+        (string Summary, IReadOnlyList<string> Lines)? shown = null;
+        main.Import.Report = (summary, lines) =>
+        {
+            shown = (summary, lines);
+            return Task.CompletedTask;
+        };
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+
+        await main.Import.StartCommand.ExecuteAsync(null);
+
+        Assert.NotNull(shown);
+        Assert.Equal(
+            "İçe aktarıldı: 2 kopyalandı · 1 hata. Aşağıdaki dosyalar kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+            shown.Value.Summary);
+        Assert.Equal([@"E:\DCIM\100CANON\IMG_0002.CR3: Kartta okunamadı: G/Ç hatası"], shown.Value.Lines);
+        Assert.Single(discovery.Calls); // kopyalananlar yine açılır
+    }
+
+    [Fact]
+    public async Task Import_without_failures_shows_no_report()
+    {
+        var (main, _, _) = Create();
+        var shown = false;
+        main.Import.Report = (_, _) =>
+        {
+            shown = true;
+            return Task.CompletedTask;
+        };
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+
+        await main.Import.StartCommand.ExecuteAsync(null);
+
+        Assert.False(shown);
+    }
 }
