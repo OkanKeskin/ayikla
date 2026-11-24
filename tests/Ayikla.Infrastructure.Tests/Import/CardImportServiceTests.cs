@@ -30,15 +30,27 @@ public class CardImportServiceTests : ActionTestBase
     {
         public int Calls { get; private set; }
 
-        public async Task CopyAsync(string source, string destination, CancellationToken ct)
+        public async Task CopyAsync(string source, string destination, CancellationToken ct, Action<long>? copied = null)
         {
-            await new FileCopier().CopyAsync(source, destination, ct);
+            await new FileCopier().CopyAsync(source, destination, ct, copied);
             if (++Calls <= badCopies)
             {
                 var bytes = await File.ReadAllBytesAsync(destination, ct);
                 bytes[^1] ^= 0xFF;
                 await File.WriteAllBytesAsync(destination, bytes, ct);
             }
+        }
+    }
+
+    /// <summary>Yavaş kart: önce yarısını bildirir, bekler, sonra kopyalar (dosya içi ilerleme testi).</summary>
+    private sealed class SlowCopier : IFileCopier
+    {
+        public async Task CopyAsync(string source, string destination, CancellationToken ct, Action<long>? copied = null)
+        {
+            await Task.Delay(150, ct);
+            copied?.Invoke(new FileInfo(source).Length / 2);
+            await Task.Delay(150, ct);
+            await new FileCopier().CopyAsync(source, destination, ct, copied);
         }
     }
 
@@ -240,5 +252,52 @@ public class CardImportServiceTests : ActionTestBase
         Assert.Equal(1, result.Copied);
         Assert.Single(Directory.GetFiles(Archive("2026-06-13")));
         Assert.Empty(Directory.GetFiles(_archive, "*.ayikla-kopya", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Progress_moves_inside_a_large_file()
+    {
+        // Aşama 19: çubuk yalnız dosya bitince ilerliyordu; büyük RAW'da (yavaş kart) saniyelerce donuk görünür.
+        OnCard("IMG_0001.CR3", Day1, size: 2 * 1024 * 1024);
+        var progress = new ListProgress();
+
+        await Importer(new SlowCopier()).ImportAsync([_card], _archive, progress, CancellationToken.None);
+
+        Assert.Contains(progress.Reports, r => r.Copied == 0 && r.Fraction is > 0 and < 1);
+        Assert.Contains(progress.Reports, r => r.Copied == 0 && r.MegabytesPerSecond > 0);
+        Assert.Equal(1, progress.Reports[^1].Fraction);
+    }
+
+    [Fact]
+    public async Task Skipped_files_count_towards_progress_without_speed()
+    {
+        // Hepsi zaten arşivdeyse çubuk dolmalı; kopyalanan bayt yok, hız 0 (arayüz "0 MB/sn" göstermez).
+        OnCard("IMG_0001.CR3", Day1, size: 512 * 1024);
+        OnCard("IMG_0002.CR3", Day1, size: 256 * 1024);
+        await Importer().ImportAsync([_card], _archive, new ListProgress(), CancellationToken.None);
+        var progress = new ListProgress();
+
+        await Importer().ImportAsync([_card], _archive, progress, CancellationToken.None);
+
+        var last = progress.Reports[^1];
+        Assert.Equal(2, last.Skipped);
+        Assert.Equal(768 * 1024, last.TotalBytes);
+        Assert.Equal(last.TotalBytes, last.BytesDone);
+        Assert.Equal(1, last.Fraction);
+        Assert.Equal(0, last.BytesCopied);
+    }
+
+    [Fact]
+    public async Task File_copier_reports_copied_bytes()
+    {
+        var source = Path.Combine(_card, "BIG.CR3");
+        File.WriteAllBytes(source, new byte[(3 * 1024 * 1024) + 5]);
+        var seen = new List<long>();
+
+        await new FileCopier().CopyAsync(source, Path.Combine(Root, "kopya.CR3"), CancellationToken.None, seen.Add);
+
+        Assert.True(seen.Count >= 2);
+        Assert.Equal(seen.Order(), seen);
+        Assert.Equal((3 * 1024 * 1024) + 5, seen[^1]);
     }
 }

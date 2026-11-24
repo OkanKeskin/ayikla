@@ -32,8 +32,7 @@ public sealed class CardImportService(
     {
         var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
         var files = found.Items.SelectMany(i => i.Files).ToList();
-        var bytes = files.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
-        return new ImportPlan(found.Items.Count, files.Count, bytes);
+        return new ImportPlan(found.Items.Count, files.Count, files.Sum(LengthOf));
     }
 
     public async Task<ImportResult> ImportAsync(
@@ -50,9 +49,10 @@ public sealed class CardImportService(
         }
 
         var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
-        var state = new State(found.Items.Sum(i => i.Files.Count));
-        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var watch = Stopwatch.StartNew();
+        var all = found.Items.SelectMany(i => i.Files).ToList();
+        var state = new State(all.Count, all.Sum(LengthOf), watch, progress);
+        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
@@ -67,7 +67,7 @@ public sealed class CardImportService(
                 {
                     ct.ThrowIfCancellationRequested();
                     await ImportFileAsync(file, folder, state, ct).ConfigureAwait(false);
-                    progress?.Report(state.Snapshot(watch.Elapsed, null));
+                    progress?.Report(state.Snapshot());
                 }
             }
         }
@@ -80,13 +80,37 @@ public sealed class CardImportService(
         return new ImportResult(folders.ToList(), state.Copied, state.Skipped, state.Failures, state.Cancelled);
     }
 
+    private static long LengthOf(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
     private DateTime CaptureDay(PhotoItem item) =>
         (metadata.Read(item.PrimaryPath)?.CaptureTime ?? File.GetLastWriteTime(item.PrimaryPath)).Date;
 
     private async Task ImportFileAsync(string source, string folder, State state, CancellationToken ct)
     {
+        var length = LengthOf(source);
+        try
+        {
+            await ImportFileCoreAsync(source, length, folder, state, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            state.FileDone(length); // kopyalanan, atlanan ya da hatalı: boyutu kadar ilerler
+        }
+    }
+
+    private async Task ImportFileCoreAsync(string source, long length, string folder, State state, CancellationToken ct)
+    {
         var sourceHash = await Hash(source, ct).ConfigureAwait(false);
-        var length = new FileInfo(source).Length;
 
         var index = state.IndexOf(folder);
         if (await AlreadyThereAsync(index, length, sourceHash, ct).ConfigureAwait(false))
@@ -101,13 +125,13 @@ public sealed class CardImportService(
         {
             for (var attempt = 1; attempt <= 2; attempt++)
             {
-                await copier.CopyAsync(source, temp, ct).ConfigureAwait(false);
+                await copier.CopyAsync(source, temp, ct, state.InFlight).ConfigureAwait(false);
+                state.AttemptDone();
                 if (await Hash(temp, ct).ConfigureAwait(false) == sourceHash)
                 {
                     File.Move(temp, destination);
                     index.Add(length, destination, sourceHash); // hash'i biliniyor: bir daha okunmaz
                     state.Copied++;
-                    state.Bytes += length;
                     return;
                 }
 
@@ -213,13 +237,24 @@ public sealed class CardImportService(
         }
     }
 
-    private sealed class State(int total)
+    /// <param name="totalBytes">Kaynaktaki tüm dosyaların boyutu (ilerleme çubuğu baytla ilerler, Aşama 19).</param>
+    private sealed class State(int total, long totalBytes, Stopwatch watch, IProgress<ImportProgress>? progress)
     {
+        /// <summary>Dosya içi ilerleme bildirimleri en çok bu sıklıkta (arayüz iş parçacığı boğulmasın).</summary>
+        private static readonly TimeSpan InFlightInterval = TimeSpan.FromMilliseconds(100);
+
+        private long _done;
+        private long _inFlight;
+        private TimeSpan _lastInFlightReport;
+
         public int Copied { get; set; }
 
         public int Skipped { get; set; }
 
-        public long Bytes { get; set; }
+        /// <summary>Hedefe gerçekten yazılan bayt (hız bundan hesaplanır; atlananlar sayılmaz).</summary>
+        public long Bytes { get; private set; }
+
+        private long _written;
 
         public bool Cancelled { get; set; }
 
@@ -237,13 +272,42 @@ public sealed class CardImportService(
             return index;
         }
 
-        public ImportProgress Snapshot(TimeSpan elapsed, string? current) => new(
-            Copied,
-            Skipped,
-            Failures.Count,
-            total,
-            Bytes,
-            elapsed.TotalSeconds > 0 ? Bytes / 1048576.0 / elapsed.TotalSeconds : 0,
-            current);
+        /// <summary>Kopya sürüyor: bu denemede yazılan bayt. Yeniden denemede sıfırdan başlar.</summary>
+        public void InFlight(long copied)
+        {
+            Bytes = _written + copied;
+            _inFlight = copied;
+            var now = watch.Elapsed;
+            if (progress is not null && now - _lastInFlightReport >= InFlightInterval)
+            {
+                _lastInFlightReport = now;
+                progress.Report(Snapshot());
+            }
+        }
+
+        /// <summary>Bir kopya denemesi bitti: yazdığı bayt hıza dahil kalır (doğrulanamayan deneme de kartı okudu).</summary>
+        public void AttemptDone() => _written = Bytes;
+
+        public void FileDone(long length)
+        {
+            _done += length;
+            _inFlight = 0;
+            _written = Bytes;
+        }
+
+        public ImportProgress Snapshot()
+        {
+            var elapsed = watch.Elapsed;
+            return new(
+                Copied,
+                Skipped,
+                Failures.Count,
+                total,
+                Bytes,
+                elapsed.TotalSeconds > 0 ? Bytes / 1048576.0 / elapsed.TotalSeconds : 0,
+                null,
+                Math.Min(_done + _inFlight, Math.Max(totalBytes, _done)),
+                totalBytes);
+        }
     }
 }

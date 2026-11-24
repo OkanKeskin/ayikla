@@ -60,6 +60,9 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
         ? "Hedef klasör seçilmedi"
         : $"{Path.Combine(TargetRoot, "YYYY-MM-DD")}{Path.DirectorySeparatorChar} (çekim tarihine göre)";
 
+    /// <summary>İlerleme çubuğunun çözünürlüğü (binde bir).</summary>
+    private const int ProgressSteps = 1000;
+
     public async Task OpenAsync(IReadOnlyList<string> sources)
     {
         _sources = sources;
@@ -94,9 +97,11 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(source)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <remarks>Henüz bayt kopyalanmadıysa (hepsi zaten arşivde) hız gösterilmez: "0 MB/sn" durmuş gibi görünür.</remarks>
     public static string FormatProgress(ImportProgress p) =>
         $"{(p.Copied + p.Skipped + p.Failed).ToString("N0", Turkish)}/{p.Total.ToString("N0", Turkish)} · " +
-        $"{p.MegabytesPerSecond.ToString("N0", Turkish)} MB/sn · {p.Skipped.ToString("N0", Turkish)} atlandı · {p.Failed.ToString("N0", Turkish)} hata";
+        (p.BytesCopied > 0 ? $"{p.MegabytesPerSecond.ToString("N0", Turkish)} MB/sn · " : string.Empty) +
+        $"{p.Skipped.ToString("N0", Turkish)} atlandı · {p.Failed.ToString("N0", Turkish)} hata";
 
     [RelayCommand(CanExecute = nameof(CanChooseTarget))]
     private async Task ChooseTargetAsync()
@@ -131,8 +136,8 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
         {
             var progress = new Progress<ImportProgress>(p =>
             {
-                ProgressValue = p.Copied + p.Skipped + p.Failed;
-                ProgressMax = Math.Max(1, p.Total);
+                ProgressMax = ProgressSteps;
+                ProgressValue = (int)Math.Round(p.Fraction * ProgressSteps); // baytla: büyük dosyada da ilerler
                 ProgressText = FormatProgress(p);
             });
 
