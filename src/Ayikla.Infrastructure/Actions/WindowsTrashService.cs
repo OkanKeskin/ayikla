@@ -40,7 +40,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
 
         // Çöp kapalıysa ya da dosya kapasiteden büyükse Windows kalıcı silmeyi önerir: önceden reddet (kural 3).
         // Klasör (Aşama 21, önbellek temizliği) tek öğe olarak gider: kapasite içindeki dosyaların toplamıyla ölçülür.
-        var length = Directory.Exists(full) ? FolderLength(full) : new FileInfo(full).Length;
+        var length = Directory.Exists(full) ? Files.FolderSize.Of(full) : new FileInfo(full).Length;
         if (!_policy.CanRecycle(full, length, out var reason))
         {
             throw new InvalidOperationException(reason);
@@ -94,10 +94,6 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
             throw new TrashRestoreException("Çöp kutusundan geri yükleme tamamlanmadı.");
         }
     }
-
-    /// <summary>Klasördeki tüm dosyaların toplam boyutu (alt klasörler dahil).</summary>
-    public static long FolderLength(string folder) =>
-        new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
 
     /// <summary>Sabit yerel sürücü mü? Ağ (UNC) kökünde <see cref="DriveInfo"/> istisna fırlatır: çöp yok sayılır.</summary>
     private static bool IsFixedLocal(string full)

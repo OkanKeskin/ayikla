@@ -319,6 +319,87 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         }
     }
 
+    /// <summary>Şu an kullanılan veritabanı dosyası (bozulup geçici önbelleğe geçildiyse o).</summary>
+    public string DatabasePath => TemporaryPath ?? _databasePath;
+
+    /// <summary>
+    /// Diskte artık bulunmayan fotoğrafların kayıtlarını (photos + analysis) çıkarır, sonra dosyayı küçültür (VACUUM; Aşama 21).
+    /// Yalnız satır silinir, hiçbir dosyaya dokunulmaz. Kökü (sürücü / ağ paylaşımı) şu an erişilemeyen yollar korunur:
+    /// çıkarılmış harici diskteki arşiv, takılınca yeniden analiz edilmesin.
+    /// </summary>
+    /// <returns>Çıkarılan fotoğraf sayısı.</returns>
+    public Task<int> PruneMissingAsync(Func<string, bool> rootAvailable, CancellationToken ct) =>
+        GuardedAsync(() => PruneMissingCoreAsync(rootAvailable, ct));
+
+    private async Task<int> PruneMissingCoreAsync(Func<string, bool> rootAvailable, CancellationToken ct)
+    {
+        var paths = new List<string>();
+        await using (var connection = await OpenAsync(ct).ConfigureAwait(false))
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT path FROM photos UNION SELECT path FROM analysis;";
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                paths.Add(reader.GetString(0));
+            }
+        }
+
+        var roots = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var missing = paths.Where(path =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root))
+            {
+                return false;
+            }
+
+            if (!roots.TryGetValue(root, out var available))
+            {
+                roots[root] = available = rootAvailable(root);
+            }
+
+            return available && !File.Exists(path);
+        }).ToList();
+
+        if (missing.Count == 0)
+        {
+            return 0;
+        }
+
+        await _writeLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+            await using (var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = "DELETE FROM photos WHERE path = $path; DELETE FROM analysis WHERE path = $path;";
+                var parameter = command.Parameters.Add("$path", SqliteType.Text);
+                foreach (var path in missing)
+                {
+                    parameter.Value = path;
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+            }
+
+            // WAL kipinde VACUUM yeni sayfaları önce WAL'a yazar: geri yazılıp WAL kesilmezse dosyalar toplamı büyür.
+            await using var vacuum = connection.CreateCommand();
+            vacuum.CommandText = "VACUUM; PRAGMA wal_checkpoint(TRUNCATE);";
+            await vacuum.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+
+        return missing.Count;
+    }
+
     public void Dispose()
     {
         _writeLock.Dispose();
