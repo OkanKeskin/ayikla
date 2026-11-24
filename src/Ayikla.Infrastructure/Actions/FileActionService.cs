@@ -165,15 +165,22 @@ public sealed class FileActionService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            foreach (var receipt in Enumerable.Reverse(receipts))
+            var reversed = Enumerable.Reverse(receipts).ToList();
+            IReadOnlyList<string?> restoreErrors;
+            try
             {
-                try
+                restoreErrors = reversed.Count == 0 ? [] : trash.RestoreAll(reversed);
+            }
+            catch (Exception restoreError) when (restoreError is not OperationCanceledException)
+            {
+                restoreErrors = reversed.Select(_ => (string?)restoreError.Message).ToList();
+            }
+
+            for (var k = 0; k < reversed.Count; k++)
+            {
+                if (restoreErrors[k] is { } restoreError)
                 {
-                    trash.Restore(receipt);
-                }
-                catch (Exception restoreError) when (restoreError is not OperationCanceledException)
-                {
-                    log.Warn($"{receipt.OriginalPath}: çöpten geri yüklenemedi; çöp kutusundan elle geri alınabilir.", restoreError);
+                    log.Warn($"{reversed[k].OriginalPath}: çöpten geri yüklenemedi ({restoreError}); çöp kutusundan elle geri alınabilir.");
                 }
             }
 
@@ -233,9 +240,12 @@ public sealed class FileActionService(
 
         var restored = 0;
         var failures = new List<ActionFailure>();
-        foreach (var step in Enumerable.Reverse(toUndo.Steps))
+        var steps = Enumerable.Reverse(toUndo.Steps).ToList();
+        var trashed = RestoreTrashed(steps);
+        for (var i = 0; i < steps.Count; i++)
         {
-            var error = UndoStep(step);
+            var step = steps[i];
+            var error = step.Kind == JournalStepKind.Trashed ? trashed[i] : UndoStep(step);
             if (error is null)
             {
                 restored++;
@@ -250,6 +260,56 @@ public sealed class FileActionService(
         journal.Save(toUndo with { Undone = true });
         log.Info($"İşlem {toUndo.Id:N} geri alındı: {restored} adım, {failures.Count} hata");
         return new UndoResult(restored, failures);
+    }
+
+    /// <summary>
+    /// Çöpe gönderilen adımlar tek seferde geri yüklenir (Aşama 22): Windows'ta her dosya için çöpün tamamı gezilirse
+    /// yüzlerce karelik geri alma dakikalar sürer. Özgün konumda yeni bir dosya varsa o adım geri yüklenmez.
+    /// </summary>
+    /// <returns>Adım sırasıyla hata metni (çöp adımı değilse ya da geri yüklendiyse null).</returns>
+    private string?[] RestoreTrashed(IReadOnlyList<JournalStep> steps)
+    {
+        var errors = new string?[steps.Count];
+        var batch = new List<int>();
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i].Kind != JournalStepKind.Trashed)
+            {
+                continue;
+            }
+
+            if (File.Exists(steps[i].Source))
+            {
+                errors[i] = "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
+            }
+            else
+            {
+                batch.Add(i);
+            }
+        }
+
+        if (batch.Count == 0)
+        {
+            return errors;
+        }
+
+        try
+        {
+            var results = trash.RestoreAll(batch.Select(i => new TrashReceipt(steps[i].Source, steps[i].AtUtc, steps[i].Destination)).ToList());
+            for (var k = 0; k < batch.Count; k++)
+            {
+                errors[batch[k]] = results[k];
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            foreach (var i in batch)
+            {
+                errors[i] = ex.Message;
+            }
+        }
+
+        return errors;
     }
 
     private string? UndoStep(JournalStep step)
@@ -271,15 +331,6 @@ public sealed class FileActionService(
 
                     Directory.CreateDirectory(Path.GetDirectoryName(step.Source)!);
                     File.Move(step.Destination, step.Source);
-                    return null;
-
-                case JournalStepKind.Trashed:
-                    if (File.Exists(step.Source))
-                    {
-                        return "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
-                    }
-
-                    trash.Restore(new TrashReceipt(step.Source, step.AtUtc, step.Destination));
                     return null;
 
                 case JournalStepKind.XmpUpdated:

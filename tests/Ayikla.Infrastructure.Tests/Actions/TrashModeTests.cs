@@ -66,4 +66,69 @@ public class TrashModeTests : ActionTestBase
         Assert.Single(undo.Failures);
         Assert.Equal("yeni", File.ReadAllText(In("IMG_0001.CR2")));
     }
+
+    [Fact]
+    public async Task Undo_restores_all_trashed_files_in_one_batch()
+    {
+        // Aşama 22: her dosya ayrı geri yükleniyordu; Windows'ta her biri çöpün tamamını geziyordu (yüzlerce karede dakikalar).
+        var originals = Enumerable.Range(1, 3).Select(i => (Raw: Write($"IMG_000{i}.CR2"), Jpg: Write($"IMG_000{i}.JPG"))).ToList();
+        var service = Service();
+        var result = await service.ApplyAsync(
+            Enumerable.Range(1, 3).Select(i => Reject(new PhotoItem(In($"IMG_000{i}.CR2"), In($"IMG_000{i}.JPG")))).ToList(),
+            ActionMode.MoveToTrash,
+            None);
+
+        var undo = await service.UndoAsync(result.Journal, None);
+
+        Assert.Empty(undo.Failures);
+        Assert.Equal(6, undo.Restored);
+        Assert.Equal([6], Trash.RestoreAllBatches);
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.Equal(originals[i - 1].Raw, File.ReadAllBytes(In($"IMG_000{i}.CR2")));
+            Assert.Equal(originals[i - 1].Jpg, File.ReadAllBytes(In($"IMG_000{i}.JPG")));
+        }
+    }
+
+    [Fact]
+    public async Task One_file_missing_from_the_trash_is_reported_and_the_rest_come_back()
+    {
+        Write("IMG_0001.CR2");
+        var second = Write("IMG_0002.CR2");
+        var service = Service();
+        var result = await service.ApplyAsync(
+            [Reject(new PhotoItem(In("IMG_0001.CR2"), null)), Reject(new PhotoItem(In("IMG_0002.CR2"), null))],
+            ActionMode.MoveToTrash,
+            None);
+        var emptied = result.Journal.Steps.Single(s => s.Source == In("IMG_0001.CR2")).Destination!;
+        File.Move(emptied, emptied + ".bosaltildi"); // kullanıcı çöpten kalıcı sildi
+
+        var undo = await service.UndoAsync(result.Journal, None);
+
+        var failure = Assert.Single(undo.Failures);
+        Assert.Equal(In("IMG_0001.CR2"), failure.Path);
+        Assert.Equal("Çöpte yok.", failure.Message);
+        Assert.Equal(1, undo.Restored);
+        Assert.Equal(second, File.ReadAllBytes(In("IMG_0002.CR2")));
+    }
+
+    [Fact]
+    public async Task Undo_still_refuses_to_restore_over_a_new_file_in_a_batch()
+    {
+        Write("IMG_0001.CR2");
+        var second = Write("IMG_0002.CR2");
+        var service = Service();
+        var result = await service.ApplyAsync(
+            [Reject(new PhotoItem(In("IMG_0001.CR2"), null)), Reject(new PhotoItem(In("IMG_0002.CR2"), null))],
+            ActionMode.MoveToTrash,
+            None);
+        File.WriteAllText(In("IMG_0001.CR2"), "yeni");
+
+        var undo = await service.UndoAsync(result.Journal, None);
+
+        Assert.Equal("yeni", File.ReadAllText(In("IMG_0001.CR2")));
+        Assert.Equal(In("IMG_0001.CR2"), Assert.Single(undo.Failures).Path);
+        Assert.Equal(second, File.ReadAllBytes(In("IMG_0002.CR2")));
+        Assert.Equal([1], Trash.RestoreAllBatches);
+    }
 }

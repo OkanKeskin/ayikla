@@ -32,10 +32,11 @@ public sealed class CacheMaintenance(
     public Task<CacheUsage> MeasureAsync(CancellationToken ct) => Task.Run(
         () =>
         {
+            // Önceki temizlikten kalan klasörler de çöpe gidecek: ölçüme dahil (Aşama 22).
             var (bytes, count) = (0L, 0);
-            if (Directory.Exists(_thumbnails))
+            foreach (var folder in ThumbnailFolders())
             {
-                foreach (var file in new DirectoryInfo(_thumbnails).EnumerateFiles("*", SearchOption.AllDirectories))
+                foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
                 {
                     bytes += file.Length;
                     count++;
@@ -52,7 +53,19 @@ public sealed class CacheMaintenance(
     public async Task<CacheCleanResult> CleanAsync(IReadOnlyCollection<string> keepPhotos, CancellationToken ct)
     {
         var (trashed, warning) = await Task.Run(() => CleanThumbnailsAsync(keepPhotos, ct), ct).ConfigureAwait(false);
-        var removed = await cache.PruneMissingAsync(_rootAvailable, ct).ConfigureAwait(false);
+        var removed = 0;
+        try
+        {
+            removed = await cache.PruneMissingAsync(_rootAvailable, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Küçük resimler zaten çöpe gitti: temizlik "başarısız" sayılmaz, kayıt hatası uyarı olur (Aşama 22).
+            log.Warn("Önbellek kayıtları temizlenemedi.", ex);
+            var recordWarning = $"Analiz kayıtları temizlenemedi: {ex.Message}";
+            warning = warning is null ? recordWarning : $"{warning} {recordWarning}";
+        }
+
         log.Info($"Önbellek temizlendi: {trashed / 1048576.0:F1} MB küçük resim çöp kutusuna, {removed} kayıt çıkarıldı"
             + (warning is null ? string.Empty : $"; uyarı: {warning}"));
         return new CacheCleanResult(trashed, removed, warning);
@@ -60,20 +73,25 @@ public sealed class CacheMaintenance(
 
     private async Task<(long Trashed, string? Warning)> CleanThumbnailsAsync(IReadOnlyCollection<string> keepPhotos, CancellationToken ct)
     {
-        var parent = Path.GetDirectoryName(_thumbnails)!;
-        var name = Path.GetFileName(_thumbnails);
-
         // Önceki temizlikte çöpe gidemeyen klasörler de denenir.
-        var batch = Directory.Exists(parent)
-            ? Directory.GetDirectories(parent, name + SetAsideInfix + "*").ToList()
-            : [];
+        var batch = ThumbnailFolders().Where(f => !string.Equals(f, _thumbnails, StringComparison.OrdinalIgnoreCase)).ToList();
         var exists = Directory.Exists(_thumbnails);
         if (!exists && batch.Count == 0)
         {
             return (0, null);
         }
 
-        var size = batch.Sum(FolderSize.Of) + (exists ? FolderSize.Of(_thumbnails) : 0);
+        long size;
+        try
+        {
+            size = batch.Sum(FolderSize.Of) + (exists ? FolderSize.Of(_thumbnails) : 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warn("Küçük resim önbelleğinin boyutu okunamadı.", ex);
+            return (0, $"Küçük resim önbelleğinin boyutu okunamadı ({ex.Message}); küçük resimler gönderilmedi.");
+        }
+
         if (refuseForRoom?.Invoke(_thumbnails, size) is { } refusal)
         {
             return (0, refusal);
@@ -84,7 +102,7 @@ public sealed class CacheMaintenance(
             var setAside = await SetAsideAsync(ct).ConfigureAwait(false);
             if (setAside is null)
             {
-                return (0, "Küçük resimler şu an kullanımda; önbellek kayıtları temizlendi, küçük resimler için birazdan yeniden deneyin.");
+                return (0, "Küçük resimler şu an kullanımda; birazdan yeniden deneyin.");
             }
 
             KeepOpenFolder(setAside, keepPhotos);
@@ -95,9 +113,9 @@ public sealed class CacheMaintenance(
         string? warning = null;
         foreach (var folder in batch)
         {
-            var length = FolderSize.Of(folder);
             try
             {
+                var length = FolderSize.Of(folder);
                 trash.MoveToTrash(folder);
                 trashed += length;
             }
@@ -146,19 +164,38 @@ public sealed class CacheMaintenance(
         Directory.CreateDirectory(_thumbnails);
         foreach (var photo in keepPhotos)
         {
-            var file = Path.GetFileName(store.GetPath(photo));
-            var source = Path.Combine(setAside, file);
-            var target = Path.Combine(_thumbnails, file);
             try
             {
+                var file = Path.GetFileName(store.GetPath(photo));
+                var source = Path.Combine(setAside, file);
+                var target = Path.Combine(_thumbnails, file);
                 if (File.Exists(source) && !File.Exists(target))
                 {
                     File.Move(source, target);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                log.Warn($"{file}: küçük resim korunamadı, yeniden üretilecek.", ex);
+                // Geçersiz yol (Aşama 22) temizliğin kalanını durdurmasın; küçük resim gerekirse yeniden üretilir.
+                log.Warn($"{photo}: küçük resim korunamadı, yeniden üretilecek.", ex);
+            }
+        }
+    }
+
+    /// <summary>Küçük resim klasörü ve önceki temizliklerden kalan <c>thumbs-temizlik-*</c> klasörleri (var olanlar).</summary>
+    private IEnumerable<string> ThumbnailFolders()
+    {
+        if (Directory.Exists(_thumbnails))
+        {
+            yield return _thumbnails;
+        }
+
+        var parent = Path.GetDirectoryName(_thumbnails)!;
+        if (Directory.Exists(parent))
+        {
+            foreach (var leftover in Directory.GetDirectories(parent, Path.GetFileName(_thumbnails) + SetAsideInfix + "*"))
+            {
+                yield return leftover;
             }
         }
     }

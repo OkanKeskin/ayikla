@@ -15,9 +15,12 @@ public class CacheViewModelTests
 
         public Exception? Throw { get; set; }
 
+        public Exception? MeasureThrows { get; set; }
+
         public List<IReadOnlyCollection<string>> Cleans { get; } = [];
 
-        public Task<CacheUsage> MeasureAsync(CancellationToken ct) => Task.FromResult(Usage);
+        public Task<CacheUsage> MeasureAsync(CancellationToken ct) =>
+            MeasureThrows is null ? Task.FromResult(Usage) : Task.FromException<CacheUsage>(MeasureThrows);
 
         public Task<CacheCleanResult> CleanAsync(IReadOnlyCollection<string> keepPhotos, CancellationToken ct)
         {
@@ -95,7 +98,8 @@ public class CacheViewModelTests
 
         await cache.CleanCommand.ExecuteAsync(null);
 
-        Assert.Equal("Önbellek temizlendi: 0 MB çöp kutusuna gönderildi · 3 kayıt çıkarıldı. Küçük resimler şu an kullanımda.", cache.Message);
+        // Aşama 22: küçük resim gönderilmediyse "temizlendi: 0 MB" yanıltıcıydı.
+        Assert.Equal("3 kayıt çıkarıldı; küçük resimler çöp kutusuna gönderilmedi. Küçük resimler şu an kullanımda.", cache.Message);
     }
 
     [Fact]
@@ -120,5 +124,49 @@ public class CacheViewModelTests
 
         Assert.False(cache.CleanCommand.CanExecute(null));
         Assert.False(new CacheViewModel(null, NullAppLog.Instance).CleanCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Unexpected_measure_error_does_not_crash_the_settings_panel()
+    {
+        // Aşama 22: yalnız G/Ç hataları yakalanıyordu; panel açılışında başka bir hata uygulamayı düşürürdü.
+        var (cache, fake, _) = Create();
+        fake.MeasureThrows = new InvalidOperationException("beklenmeyen");
+
+        await cache.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal("Önbellek boyutu okunamadı.", cache.UsageText);
+    }
+
+    [Fact]
+    public async Task Confirmation_does_not_claim_zero_megabytes_when_the_size_is_unknown()
+    {
+        var (cache, fake, asked) = Create();
+        await cache.RefreshCommand.ExecuteAsync(null);
+        fake.MeasureThrows = new IOException("disk");
+
+        await cache.CleanCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Küçük resim önbelleği çöp kutusuna gönderilecek. ", Assert.Single(asked), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Same_result_twice_is_announced_twice()
+    {
+        // Aşama 22: aynı metin ikinci kez atanınca değişiklik bildirilmiyor, ana penceredeki bildirim yenilenmiyordu.
+        var (cache, _, _) = Create();
+        var announced = 0;
+        cache.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CacheViewModel.Message) && cache.Message is not null)
+            {
+                announced++;
+            }
+        };
+
+        await cache.CleanCommand.ExecuteAsync(null);
+        await cache.CleanCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, announced);
     }
 }

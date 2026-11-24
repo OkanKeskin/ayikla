@@ -58,8 +58,10 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
             UsageText = $"Küçük resimler {FormatSize(_usage.ThumbnailBytes)} ({_usage.ThumbnailCount.ToString("N0", Turkish)} dosya) · "
                 + $"analiz kayıtları {FormatSize(_usage.DatabaseBytes)}";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
+            // Panel açılışında çalışır: hiçbir hata uygulamayı düşürmesin (Aşama 22). Eski ölçü onay metninde kullanılmaz.
+            _usage = null;
             UsageText = "Önbellek boyutu okunamadı.";
             log.Warn(UsageText, ex);
         }
@@ -74,10 +76,12 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
         }
 
         IsBusy = true;
+        Message = null; // aynı sonuç art arda gelse de bildirim yenilensin
         try
         {
             await RefreshAsync();
-            var question = $"Küçük resim önbelleği ({FormatSize(_usage?.ThumbnailBytes ?? 0)}) çöp kutusuna gönderilecek. "
+            var size = _usage is { } usage ? $" ({FormatSize(usage.ThumbnailBytes)})" : string.Empty;
+            var question = $"Küçük resim önbelleği{size} çöp kutusuna gönderilecek. "
                 + "Açık klasörün küçük resimleri korunur; diğer klasörlerinkiler açılınca yeniden üretilir. "
                 + "Diskte artık bulunmayan fotoğrafların analiz kayıtları da çıkarılacak. Devam edilsin mi?";
             if (!await Confirm(question))
@@ -98,9 +102,11 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
                 return;
             }
 
-            Message = $"Önbellek temizlendi: {FormatSize(result.ThumbnailBytesTrashed)} çöp kutusuna gönderildi · "
-                + $"{result.RecordsRemoved.ToString("N0", Turkish)} kayıt çıkarıldı"
-                + (result.Warning is { } warning ? $". {warning}" : string.Empty);
+            var records = $"{result.RecordsRemoved.ToString("N0", Turkish)} kayıt çıkarıldı";
+            Message = result.ThumbnailBytesTrashed == 0 && result.Warning is { } refused
+                ? $"{records}; küçük resimler çöp kutusuna gönderilmedi. {refused}"
+                : $"Önbellek temizlendi: {FormatSize(result.ThumbnailBytesTrashed)} çöp kutusuna gönderildi · {records}"
+                    + (result.Warning is { } warning ? $". {warning}" : string.Empty);
             log.Info(Message);
             await RefreshAsync();
         }
