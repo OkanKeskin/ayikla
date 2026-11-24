@@ -63,6 +63,7 @@ public partial class MainWindow : Window
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
             vm.Actions.Report = (summary, lines) => new ReportDialog(summary, lines).ShowDialog(this);
+            vm.Import.Report = (summary, lines) => new ReportDialog(summary, lines).ShowDialog(this);
         }
     }
 

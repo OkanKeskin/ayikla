@@ -54,6 +54,12 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
     /// <summary>İçe aktarma bitti: hedef gün klasörleri analiz edilsin.</summary>
     public Func<IReadOnlyList<string>, Task>? Completed { get; set; }
 
+    /// <summary>
+    /// Kopyalanamayan dosyaların listesi (özet, satırlar; Aşama 20). Yalnız "N hata" yazsa fotoğrafçı hangi karenin kartta
+    /// kaldığını bilmeden kartı biçimlendirebilirdi.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>, Task>? Report { get; set; }
+
     public bool HasTarget => TargetRoot is not null;
 
     public string StructurePreview => TargetRoot is null
@@ -157,6 +163,14 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             Message = Describe(result);
             log.Info(Message);
             IsOpen = false;
+
+            if (result.Failures.Count > 0 && Report is not null)
+            {
+                // Analiz başlamadan: liste kapanınca kopyalananlar açılır. Kartta klasörler aynı adlı dosya içerebilir, tam yol.
+                await Report(
+                    $"{Message}. Aşağıdaki dosyalar kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+                    result.Failures.Select(f => $"{f.Source}: {f.Message}").ToList());
+            }
 
             if (result.Copied + result.Skipped > 0 && Completed is not null)
             {

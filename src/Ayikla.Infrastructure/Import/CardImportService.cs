@@ -59,7 +59,23 @@ public sealed class CardImportService(
             foreach (var item in found.Items)
             {
                 ct.ThrowIfCancellationRequested();
-                var folder = Path.Combine(targetRoot, CaptureDay(item).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+                // Aşama 20: kart çıkarıldıysa tarih 1601-01-01 okunur ve arşivde boş klasör açılırdı.
+                var dated = File.Exists(item.PrimaryPath) ? item.PrimaryPath : item.Files.FirstOrDefault(File.Exists);
+                if (dated is null)
+                {
+                    foreach (var file in item.Files)
+                    {
+                        log.Warn($"{file}: kartta bulunamadı.");
+                        state.Failures.Add(new ImportFailure(file, "Kartta bulunamadı; kart çıkarılmış olabilir."));
+                        state.FileDone(LengthOf(file));
+                    }
+
+                    progress?.Report(state.Snapshot());
+                    continue;
+                }
+
+                var folder = Path.Combine(targetRoot, CaptureDay(dated).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
                 Directory.CreateDirectory(folder);
                 folders.Add(folder);
 
@@ -92,8 +108,8 @@ public sealed class CardImportService(
         }
     }
 
-    private DateTime CaptureDay(PhotoItem item) =>
-        (metadata.Read(item.PrimaryPath)?.CaptureTime ?? File.GetLastWriteTime(item.PrimaryPath)).Date;
+    private DateTime CaptureDay(string path) =>
+        (metadata.Read(path)?.CaptureTime ?? File.GetLastWriteTime(path)).Date;
 
     private async Task ImportFileAsync(string source, string folder, State state, CancellationToken ct)
     {
@@ -110,7 +126,18 @@ public sealed class CardImportService(
 
     private async Task ImportFileCoreAsync(string source, long length, string folder, State state, CancellationToken ct)
     {
-        var sourceHash = await Hash(source, ct).ConfigureAwait(false);
+        // Aşama 20: karttaki tek okunamayan dosya (bozuk sektör, başka programın kilidi) tüm içe aktarmayı durdurmasın.
+        ulong sourceHash;
+        try
+        {
+            sourceHash = await Hash(source, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warn($"{source}: kartta okunamadı.", ex);
+            state.Failures.Add(new ImportFailure(source, $"Kartta okunamadı: {ex.Message}"));
+            return;
+        }
 
         var index = state.IndexOf(folder);
         if (await AlreadyThereAsync(index, length, sourceHash, ct).ConfigureAwait(false))
@@ -156,13 +183,26 @@ public sealed class CardImportService(
     /// <summary>
     /// Hedef gün klasöründe aynı boyutlu dosyalardan biri aynı hash'e sahip mi? Klasör bir kez listelenir; var olan
     /// dosyaların hash'i gerektiğinde bir kez hesaplanıp saklanır, bu içe aktarmada kopyalananlarınki zaten bilinir.
-    /// Sıkıştırılmamış RAW'larda (hepsi aynı boyut) karesel okumayı önler.
+    /// Sıkıştırılmamış RAW'larda (hepsi aynı boyut) karesel okumayı önler. Okunamayan hedef dosya (Aşama 20) aynı
+    /// sayılmaz: kart dosyası yeni adla kopyalanır (en kötü ihtimalle çift kopya, veri kaybı yok) ve bir daha denenmez.
     /// </summary>
     private async Task<bool> AlreadyThereAsync(FolderIndex index, long length, ulong hash, CancellationToken ct)
     {
         foreach (var entry in index.WithLength(length))
         {
-            entry.Hash ??= await Hash(entry.Path, ct).ConfigureAwait(false);
+            if (entry.Hash is null && !entry.Unreadable)
+            {
+                try
+                {
+                    entry.Hash = await Hash(entry.Path, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    entry.Unreadable = true;
+                    log.Warn($"{entry.Path}: hedefteki dosya okunamadı; aynı adlı kart dosyası yeni adla kopyalanır.", ex);
+                }
+            }
+
             if (entry.Hash == hash)
             {
                 return true;
@@ -205,6 +245,9 @@ public sealed class CardImportService(
             public string Path { get; } = path;
 
             public ulong? Hash { get; set; }
+
+            /// <summary>Hash'i okunamadı; karşılaştırmada aynı sayılmaz, yeniden denenmez.</summary>
+            public bool Unreadable { get; set; }
         }
     }
 
