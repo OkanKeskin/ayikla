@@ -55,6 +55,50 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
         return true;
     }
 
+    /// <summary>
+    /// Çöp kutusunda <paramref name="length"/> bayt için yer var mı (Aşama 21)? Çöp dolarsa Windows en eski öğeleri sormadan
+    /// kalıcı siler: kullanıcının (ve "çöpe gönder" modunun) geri alınabilir dosyaları gitmesin. Yer yoksa sebep, varsa null.
+    /// Yalnız önbellek temizliği kullanır; kullanıcının onayladığı eleme işlemleri bu kontrolden geçmez.
+    /// </summary>
+    public string? RefuseForRoom(string fullPath, long length)
+    {
+        var volume = VolumeGuid(fullPath);
+        var key = volume is null ? null : $@"{BitBucket}\Volume\{volume}";
+        var capacityMb = key is null ? null : ReadDword(Registry.CurrentUser, key, "MaxCapacity");
+        var capacity = capacityMb is > 0 ? capacityMb.Value * 1048576L : DefaultCapacity(fullPath);
+
+        var used = UsedBytes(fullPath) ?? 0;
+
+        return length > capacity - used
+            ? "Çöp kutusunda yeterli yer yok; gönderilirse Windows çöpteki eski dosyaları kalıcı silebilirdi. Önce çöp kutusunu gözden geçirin."
+            : null;
+    }
+
+    /// <summary>Sürücünün çöp kutusundaki öğelerin toplam boyutu; okunamazsa null.</summary>
+    public static long? UsedBytes(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrEmpty(root))
+        {
+            return null;
+        }
+
+        var info = new ShQueryRbInfo { cbSize = Marshal.SizeOf<ShQueryRbInfo>() };
+        return SHQueryRecycleBinW(root, ref info) == 0 ? info.i64Size : null;
+    }
+
+    // shellapi.h bu yapıyı yalnız 32 bitte 1 bayta paketler; 64 bitte doğal hizalama (24 bayt). Yanlış boyut E_INVALIDARG.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ShQueryRbInfo
+    {
+        public int cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBinW(string pszRootPath, ref ShQueryRbInfo pSHQueryRBInfo);
+
     private static long DefaultCapacity(string fullPath)
     {
         try

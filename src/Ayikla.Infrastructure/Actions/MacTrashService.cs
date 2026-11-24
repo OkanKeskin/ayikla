@@ -18,23 +18,38 @@ public sealed class MacTrashService : ITrashService
         Directory.CreateDirectory(trash);
 
         var target = Path.Combine(trash, Path.GetFileName(full));
-        for (var n = 1; File.Exists(target); n++)
+        for (var n = 1; File.Exists(target) || Directory.Exists(target); n++)
         {
             target = Path.Combine(trash, $"{Path.GetFileNameWithoutExtension(full)} {n}{Path.GetExtension(full)}");
         }
 
         var at = DateTime.UtcNow;
-        File.Move(full, target);
+        if (Directory.Exists(full))
+        {
+            Directory.Move(full, target); // önbellek temizliği klasörü tek öğe olarak gönderir (Aşama 21)
+        }
+        else
+        {
+            File.Move(full, target);
+        }
+
         return new TrashReceipt(full, at, target);
     }
 
     public void Restore(TrashReceipt receipt)
     {
-        if (receipt.TrashLocation is null || !File.Exists(receipt.TrashLocation))
+        if (receipt.TrashLocation is not { } location || (!File.Exists(location) && !Directory.Exists(location)))
         {
             throw new TrashRestoreException("Dosya çöpte bulunamadı (boşaltılmış olabilir).");
         }
 
-        File.Move(receipt.TrashLocation, receipt.OriginalPath);
+        if (Directory.Exists(location))
+        {
+            Directory.Move(location, receipt.OriginalPath);
+        }
+        else
+        {
+            File.Move(location, receipt.OriginalPath);
+        }
     }
 }
