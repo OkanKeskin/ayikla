@@ -73,7 +73,7 @@ public sealed class SettingsStore(string path, IAppLog log) : ISettingsStore
     };
 
     /// <summary>Kilitli dosya (virüs tarayıcı, OneDrive) için açılışta deneme sayısı ve aralığı.</summary>
-    private const int ReadAttempts = 5;
+    private const int ReadAttempts = 10;
 
     private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(100);
 

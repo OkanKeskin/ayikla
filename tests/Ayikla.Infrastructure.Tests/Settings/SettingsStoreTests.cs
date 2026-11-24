@@ -124,13 +124,16 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(File_, NullAppLog.Instance);
         store.Save(AppSettings.Default with { TileSize = 260 });
 
-        AppSettings loaded;
-        using (var lockHandle = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        // Kilit ayrı bir iş parçacığında bırakılır: thread pool yük altında gecikebilir, test kırılgan olmasın.
+        var lockHandle = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = new Thread(() =>
         {
-            var release = Task.Delay(150).ContinueWith(_ => lockHandle.Dispose(), TaskScheduler.Default);
-            loaded = store.Load();
-            release.Wait();
-        }
+            Thread.Sleep(150);
+            lockHandle.Dispose();
+        });
+        release.Start();
+        var loaded = store.Load();
+        release.Join();
 
         Assert.Equal(260, loaded.TileSize);
     }
