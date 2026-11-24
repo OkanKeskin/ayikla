@@ -65,34 +65,79 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
 
     public void Restore(TrashReceipt receipt)
     {
-        var recycled = FindRecycled(receipt)
-            ?? throw new TrashRestoreException("Dosya çöp kutusunda bulunamadı (boşaltılmış olabilir).");
-
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        if (RestoreAll([receipt])[0] is { } error)
         {
-            try
-            {
-                Undelete(recycled);
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA); // kabuk COM nesneleri STA ister
-        thread.Start();
-        thread.Join();
+            throw new TrashRestoreException(error);
+        }
+    }
 
-        if (failure is not null)
+    /// <summary>
+    /// Toplu geri yükleme (Aşama 22). Her sürücünün <c>$I</c> kayıtları bir kez okunur; tek STA iş parçacığında tek
+    /// Shell.Application ile çöp öğeleri bir kez gezilir ve eşleşenler "undelete" edilir. Eskiden her dosya için ikisi de
+    /// baştan yapılıyordu (N dosya × çöpteki öğe sayısı).
+    /// </summary>
+    public IReadOnlyList<string?> RestoreAll(IReadOnlyList<TrashReceipt> receipts)
+    {
+        var errors = new string?[receipts.Count];
+        var recycled = new string?[receipts.Count];
+        var bins = new Dictionary<string, List<BinEntry>>(StringComparer.OrdinalIgnoreCase);
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var k = 0; k < receipts.Count; k++)
         {
-            throw new TrashRestoreException($"Çöp kutusundan geri yüklenemedi: {failure.Message}", failure);
+            recycled[k] = FindRecycled(receipts[k], bins, taken);
+            if (recycled[k] is null)
+            {
+                errors[k] = "Dosya çöp kutusunda bulunamadı (boşaltılmış olabilir).";
+            }
+            else
+            {
+                taken.Add(recycled[k]!);
+            }
         }
 
-        if (!File.Exists(receipt.OriginalPath) && !Directory.Exists(receipt.OriginalPath))
+        var wanted = recycled.Where(r => r is not null).Select(r => r!).ToList();
+        if (wanted.Count > 0)
         {
-            throw new TrashRestoreException("Çöp kutusundan geri yükleme tamamlanmadı.");
+            Dictionary<string, string>? failures = null;
+            Exception? crash = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    failures = Undelete(wanted);
+                }
+                catch (Exception ex)
+                {
+                    crash = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA); // kabuk COM nesneleri STA ister
+            thread.Start();
+            thread.Join();
+
+            for (var k = 0; k < receipts.Count; k++)
+            {
+                if (recycled[k] is not { } item)
+                {
+                    continue;
+                }
+
+                if (crash is not null)
+                {
+                    errors[k] = $"Çöp kutusundan geri yüklenemedi: {crash.Message}";
+                }
+                else if (failures!.TryGetValue(item, out var failure))
+                {
+                    errors[k] = $"Çöp kutusundan geri yüklenemedi: {failure}";
+                }
+                else if (!File.Exists(receipts[k].OriginalPath) && !Directory.Exists(receipts[k].OriginalPath))
+                {
+                    errors[k] = "Çöp kutusundan geri yükleme tamamlanmadı.";
+                }
+            }
         }
+
+        return errors;
     }
 
     /// <summary>Sabit yerel sürücü mü? Ağ (UNC) kökünde <see cref="DriveInfo"/> istisna fırlatır: çöp yok sayılır.</summary>
@@ -109,43 +154,63 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         }
     }
 
-    /// <summary>Özgün yolu eşleşen, alındıdan sonra silinmiş en yeni öğenin <c>$R</c> yolu.</summary>
-    private static string? FindRecycled(TrashReceipt receipt)
+    private sealed record BinEntry(string OriginalPath, DateTime DeletedUtc, string Recycled);
+
+    /// <summary>
+    /// Özgün yolu eşleşen, alındıdan sonra silinmiş en yeni öğenin <c>$R</c> yolu. Sürücünün <c>$I</c> kayıtları ilk istekte
+    /// okunup <paramref name="bins"/> içinde saklanır; başka makbuza verilmiş öğe (<paramref name="taken"/>) yeniden verilmez.
+    /// </summary>
+    private static string? FindRecycled(TrashReceipt receipt, Dictionary<string, List<BinEntry>> bins, HashSet<string> taken)
     {
         var root = Path.GetPathRoot(receipt.OriginalPath);
-        var sid = WindowsIdentity.GetCurrent().User?.Value;
-        if (string.IsNullOrEmpty(root) || sid is null)
+        if (string.IsNullOrEmpty(root))
         {
             return null;
         }
 
-        var bin = Path.Combine(root, "$Recycle.Bin", sid);
-        if (!Directory.Exists(bin))
+        if (!bins.TryGetValue(root, out var entries))
         {
-            return null;
+            bins[root] = entries = ReadBin(root);
         }
 
-        (string Recycled, DateTime Deleted)? best = null;
-        foreach (var info in Directory.EnumerateFiles(bin, "$I*"))
+        BinEntry? best = null;
+        foreach (var entry in entries)
         {
-            if (TryReadInfo(info) is not { } entry
-                || !string.Equals(entry.OriginalPath, receipt.OriginalPath, StringComparison.OrdinalIgnoreCase)
-                || entry.DeletedUtc < receipt.TrashedAtUtc - Tolerance)
+            if (string.Equals(entry.OriginalPath, receipt.OriginalPath, StringComparison.OrdinalIgnoreCase)
+                && entry.DeletedUtc >= receipt.TrashedAtUtc - Tolerance
+                && !taken.Contains(entry.Recycled)
+                && (best is null || entry.DeletedUtc > best.DeletedUtc))
             {
-                continue;
-            }
-
-            var recycled = Path.Combine(bin, "$R" + Path.GetFileName(info)[2..]);
-            if ((File.Exists(recycled) || Directory.Exists(recycled)) && (best is null || entry.DeletedUtc > best.Value.Deleted))
-            {
-                best = (recycled, entry.DeletedUtc);
+                best = entry;
             }
         }
 
         return best?.Recycled;
     }
 
-    /// <summary><c>$I</c> biçimi (Windows 10+, sürüm 2): sürüm (8), boyut (8), silinme FILETIME (8), yol uzunluğu (4), yol (UTF-16).</summary>
+    /// <summary>Sürücünün bu kullanıcıya ait çöp kayıtları (<c>$I</c> → özgün yol, silinme zamanı, <c>$R</c> öğesi).</summary>
+    private static List<BinEntry> ReadBin(string root)
+    {
+        var entries = new List<BinEntry>();
+        var sid = WindowsIdentity.GetCurrent().User?.Value;
+        var bin = sid is null ? null : Path.Combine(root, "$Recycle.Bin", sid);
+        if (bin is null || !Directory.Exists(bin))
+        {
+            return entries;
+        }
+
+        foreach (var info in Directory.EnumerateFiles(bin, "$I*"))
+        {
+            var recycled = Path.Combine(bin, "$R" + Path.GetFileName(info)[2..]);
+            if (TryReadInfo(info) is { } entry && (File.Exists(recycled) || Directory.Exists(recycled)))
+            {
+                entries.Add(new BinEntry(entry.OriginalPath, entry.DeletedUtc, recycled));
+            }
+        }
+
+        return entries;
+    }
+
     private static (string OriginalPath, DateTime DeletedUtc)? TryReadInfo(string path)
     {
         try
@@ -169,23 +234,66 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         }
     }
 
-    private static void Undelete(string recycledPath)
+    /// <summary>
+    /// İstenen öğeler önce tek "Seçili öğeleri geri yükle" komutuyla (<see cref="RecycleBinShell"/>), çöpte kalan olursa çöp
+    /// görünümü bir kez gezilip tek tek geri yüklenir. Dönen: öğe → hata (başarılılar yok).
+    /// </summary>
+    private static Dictionary<string, string> Undelete(IReadOnlyCollection<string> recycledPaths)
     {
+        var failures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            RecycleBinShell.RestoreTogether(recycledPaths);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException)
+        {
+            // Toplu komut çalışmadıysa aşağıda tek tek denenir.
+        }
+
+        var pending = new HashSet<string>(recycledPaths.Where(p => File.Exists(p) || Directory.Exists(p)), StringComparer.OrdinalIgnoreCase);
+        if (pending.Count == 0)
+        {
+            return failures;
+        }
+
         var type = Type.GetTypeFromProgID("Shell.Application") ?? throw new InvalidOperationException("Shell.Application yok.");
         dynamic shell = Activator.CreateInstance(type)!;
         try
         {
             dynamic bin = shell.NameSpace(10); // ssfBITBUCKET
+            var found = new List<(string Path, dynamic Item)>();
             foreach (dynamic item in bin.Items())
             {
-                if (string.Equals((string)item.Path, recycledPath, StringComparison.OrdinalIgnoreCase))
+                var path = (string)item.Path;
+                if (pending.Remove(path))
                 {
-                    item.InvokeVerb("undelete");
-                    return;
+                    found.Add((path, item));
+                    if (pending.Count == 0)
+                    {
+                        break;
+                    }
                 }
             }
 
-            throw new InvalidOperationException("Öğe çöp kutusu görünümünde bulunamadı.");
+            // Önce hepsi bulunur, sonra geri yüklenir: gezinirken öğe eksiltmek koleksiyonu kaydırabilir.
+            foreach (var (path, item) in found)
+            {
+                try
+                {
+                    item.InvokeVerb("undelete");
+                }
+                catch (Exception ex)
+                {
+                    failures[path] = ex.Message;
+                }
+            }
+
+            foreach (var path in pending)
+            {
+                failures[path] = "Öğe çöp kutusu görünümünde bulunamadı.";
+            }
+
+            return failures;
         }
         finally
         {

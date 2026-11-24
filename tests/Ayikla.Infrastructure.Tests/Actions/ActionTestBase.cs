@@ -100,6 +100,26 @@ public abstract class ActionTestBase : IDisposable
             return new TrashReceipt(path, DateTime.UtcNow, target);
         }
 
+        /// <summary>Toplu geri yükleme çağrıları (her biri kaç makbuzla).</summary>
+        public List<int> RestoreAllBatches { get; } = [];
+
+        public IReadOnlyList<string?> RestoreAll(IReadOnlyList<TrashReceipt> receipts)
+        {
+            RestoreAllBatches.Add(receipts.Count);
+            return receipts.Select(receipt =>
+            {
+                try
+                {
+                    Restore(receipt);
+                    return (string?)null;
+                }
+                catch (TrashRestoreException ex)
+                {
+                    return ex.Message;
+                }
+            }).ToList();
+        }
+
         public void Restore(TrashReceipt receipt)
         {
             if (receipt.TrashLocation is null || !File.Exists(receipt.TrashLocation))

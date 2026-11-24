@@ -104,6 +104,24 @@ public interface ITrashService
 
     /// <exception cref="TrashRestoreException">Öğe çöpte bulunamadı ya da geri yüklenemedi.</exception>
     void Restore(TrashReceipt receipt);
+
+    /// <summary>
+    /// Birden çok öğeyi geri yükler (Aşama 22: geri alma). Varsayılan: tek tek <see cref="Restore"/>; Windows çöpü bir kez gezer.
+    /// </summary>
+    /// <returns>Her makbuz için hata metni; geri yüklendiyse null. Sıra makbuzlarla aynıdır.</returns>
+    IReadOnlyList<string?> RestoreAll(IReadOnlyList<TrashReceipt> receipts) =>
+        receipts.Select(receipt =>
+        {
+            try
+            {
+                Restore(receipt);
+                return (string?)null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return ex.Message;
+            }
+        }).ToList();
 }
 
 public sealed class TrashRestoreException(string message, Exception? inner = null) : Exception(message, inner);
