@@ -196,4 +196,13 @@ public class ImportViewModelTests
 
         Assert.Equal("214/412 · 87 MB/sn · 12 atlandı · 2 hata", text);
     }
+
+    [Fact]
+    public void Progress_text_has_no_speed_when_nothing_was_copied()
+    {
+        // Aşama 19: hepsi zaten arşivdeyken "0 MB/sn" kopyalama durmuş gibi görünüyordu.
+        var text = ImportViewModel.FormatProgress(new ImportProgress(0, 12, 0, 412, 0, 0, null));
+
+        Assert.Equal("12/412 · 12 atlandı · 0 hata", text);
+    }
 }

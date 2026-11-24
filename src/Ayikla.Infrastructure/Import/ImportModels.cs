@@ -11,7 +11,18 @@ public sealed record ImportProgress(
     int Total,
     long BytesCopied,
     double MegabytesPerSecond,
-    string? Current);
+    string? Current,
+    long BytesDone = 0,
+    long TotalBytes = 0)
+{
+    /// <summary>
+    /// İlerleme (0–1, Aşama 19): işlenen bayt / toplam bayt; kopyalanan dosyanın yarısı da sayılır, atlanan ve hatalı
+    /// dosyalar boyutlarıyla. Toplam bayt bilinmiyorsa dosya sayısına göre.
+    /// </summary>
+    public double Fraction => TotalBytes > 0
+        ? Math.Clamp((double)BytesDone / TotalBytes, 0, 1)
+        : Total > 0 ? Math.Clamp((double)(Copied + Skipped + Failed) / Total, 0, 1) : 0;
+}
 
 public sealed record ImportFailure(string Source, string Message);
 
@@ -38,17 +49,26 @@ public interface ICardImportService
 public interface IFileCopier
 {
     /// <summary>Kaynağı yalnız okur; hedefi oluşturur ya da üzerine yazar.</summary>
-    Task CopyAsync(string source, string destination, CancellationToken ct);
+    /// <param name="copied">Bu dosyada şimdiye kadar yazılan bayt (dosya içi ilerleme, Aşama 19).</param>
+    Task CopyAsync(string source, string destination, CancellationToken ct, Action<long>? copied = null);
 }
 
 public sealed class FileCopier : IFileCopier
 {
     private const int BufferSize = 1024 * 1024;
 
-    public async Task CopyAsync(string source, string destination, CancellationToken ct)
+    public async Task CopyAsync(string source, string destination, CancellationToken ct, Action<long>? copied = null)
     {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
         await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, useAsync: true);
-        await input.CopyToAsync(output, BufferSize, ct).ConfigureAwait(false);
+        var buffer = new byte[BufferSize];
+        long total = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            total += read;
+            copied?.Invoke(total);
+        }
     }
 }

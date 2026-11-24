@@ -1,10 +1,14 @@
+using System.Runtime.ExceptionServices;
 using Ayikla.Core;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
 
 namespace Ayikla.Imaging.Preview;
 
-/// <summary>JPEG dosyalarını doğrudan okur; PNG ve HEIF görüntü çıkarıcısına gider; RAW için önce LibRaw, başarısız olursa ExifTool yedeği.</summary>
+/// <summary>
+/// JPEG dosyalarını doğrudan okur; PNG ve HEIF görüntü çıkarıcısına gider; RAW için önce LibRaw, başarısız olursa ExifTool
+/// yedeği. İkisi de kalıcı olarak başarısızsa (Aşama 19) aynı adlı eşlik eden JPEG / HEIF / PNG (RAW + JPEG çifti) kullanılır.
+/// </summary>
 public sealed class CompositePreviewExtractor(
     IPreviewExtractor jpeg,
     IPreviewExtractor primaryRaw,
@@ -26,6 +30,34 @@ public sealed class CompositePreviewExtractor(
             return await _images.ExtractAsync(path, ct).ConfigureAwait(false);
         }
 
+        try
+        {
+            return await ExtractRawAsync(path, ct).ConfigureAwait(false);
+        }
+        catch (PreviewExtractionException rawError) when (!rawError.IsTransient && SupportedFormats.FindCompanion(path) is { } companion)
+        {
+            // Geçici hata (kilitli dosya) için kullanılmaz: RAW sonra yeniden denenir.
+            log.Warn($"{Path.GetFileName(path)}: {rawError.Message} Eşlik eden {Path.GetFileName(companion)} kullanılıyor.", rawError);
+            try
+            {
+                return await ExtractAsync(companion, ct).ConfigureAwait(false);
+            }
+            catch (PreviewExtractionException companionError) when (companionError.IsTransient)
+            {
+                // Eş kısa süre kilitli: kalıcı sayılırsa kare dosya değişene kadar bir daha denenmezdi.
+                throw new PreviewExtractionException(rawError.Message, companionError, isTransient: true);
+            }
+            catch (PreviewExtractionException companionError)
+            {
+                log.Warn($"{Path.GetFileName(companion)}: {companionError.Message}", companionError);
+                ExceptionDispatchInfo.Capture(rawError).Throw();
+                throw; // erişilmez
+            }
+        }
+    }
+
+    private async Task<PreviewImage> ExtractRawAsync(string path, CancellationToken ct)
+    {
         try
         {
             return await primaryRaw.ExtractAsync(path, ct).ConfigureAwait(false);

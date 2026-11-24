@@ -155,6 +155,8 @@
           <NumericUpDown Grid.Row="2" Grid.Column="3" Value="{Binding SkinYMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
                          AutomationProperties.Name="Y alt" />
         </Grid>
+        <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource RejectBrush}"
+                   IsVisible="{Binding HasSkinRangeError}" Text="{Binding SkinRangeError}" />
         <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
                    IsVisible="{Binding SkinChangedSinceStart}"
                    Text="Değişiklik uygulama yeniden açıldığında geçerli olur ve fotoğraflar yeniden analiz edilir." />

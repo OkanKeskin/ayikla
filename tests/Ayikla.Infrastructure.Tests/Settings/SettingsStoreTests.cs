@@ -51,6 +51,20 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Reversed_skin_range_in_the_file_falls_back_to_the_default_range()
+    {
+        // Aşama 19: elle düzenlenmiş dosyada alt > üst ten maskesini boşaltır; hiçbir yüz bulunmaz ve tüm klasör
+        // sessizce yeniden analiz edilir. Ters eksen varsayılana döner, doğru olan korunur.
+        var store = new SettingsStore(File_, NullAppLog.Instance);
+        store.Save(AppSettings.Default with { Face = new FaceDetectionOptions(CrMin: 180, CrMax: 140, CbMin: 80, CbMax: 120) });
+
+        var face = store.Load().Face;
+
+        Assert.Equal((133, 173), (face.CrMin, face.CrMax));
+        Assert.Equal((80, 120), (face.CbMin, face.CbMax));
+    }
+
+    [Fact]
     public void Missing_file_gives_defaults()
     {
         Assert.Equal(AppSettings.Default, new SettingsStore(File_, NullAppLog.Instance).Load());

@@ -203,8 +203,8 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     /// <summary>Analiz hattından gelen sonuç (arayüz iş parçacığında çağrılır).</summary>
     public void ApplyAnalysis(PhotoAnalysis? analysis, PhotoMetadata metadata, string? error)
     {
+        Metadata = metadata; // önce: Analysis değişikliğini dinleyen (büyük önizleme) yeni meta veriyi görür
         Analysis = analysis;
-        Metadata = metadata;
         if (error is not null && Thumbnail is null)
         {
             Error = error;

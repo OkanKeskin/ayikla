@@ -13,7 +13,24 @@ public sealed class MetadataReader : IMetadataReader
 {
     private const string ExifDateFormat = "yyyy:MM:dd HH:mm:ss";
 
+    /// <remarks>
+    /// RAW okunamıyorsa (bozuk / tanınmayan, <see cref="PhotoMetadata.Empty"/>) aynı adlı eşlik eden görüntünün meta verisi
+    /// kullanılır (Aşama 19): önizleme de oradan alındığı için yön ve çekim zamanı ona aittir. Geçici hata (null) için
+    /// kullanılmaz, RAW sonra yeniden okunur.
+    /// </remarks>
     public PhotoMetadata? Read(string path)
+    {
+        var metadata = ReadFile(path);
+        if (metadata == PhotoMetadata.Empty && Ayikla.Core.Files.SupportedFormats.FindCompanion(path) is { } companion
+            && ReadFile(companion) is { } fromCompanion)
+        {
+            return fromCompanion;
+        }
+
+        return metadata;
+    }
+
+    private static PhotoMetadata? ReadFile(string path)
     {
         try
         {
