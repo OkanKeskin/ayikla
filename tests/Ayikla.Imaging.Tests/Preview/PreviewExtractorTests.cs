@@ -244,7 +244,7 @@ public sealed class PreviewExtractorTests : IDisposable
 
         Assert.Same(expected, await composite.ExtractAsync(raw, CancellationToken.None));
         Assert.Equal(companion, jpeg.LastPath, ignoreCase: true);
-        Assert.Contains(_log.Warnings, w => w.Contains("IMG_1.JPG", StringComparison.Ordinal));
+        Assert.Contains(_log.Warnings, w => w.Contains("IMG_1.JPG", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -306,5 +306,20 @@ public sealed class PreviewExtractorTests : IDisposable
                 ? Task.FromException<PreviewImage>(new PreviewExtractionException(message, isTransient: transient))
                 : Task.FromResult(result ?? new PreviewImage([0xFF, 0xD8], 1, 1, PreviewSource.JpegFile));
         }
+    }
+
+    [Fact]
+    public async Task Composite_failure_is_transient_when_the_companion_is_briefly_locked()
+    {
+        // Son inceleme: bozuk RAW + kısa süre kilitli JPEG (Lightroom, virüs tarayıcı) kalıcı hata sayılırsa kare dosya
+        // değişene kadar bir daha denenmez; kilit kalkınca JPEG'le açılabilmeli.
+        var raw = Path.Combine(_dir, "IMG_5.NEF");
+        File.WriteAllBytes(raw, [1]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_5.JPG"), [1]);
+        var composite = new CompositePreviewExtractor(new FakeExtractor(fail: true, transient: true), new FakeExtractor(fail: true), null, _log);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(raw, CancellationToken.None));
+
+        Assert.True(error.IsTransient);
     }
 }

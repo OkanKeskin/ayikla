@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Ayikla.Core;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
@@ -33,7 +34,7 @@ public sealed class CompositePreviewExtractor(
         {
             return await ExtractRawAsync(path, ct).ConfigureAwait(false);
         }
-        catch (PreviewExtractionException rawError) when (!rawError.IsTransient && Companion(path) is { } companion)
+        catch (PreviewExtractionException rawError) when (!rawError.IsTransient && SupportedFormats.FindCompanion(path) is { } companion)
         {
             // Geçici hata (kilitli dosya) için kullanılmaz: RAW sonra yeniden denenir.
             log.Warn($"{Path.GetFileName(path)}: {rawError.Message} Eşlik eden {Path.GetFileName(companion)} kullanılıyor.", rawError);
@@ -41,36 +42,17 @@ public sealed class CompositePreviewExtractor(
             {
                 return await ExtractAsync(companion, ct).ConfigureAwait(false);
             }
+            catch (PreviewExtractionException companionError) when (companionError.IsTransient)
+            {
+                // Eş kısa süre kilitli: kalıcı sayılırsa kare dosya değişene kadar bir daha denenmezdi.
+                throw new PreviewExtractionException(rawError.Message, companionError, isTransient: true);
+            }
             catch (PreviewExtractionException companionError)
             {
                 log.Warn($"{Path.GetFileName(companion)}: {companionError.Message}", companionError);
-                throw rawError;
+                ExceptionDispatchInfo.Capture(rawError).Throw();
+                throw; // erişilmez
             }
-        }
-    }
-
-    /// <summary>RAW ile aynı klasörde, aynı adlı (uzantı hariç) görüntü; öncelik <see cref="SupportedFormats.CompanionRank"/>.</summary>
-    private static string? Companion(string rawPath)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(rawPath);
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-            {
-                return null;
-            }
-
-            var name = Path.GetFileNameWithoutExtension(rawPath);
-            return Directory.EnumerateFiles(directory, name + ".*")
-                .Where(f => SupportedFormats.IsImage(f)
-                    && string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(SupportedFormats.CompanionRank)
-                .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
         }
     }
 

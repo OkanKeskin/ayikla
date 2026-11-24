@@ -40,5 +40,36 @@ public static class SupportedFormats
     public static bool IsSupported(string path) => IsRaw(path) || IsImage(path);
 
     /// <summary>Eşlik eden görüntü önceliği: JPEG, sonra HEIF, sonra PNG.</summary>
+    /// <summary>Eşlik eden görüntü uzantıları, öncelik sırasıyla (<see cref="CompanionRank"/>).</summary>
+    private static readonly string[] CompanionExtensions = [".jpg", ".jpeg", ".heic", ".heif", ".hif", ".png"];
+
+    /// <summary>
+    /// RAW ile aynı klasörde, aynı adlı (uzantı hariç) görüntü (Aşama 19: RAW okunamazsa önizleme / meta veri buradan).
+    /// Klasör listelenmez, bilinen uzantılar denenir (büyük klasörde her bozuk RAW için tarama olmasın); büyük / küçük
+    /// harf duyarlı dosya sistemi için iki yazım da denenir.
+    /// </summary>
+    public static string? FindCompanion(string rawPath)
+    {
+        if (!IsRaw(rawPath) || Path.GetDirectoryName(rawPath) is not { Length: > 0 } directory)
+        {
+            return null;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(rawPath);
+        foreach (var extension in CompanionExtensions)
+        {
+            foreach (var spelling in (string[])[extension, extension.ToUpperInvariant()])
+            {
+                var candidate = Path.Combine(directory, name + spelling);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static int CompanionRank(string path) => IsJpeg(path) ? 0 : IsHeif(path) ? 1 : 2;
 }

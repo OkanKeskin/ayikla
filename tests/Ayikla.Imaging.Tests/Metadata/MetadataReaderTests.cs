@@ -94,4 +94,28 @@ public sealed class MetadataReaderTests : IDisposable
 
         Assert.Equal(ExifOrientation.Rotate180, ReadOk(path).Orientation);
     }
+
+    [Fact]
+    public void Unreadable_raw_takes_orientation_from_its_companion_jpeg()
+    {
+        // Son inceleme: RAW bozukken önizleme eşlik eden JPEG'den alınıyor ama yön RAW'dan (boş: Normal) okunuyordu;
+        // dikey kare yan dönük çiziliyor ve analiz ediliyordu.
+        var raw = Path.Combine(_dir, "IMG_7.CR2");
+        File.WriteAllBytes(raw, [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_7.JPG"), TestImages.Jpeg(60, 40, ExifOrientation.Rotate90));
+
+        var meta = ReadOk(raw);
+
+        Assert.Equal(ExifOrientation.Rotate90, meta.Orientation);
+    }
+
+    [Fact]
+    public void Unreadable_raw_without_companion_is_still_empty()
+    {
+        var raw = Path.Combine(_dir, "IMG_8.CR2");
+        File.WriteAllBytes(raw, [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_80.JPG"), TestImages.Jpeg(60, 40, ExifOrientation.Rotate90));
+
+        Assert.Equal(PhotoMetadata.Empty, ReadOk(raw));
+    }
 }
