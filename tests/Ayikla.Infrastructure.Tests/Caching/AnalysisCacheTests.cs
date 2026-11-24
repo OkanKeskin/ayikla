@@ -197,7 +197,35 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(3L, version.ExecuteScalar());
+        Assert.Equal(4L, version.ExecuteScalar());
+    }
+
+    [Fact]
+    public async Task Migrates_v3_database_forgetting_cached_preview_failures()
+    {
+        // Aşama 19: RAW'ın önizlemesi alınamazsa eşlik eden JPEG kullanılır. Eski sürümün "önizleme alınamadı" satırları
+        // dosya değişene kadar hiç yeniden denenmezdi; yükseltmede bir kez unutulur, sağlam satırlar korunur.
+        var broken = new FileStamp(@"C:\Fotoğraflar\Düğün\IMG_0002.CR2", 2000, 638000000000000000);
+        using (var cache = new SqlitePhotoCache(DatabasePath))
+        {
+            await cache.UpsertAsync(new CachedPhoto(Stamp(), PhotoMetadata.Empty, 6000, 4000, PreviewSource.EmbeddedJpeg, null), CancellationToken.None);
+            await cache.UpsertAsync(new CachedPhoto(broken, PhotoMetadata.Empty, 0, 0, null, "Önizleme alınamadı"), CancellationToken.None);
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            connection.Open();
+            using var downgrade = connection.CreateCommand();
+            downgrade.CommandText = "PRAGMA user_version = 3;";
+            downgrade.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+
+        Assert.NotNull(await reopened.TryGetAsync(Stamp(), CancellationToken.None));
+        Assert.Null(await reopened.TryGetAsync(broken, CancellationToken.None));
     }
 
     [Fact]
@@ -325,6 +353,6 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(3L, version.ExecuteScalar());
+        Assert.Equal(4L, version.ExecuteScalar());
     }
 }

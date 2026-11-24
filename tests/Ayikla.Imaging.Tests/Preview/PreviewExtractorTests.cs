@@ -229,15 +229,81 @@ public sealed class PreviewExtractorTests : IDisposable
         Assert.True(error.IsTransient);
     }
 
-    private sealed class FakeExtractor(bool fail = false, PreviewImage? result = null, bool transient = false) : IPreviewExtractor
+    [Fact]
+    public async Task Composite_uses_the_companion_jpeg_when_the_raw_preview_fails()
+    {
+        // Aşama 19: RAW + JPEG çiftinde RAW'ın önizlemesi alınamazsa (bozuk / desteklenmeyen RAW) kamera JPEG'i analiz edilir.
+        var raw = Path.Combine(_dir, "IMG_1.NEF");
+        var companion = Path.Combine(_dir, "IMG_1.JPG");
+        File.WriteAllBytes(raw, [1]);
+        File.WriteAllBytes(companion, [1]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_10.JPG"), [1]); // aynı önekle başlayan başka kare eşlik eden değildir
+        var expected = new PreviewImage([0xFF, 0xD8], 10, 10, PreviewSource.JpegFile);
+        var jpeg = new FakeExtractor(result: expected);
+        var composite = new CompositePreviewExtractor(jpeg, new FakeExtractor(fail: true), new FakeExtractor(fail: true), _log);
+
+        Assert.Same(expected, await composite.ExtractAsync(raw, CancellationToken.None));
+        Assert.Equal(companion, jpeg.LastPath, ignoreCase: true);
+        Assert.Contains(_log.Warnings, w => w.Contains("IMG_1.JPG", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Composite_does_not_use_the_companion_when_the_raw_failure_is_transient()
+    {
+        // Kilitli RAW sonra yeniden denenir; JPEG'le "başarılı" sayılırsa RAW'ın önizlemesi hiç denenmez.
+        var raw = Path.Combine(_dir, "IMG_2.NEF");
+        File.WriteAllBytes(raw, [1]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_2.JPG"), [1]);
+        var jpeg = new FakeExtractor();
+        var composite = new CompositePreviewExtractor(jpeg, new FakeExtractor(fail: true, transient: true), null, _log);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(raw, CancellationToken.None));
+
+        Assert.True(error.IsTransient);
+        Assert.Equal(0, jpeg.Calls);
+    }
+
+    [Fact]
+    public async Task Composite_reports_the_raw_error_when_the_companion_also_fails()
+    {
+        var raw = Path.Combine(_dir, "IMG_3.NEF");
+        File.WriteAllBytes(raw, [1]);
+        File.WriteAllBytes(Path.Combine(_dir, "IMG_3.JPG"), [1]);
+        var composite = new CompositePreviewExtractor(new FakeExtractor(fail: true, message: "jpeg bozuk"), new FakeExtractor(fail: true, message: "raw bozuk"), null, _log);
+
+        var error = await Assert.ThrowsAsync<PreviewExtractionException>(() => composite.ExtractAsync(raw, CancellationToken.None));
+
+        Assert.Equal("raw bozuk", error.Message);
+        Assert.False(error.IsTransient);
+    }
+
+    [Fact]
+    public async Task Composite_uses_a_heif_companion_when_there_is_no_jpeg()
+    {
+        var raw = Path.Combine(_dir, "IMG_4.CR3");
+        var heif = Path.Combine(_dir, "IMG_4.HIF");
+        File.WriteAllBytes(raw, [1]);
+        File.WriteAllBytes(heif, [1]);
+        var images = new FakeExtractor();
+        var composite = new CompositePreviewExtractor(new FakeExtractor(), new FakeExtractor(fail: true), null, _log, images);
+
+        await composite.ExtractAsync(raw, CancellationToken.None);
+
+        Assert.Equal(heif, images.LastPath, ignoreCase: true);
+    }
+
+    private sealed class FakeExtractor(bool fail = false, PreviewImage? result = null, bool transient = false, string message = "sahte hata") : IPreviewExtractor
     {
         public int Calls { get; private set; }
+
+        public string? LastPath { get; private set; }
 
         public Task<PreviewImage> ExtractAsync(string path, CancellationToken ct)
         {
             Calls++;
+            LastPath = path;
             return fail
-                ? Task.FromException<PreviewImage>(new PreviewExtractionException("sahte hata", isTransient: transient))
+                ? Task.FromException<PreviewImage>(new PreviewExtractionException(message, isTransient: transient))
                 : Task.FromResult(result ?? new PreviewImage([0xFF, 0xD8], 1, 1, PreviewSource.JpegFile));
         }
     }

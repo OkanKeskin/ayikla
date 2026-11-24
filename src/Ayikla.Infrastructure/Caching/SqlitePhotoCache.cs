@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly int _analysisKey;
@@ -412,5 +412,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 
         // Aşama 5: yüzler ve göz ölçüleri (JSON). Eski satırlar AnalysisVersion farkıyla zaten yeniden hesaplanır.
         (3, "ALTER TABLE analysis ADD COLUMN faces TEXT NULL;"),
+
+        // Aşama 19: RAW'ın önizlemesi alınamazsa eşlik eden JPEG kullanılır. Eski kalıcı önizleme hataları bir kez
+        // unutulur ki RAW + JPEG çiftleri yeniden denensin (satır silinir, dosyaya dokunulmaz).
+        (4, "DELETE FROM photos WHERE error IS NOT NULL;"),
     ];
 }
