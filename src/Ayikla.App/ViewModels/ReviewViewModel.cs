@@ -442,7 +442,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     private PhotoTileViewModel? VisibleSelection =>
         _selected is { } tile && IndexOf(VisibleTiles, tile) >= 0 ? tile : null;
 
-    /// <summary>1–7: sol paneldeki filtre (sırasıyla).</summary>
+    /// <summary>1–8: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler).</summary>
     public void SelectFilterAt(int index)
     {
         if (index >= 0 && index < Filters.Count)
@@ -565,7 +565,6 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     partial void OnSegmentGapMinutesChanged(decimal? value) => ApplySettings();
 
-    /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
     private IReadOnlyList<ImportantPerson> _focus = [];
 
     /// <summary>Karede önemli kişilerden biriyle (olası) eşleşen yüz var mı (Aşama 15).</summary>
@@ -585,10 +584,11 @@ public sealed partial class ReviewViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(people);
         _focus = people;
         OnPropertyChanged(nameof(Focus));
-        ApplySettings();
+        ApplySettings(save: false); // odak çekime özeldir, ayar dosyasına yazılmaz
     }
 
-    private void ApplySettings()
+    /// <summary>Ayar değişti: yalnızca eşik motoru önbellekteki metriklerle yeniden çalışır, analiz yapılmaz.</summary>
+    private void ApplySettings(bool save = true)
     {
         var minutes = (double)Math.Clamp(SegmentGapMinutes ?? 15, 1, 240);
         var settings = new CullSettings(
@@ -612,7 +612,10 @@ public sealed partial class ReviewViewModel : ObservableObject
         _session.UpdateSettings(settings);
         Refresh();
         _log.Info($"Eşikler güncellendi: {_metricsCount} kare, {_session.Verdicts.Count} aday, {watch.Elapsed.TotalMilliseconds:F0} ms");
-        RaiseSettingsChanged();
+        if (save)
+        {
+            RaiseSettingsChanged();
+        }
     }
 
     private static Sensitivity ToSensitivity(double slider) => Math.Round(slider) switch

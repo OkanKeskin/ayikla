@@ -611,7 +611,7 @@ public partial class MainWindowViewModel : ObservableObject
             case Key.C:
                 Review.OpenCompareForSelection();
                 return true;
-            case >= Key.D1 and <= Key.D7:
+            case >= Key.D1 and <= Key.D8:
                 Review.SelectFilterAt(key - Key.D1);
                 return true;
             case >= Key.NumPad1 and <= Key.NumPad7:

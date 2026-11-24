@@ -361,4 +361,27 @@ public class SettingsPersistenceTests
     {
         Assert.False(Create(new MemoryStore(AppSettings.Default)).ChoosePeopleCommand.CanExecute(null));
     }
+
+    [Fact]
+    public void Key_8_selects_the_important_people_filter()
+    {
+        var main = Loaded(Workflows.Cull);
+
+        Assert.True(main.HandleKey(Avalonia.Input.Key.D8, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+
+        Assert.True(main.Review.SelectedFilter.IsPeopleFilter);
+    }
+
+    [Fact]
+    public void Choosing_people_does_not_rewrite_the_settings_file()
+    {
+        // Odak ayar dosyasına yazılmaz; seçim değişince dosya boşuna yeniden yazılmasın.
+        var store = new MemoryStore(AppSettings.Default);
+        var main = Create(store);
+        var saves = store.Saves;
+
+        main.Review.SetFocus([new ImportantPerson("Gelin", BrideLook)]);
+
+        Assert.Equal(saves, store.Saves);
+    }
 }

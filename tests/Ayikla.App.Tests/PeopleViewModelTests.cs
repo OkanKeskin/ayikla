@@ -205,4 +205,33 @@ public class PeopleViewModelTests
         Assert.False(people.IsOpen);
         Assert.Equal(["Gelin"], review.Focus.Select(p => p.Name));
     }
+
+    private static FaceAppearance Random54(Random r)
+    {
+        float[] H() { var a = Enumerable.Range(0, 54).Select(_ => (float)r.NextDouble()).ToArray(); var t = a.Sum(); return a.Select(x => x / t).ToArray(); }
+        return new FaceAppearance(H(), H(), [(float)(0.55 + (r.NextDouble() * 0.1)), (float)(0.40 + (r.NextDouble() * 0.05))]);
+    }
+
+    [Fact]
+    public void Choosing_people_updates_5000_frames_within_100_ms()
+    {
+        // Bölüm 6.7: seçim değişince sonuç < 100 ms güncellenir (yeniden analiz yok). Karede 3 yüz, 54 kutulu imzalar.
+        var r = new Random(7);
+        var tiles = Enumerable.Range(0, 5000)
+            .Select(i => Tile(i, Face(Random54(r), x: 100), Face(Random54(r), x: 400), Face(Random54(r), x: 700)))
+            .ToList();
+        var (review, _) = Create(tiles);
+        var people = new[] { new ImportantPerson("Gelin", Random54(r)), new ImportantPerson("Damat", Random54(r)) };
+        review.SelectFilterCommand.Execute(review.Filters.Single(f => f.IsPeopleFilter));
+        review.SetFocus(people); // ısınma
+
+        var timings = Enumerable.Range(0, 5).Select(k =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            review.SetFocus(k % 2 == 0 ? [people[0]] : people);
+            return watch.Elapsed.TotalMilliseconds;
+        }).Order().ToList();
+
+        Assert.True(timings[2] < 100, $"medyan {timings[2]:F1} ms");
+    }
 }
