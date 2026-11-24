@@ -346,6 +346,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         }
 
         var roots = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var folders = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var missing = paths.Where(path =>
         {
             ct.ThrowIfCancellationRequested();
@@ -360,7 +361,20 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
                 roots[root] = available = rootAvailable(root);
             }
 
-            return available && !File.Exists(path);
+            return available && IsGone(path, root, folders);
+        }).ToList();
+
+        // Tarama uzun sürebilir: bu arada düşen sürücü / paylaşımın kayıtları silinmesin (son inceleme).
+        roots.Clear();
+        missing = missing.Where(path =>
+        {
+            var root = Path.GetPathRoot(path)!;
+            if (!roots.TryGetValue(root, out var available))
+            {
+                roots[root] = available = rootAvailable(root);
+            }
+
+            return available;
         }).ToList();
 
         if (missing.Count == 0)
@@ -398,6 +412,39 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         }
 
         return missing.Count;
+    }
+
+    /// <summary>
+    /// Dosya yok ve kökten başka bir üst klasörü var (silinen çekim klasörü de sayılır). Yalnız kök varsa (aynı harfe başka
+    /// disk / kart takılmış) ya da hiçbir üst klasör yoksa (sürücü / paylaşım düştü) kayıt korunur.
+    /// </summary>
+    private static bool IsGone(string path, string root, Dictionary<string, bool> folders)
+    {
+        if (File.Exists(path))
+        {
+            return false;
+        }
+
+        var top = Path.TrimEndingDirectorySeparator(root);
+        for (var folder = Path.GetDirectoryName(path); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+        {
+            if (string.Equals(Path.TrimEndingDirectorySeparator(folder), top, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!folders.TryGetValue(folder, out var exists))
+            {
+                folders[folder] = exists = Directory.Exists(folder);
+            }
+
+            if (exists)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void Dispose()

@@ -30,6 +30,11 @@ public sealed partial class ActionsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
     private bool _isImportOpen;
 
+    /// <summary>Önbellek temizleniyor (Aşama 21): uygulama ve geri alma bekler (çöpün yer kontrolü boşa çıkmasın).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
+    private bool _isBlocked;
+
     private IReadOnlyList<string> _folders = [];
 
     /// <summary>Son işlemin sonucu ("143 fotoğraf _Elenenler klasörüne taşındı · 2 hata").</summary>
@@ -68,7 +73,7 @@ public sealed partial class ActionsViewModel : ObservableObject
     /// <returns>İşlem uygulandıysa true; kullanıcı vazgeçtiyse false.</returns>
     public async Task<bool> ApplyAsync(IReadOnlyList<ActionRequest> requests, ActionMode mode)
     {
-        if (IsBusy || requests.Count == 0 || Confirm is null)
+        if (IsBusy || IsBlocked || requests.Count == 0 || Confirm is null)
         {
             return false;
         }
@@ -147,7 +152,7 @@ public sealed partial class ActionsViewModel : ObservableObject
         await ReportFailuresAsync(result.Failures);
     }
 
-    private bool CanRunUndo() => CanUndo && !IsBusy && !IsImportOpen;
+    private bool CanRunUndo() => CanUndo && !IsBusy && !IsImportOpen && !IsBlocked;
 
     private void RefreshUndo() => CanUndo = _actions.LastUndoable(_folders) is not null;
 

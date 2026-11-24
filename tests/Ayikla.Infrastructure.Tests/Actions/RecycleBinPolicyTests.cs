@@ -114,4 +114,26 @@ public sealed class RecycleBinPolicyTests : IDisposable
         Assert.False(policy.CanRecycle(Path.Combine(_dir, "dev.CR2"), long.MaxValue, out var reason));
         Assert.NotEmpty(reason);
     }
+
+    private const long Gb = 1L << 30;
+
+    [Theory]
+    [InlineData(20 * Gb, 0L, 1 * Gb, true)]
+    [InlineData(20 * Gb, 14 * Gb, 1 * Gb, true)]                // sonra 5 GB boş: kapasitenin %25'i
+    [InlineData(20 * Gb, 15 * Gb, 1 * Gb, false)]               // sonra 4 GB boş: pay kalmaz
+    [InlineData(2 * Gb, 0L, 1536L * 1024 * 1024, false)]        // sonra 0,5 GB boş: en az 1 GB kalmalı
+    [InlineData(0L, 0L, 1L, false)]                             // kapasite bilinmiyor
+    public void Room_decision_leaves_headroom_for_the_users_own_deletions(long capacity, long used, long length, bool allowed)
+    {
+        // Son inceleme (Aşama 21): "sığıyor mu" yetmez; çöp neredeyse dolu kalırsa kullanıcının bir sonraki silmesi
+        // en eski öğeleri (kullanıcının gerçek dosyaları) kalıcı siler.
+        Assert.Equal(allowed, WindowsRecycleBinPolicy.RoomDecision(capacity, used, length) is null);
+    }
+
+    [Fact]
+    public void Unreadable_recycle_bin_usage_is_refused()
+    {
+        // Son inceleme: okunamayan doluluk boş sayılıyordu; bilinmeyen kapasite gibi reddedilmeli.
+        Assert.NotNull(WindowsRecycleBinPolicy.RoomDecision(20 * Gb, null, 1));
+    }
 }

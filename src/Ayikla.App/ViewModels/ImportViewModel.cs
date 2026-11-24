@@ -185,7 +185,12 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
         }
     }
 
-    private bool CanStart() => TargetRoot is not null && !IsImporting;
+    /// <summary>Önbellek temizleniyor (Aşama 21): kopyalama başlamaz.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    private bool _isBlocked;
+
+    private bool CanStart() => TargetRoot is not null && !IsImporting && !IsBlocked;
 
     /// <summary>Kopyalama sürüyorsa durdurur; sürmüyorsa içe aktarmadan vazgeçer.</summary>
     [RelayCommand]

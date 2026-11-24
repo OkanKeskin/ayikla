@@ -69,6 +69,9 @@ public partial class MainWindowViewModel : ObservableObject
         };
         Actions = new ActionsViewModel(actions, log);
         Cache = new CacheViewModel(cacheMaintenance, log) { KeepPhotos = () => Tiles.Select(t => t.Item.PrimaryPath).ToList() };
+
+        // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
+        Import = new ImportViewModel(importer, drives, log);
         Cache.PropertyChanged += (_, e) =>
         {
             // Onay penceresi açılınca ayarlar paneli kapanır: sonuç bildirimde görünsün.
@@ -76,10 +79,19 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 Notice = message;
             }
-        };
 
-        // SD kart: kart üzerinde analiz yapılmaz; doğrulanarak kopyalanan gün klasörleri analiz edilir (Bölüm 8.1).
-        Import = new ImportViewModel(importer, drives, log);
+            // Son inceleme: temizlik sürerken başka iş başlamaz (çöpün yer kontrolü boşa çıkmasın, taşınan karelerin
+            // kayıtları silinmesin).
+            if (e.PropertyName == nameof(CacheViewModel.IsBusy))
+            {
+                Actions.IsBlocked = Cache.IsBusy;
+                Import.IsBlocked = Cache.IsBusy;
+                if (Cache.IsBusy)
+                {
+                    Notice = "Önbellek temizleniyor…";
+                }
+            }
+        };
 
         RestoreSettings(log);
         Review.SettingsChanged += ScheduleSave;
@@ -692,6 +704,12 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (paths.Count == 0)
         {
+            return;
+        }
+
+        if (Cache.IsBusy)
+        {
+            Notice = "Önbellek temizleniyor; bitince klasörü yeniden açın.";
             return;
         }
 

@@ -366,6 +366,28 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public async Task Opening_a_folder_or_a_file_action_waits_while_the_cache_is_being_cleaned()
+    {
+        // Son inceleme (Aşama 21): temizlik yalnız başlarken engelleniyordu; sürerken klasör açma, uygulama ve içe
+        // aktarma serbestti (çöpün yer kontrolü boşa çıkar, taşınan karelerin kayıtları silinebilirdi).
+        var main = new MainWindowViewModel(
+            new FixedDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(),
+            NullAppLog.Instance, new MemoryStore(AppSettings.Default), saveDelay: TimeSpan.Zero, cacheMaintenance: new NoCacheWork());
+        await main.LoadPathsAsync([@"C:\cekim"]);
+
+        main.Cache.IsBusy = true;
+
+        Assert.Equal("Önbellek temizleniyor…", main.Notice);
+        Assert.True(main.Actions.IsBlocked);
+        await main.LoadPathsAsync([@"C:\baska"]);
+        Assert.All(main.Tiles, t => Assert.StartsWith(@"C:\cekim", t.Item.PrimaryPath, StringComparison.Ordinal));
+
+        main.Cache.IsBusy = false;
+
+        Assert.False(main.Actions.IsBlocked);
+    }
+
+    [Fact]
     public async Task Cache_cleaning_keeps_the_open_folder_and_waits_for_running_work()
     {
         // Aşama 21: açık klasörün küçük resimleri korunur; analiz / içe aktarma / dosya işlemi sürerken temizlenmez.

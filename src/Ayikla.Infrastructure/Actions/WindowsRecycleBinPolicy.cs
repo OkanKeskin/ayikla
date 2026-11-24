@@ -67,10 +67,23 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
         var capacityMb = key is null ? null : ReadDword(Registry.CurrentUser, key, "MaxCapacity");
         var capacity = capacityMb is > 0 ? capacityMb.Value * 1048576L : DefaultCapacity(fullPath);
 
-        var used = UsedBytes(fullPath) ?? 0;
+        return RoomDecision(capacity, UsedBytes(fullPath), length);
+    }
 
-        return length > capacity - used
-            ? "Çöp kutusunda yeterli yer yok; gönderilirse Windows çöpteki eski dosyaları kalıcı silebilirdi. Önce çöp kutusunu gözden geçirin."
+    /// <summary>
+    /// Yer kararı (son inceleme): kapasite ya da doluluk okunamazsa reddedilir; gönderimden sonra çöpte kapasitenin dörtte biri
+    /// (en az 1 GB) boş kalmalı, yoksa kullanıcının bir sonraki silmesi en eski öğeleri (gerçek dosyalarını) kalıcı siler.
+    /// </summary>
+    public static string? RoomDecision(long capacity, long? used, long length)
+    {
+        if (capacity <= 0 || used is not { } taken)
+        {
+            return "Çöp kutusunda ne kadar yer olduğu okunamadı; küçük resimler gönderilmedi.";
+        }
+
+        var headroom = Math.Max(capacity / 4, 1L << 30);
+        return length > capacity - taken - headroom
+            ? "Çöp kutusunda yeterli yer yok: gönderilirse çöpteki eski dosyalar kalıcı silinebilirdi. Önce çöp kutusunu gözden geçirin."
             : null;
     }
 

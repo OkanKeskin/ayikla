@@ -207,4 +207,41 @@ public sealed class CacheMaintenanceTests : CacheTestBase
         Assert.Equal(1, result.RecordsRemoved);
         Assert.Empty(_trash.Trashed);
     }
+
+    [Fact]
+    public async Task Records_of_a_deleted_shoot_folder_are_removed()
+    {
+        await Cached(Path.Combine(_photos, "silinen-cekim", "IMG_0001.CR2"));
+
+        var result = await Maintenance().CleanAsync([], CancellationToken.None);
+
+        Assert.Equal(1, result.RecordsRemoved);
+    }
+
+    [Fact]
+    public async Task Records_whose_only_existing_ancestor_is_the_drive_root_are_kept()
+    {
+        // Son inceleme: aynı harfe başka disk / kart takılınca kök var, arşiv klasörleri yok; arşivin kayıtları gitmemeli.
+        var elsewhere = Path.Combine(Path.GetPathRoot(Root)!, $"ayikla-yok-{Guid.NewGuid():N}", "2025", "IMG_0001.CR2");
+        await Cached(elsewhere);
+
+        var result = await Maintenance().CleanAsync([], CancellationToken.None);
+
+        Assert.Equal(0, result.RecordsRemoved);
+        Assert.NotNull(await _cache.TryGetAnalysisAsync(StampOf(elsewhere), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Records_are_kept_when_the_drive_goes_away_during_the_scan()
+    {
+        // Son inceleme: kök taramanın başında bir kez yoklanıyordu; tarama sırasında ağ paylaşımı düşerse kayıtlar gidiyordu.
+        var gone = Path.Combine(_photos, "silindi.CR2");
+        await Cached(gone);
+        var probes = 0;
+
+        var result = await Maintenance(rootAvailable: _ => ++probes == 1).CleanAsync([], CancellationToken.None);
+
+        Assert.Equal(0, result.RecordsRemoved);
+        Assert.NotNull(await _cache.TryGetAnalysisAsync(StampOf(gone), CancellationToken.None));
+    }
 }

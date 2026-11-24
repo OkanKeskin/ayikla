@@ -251,4 +251,22 @@ public class ImportViewModelTests
 
         Assert.False(shown);
     }
+
+    [Fact]
+    public async Task Start_waits_while_the_cache_is_being_cleaned()
+    {
+        var (main, _, _) = Create();
+        await main.LoadPathsAsync([Card]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+        Assert.True(main.Import.StartCommand.CanExecute(null));
+
+        main.Cache.IsBusy = true;
+
+        Assert.False(main.Import.StartCommand.CanExecute(null));
+
+        main.Cache.IsBusy = false;
+
+        Assert.True(main.Import.StartCommand.CanExecute(null));
+    }
 }
