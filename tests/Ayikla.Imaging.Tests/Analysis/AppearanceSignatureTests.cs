@@ -73,4 +73,21 @@ public class AppearanceSignatureTests
         Assert.Empty(a.Clothing);
         Assert.Equal(AppearanceSignature.Bins, a.Hair.Length);
     }
+
+    [Fact]
+    public void Darker_exposure_of_the_same_person_stays_close()
+    {
+        // Aşama 16: etiketli çekimde aynı kişinin "çok karanlık" kareleri ayrı kişi sanılıyordu. Kıyafet ve saç parlaklığı
+        // yüzün parlaklığına göre ölçülür: tüm karenin koyulaşması imzayı değiştirmez.
+        using var normal = Canvas(1024, 768);
+        var face = Person(normal, new Rect(400, 150, 120, 156), new Scalar(200, 200, 205));
+        using var dark = new Mat();
+        normal.ConvertTo(dark, MatType.CV_8UC3, 0.45);
+
+        var a = AppearanceSignature.Compute(normal, face);
+        var b = AppearanceSignature.Compute(dark, face);
+
+        Assert.True(L1(a.Clothing, b.Clothing) < 0.5, $"kıyafet {L1(a.Clothing, b.Clothing):F2}");
+        Assert.True(L1(a.Hair, b.Hair) < 0.5, $"saç {L1(a.Hair, b.Hair):F2}");
+    }
 }

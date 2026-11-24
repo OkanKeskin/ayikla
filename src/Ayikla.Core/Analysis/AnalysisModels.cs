@@ -83,8 +83,9 @@ public static class AnalysisVersion
     /// 7: mutlak patlakta gökyüzü sayılmaz, yüzler patlak değilse giysi patlağı tek başına işaretlemez (Aşama 12).
     /// 8: aydınlık konulu karanlık fon mutlak "aşırı karanlık" sayılmaz (Aşama 13).
     /// 9: yüz görünüm imzası (kişi eşleme, Aşama 15).
+    /// 10: imzada parlaklık yüzün tenine göre ölçeklenir, kullanıcının ten maskesi (Aşama 16).
     /// </remarks>
-    public const int Current = 9;
+    public const int Current = 10;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

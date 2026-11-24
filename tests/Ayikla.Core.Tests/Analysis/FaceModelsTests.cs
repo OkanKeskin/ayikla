@@ -22,7 +22,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(9, AnalysisVersion.Current); // Aşama 15: yüz görünüm imzası
+        Assert.Equal(10, AnalysisVersion.Current); // Aşama 16: ışığa dayanıklı görünüm imzası
     }
 
     [Fact]
