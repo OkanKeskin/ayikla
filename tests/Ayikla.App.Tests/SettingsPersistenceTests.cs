@@ -125,7 +125,7 @@ public class SettingsPersistenceTests
         var store = new MemoryStore(AppSettings.Default);
         var main = new MainWindowViewModel(
             new NoDiscovery(), new NoThumbnails(), new NoPipeline(), new ThresholdEngine(), new NoActions(), new NoImport(), new NoDrives(),
-            NullAppLog.Instance, store, saveDelay: TimeSpan.FromMilliseconds(150));
+            NullAppLog.Instance, store, saveDelay: TimeSpan.FromMilliseconds(500));
 
         for (var size = 200; size <= 300; size += 10)
         {
@@ -133,8 +133,15 @@ public class SettingsPersistenceTests
         }
 
         Assert.Equal(0, store.Saves); // sürükleme sırasında diske yazılmaz
-        await Task.Delay(600);
 
+        // Koşula göre bekle (Aşama 18): yük altında sabit bir bekleme süresi yetmeyebiliyordu.
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (store.Saves == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        await Task.Delay(700); // ikinci bir kayıt gelecekse bu sürede gelirdi
         Assert.Equal(1, store.Saves);
         Assert.Equal(300, store.Current.TileSize);
     }
