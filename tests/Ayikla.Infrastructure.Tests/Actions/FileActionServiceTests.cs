@@ -203,6 +203,21 @@ public class FileActionServiceTests : ActionTestBase
     }
 
     [Fact]
+    public async Task Sidecar_that_is_not_utf8_is_left_untouched()
+    {
+        // Son inceleme: BOM'suz Latin-1 sidecar U+FFFD ile yazılıyor, geri alma özgün baytları getiremiyordu.
+        Write("IMG_0001.CR2");
+        var latin1 = System.Text.Encoding.Latin1.GetBytes(
+            """<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:title="Düğün"/></rdf:RDF></x:xmpmeta>""");
+        File.WriteAllBytes(In("IMG_0001.xmp"), latin1);
+
+        var result = await Service().ApplyAsync([Reject(new PhotoItem(In("IMG_0001.CR2"), null))], ActionMode.TagXmp, None);
+
+        Assert.Equal(latin1, File.ReadAllBytes(In("IMG_0001.xmp")));
+        Assert.Contains("dokunulmadı", Assert.Single(result.Failures).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Xmp_merge_keeps_a_sidecar_without_bom_without_bom()
     {
         Write("IMG_0001.CR2");

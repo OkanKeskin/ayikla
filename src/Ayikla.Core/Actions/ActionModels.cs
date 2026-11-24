@@ -67,11 +67,11 @@ public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode
             return true;
         }
 
-        return Steps.Any(step => folders.Any(folder =>
-        {
-            var root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
-            return step.Source.StartsWith(root, StringComparison.OrdinalIgnoreCase);
-        }));
+        // Tam yol ve tek ayraç: "D:\" kökü (TrimEndingDirectorySeparator kökü değiştirmez) ve göreli yol (".") da eşleşir.
+        var roots = folders.Select(folder => Path.GetFullPath(folder))
+            .Select(full => Path.EndsInDirectorySeparator(full) ? full : full + Path.DirectorySeparatorChar)
+            .ToList();
+        return Steps.Any(step => roots.Any(root => step.Source.StartsWith(root, StringComparison.OrdinalIgnoreCase)));
     }
 }
 

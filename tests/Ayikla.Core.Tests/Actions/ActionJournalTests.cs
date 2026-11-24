@@ -30,4 +30,13 @@ public class ActionJournalTests
         Assert.Equal(@"C:\Çekim\Düğün", Journal(@"C:\Çekim\Düğün\IMG_1.CR2").Folder);
         Assert.Null(new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, ActionMode.TagXmp, [], false).Folder);
     }
+
+    [Fact]
+    public void Drive_root_contains_its_journals()
+    {
+        // Son inceleme: "D:\" kökü açıkken TrimEndingDirectorySeparator kökü değiştirmiyor, "D:\\" ile hiçbir yol eşleşmiyordu.
+        Assert.True(Journal(@"D:\Çekim\IMG_1.CR2").IsWithin([@"D:\"]));
+        Assert.True(Journal(@"D:\IMG_1.CR2").IsWithin([@"D:\"]));
+        Assert.False(Journal(@"E:\IMG_1.CR2").IsWithin([@"D:\"]));
+    }
 }

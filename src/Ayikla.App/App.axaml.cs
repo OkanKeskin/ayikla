@@ -43,6 +43,12 @@ public partial class App : Application
             {
                 log.Warn($"Önbellek bozuktu, kenara ayrıldı ve yeniden oluşturuldu: {setAside}");
             }
+            else if (cache.TemporaryPath is { } temporary)
+            {
+                log.Warn($"Önbellek bozuk ve kenara ayrılamadı; bu oturumda geçici önbellek kullanılıyor: {temporary}");
+            }
+
+            cache.Recovered += message => log.Warn(message);
 
             var store = new FileThumbnailStore(paths.ThumbnailDirectory);
             var extractor = CreatePreviewExtractor(log);

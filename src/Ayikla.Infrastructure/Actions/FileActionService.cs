@@ -22,6 +22,9 @@ public sealed class FileActionService(
     : IFileActionService
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    /// <summary>BOM'suz sidecar UTF-8 değilse okuma hata verir: U+FFFD ile yazılsa geri alma özgün baytları getiremezdi.</summary>
+    private static readonly UTF8Encoding StrictUtf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private readonly TimeSpan _journalInterval = journalInterval ?? TimeSpan.FromMilliseconds(500);
 
     public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
@@ -211,6 +214,10 @@ public sealed class FileActionService(
         {
             return $"XMP birleştirilemedi, dosyaya dokunulmadı: {ex.Message}";
         }
+        catch (DecoderFallbackException)
+        {
+            return "XMP UTF-8 değil (bilinmeyen kodlama), dosyaya dokunulmadı.";
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return $"XMP yazılamadı: {ex.Message}";
@@ -396,7 +403,7 @@ public sealed class FileActionService(
             [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
             [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
             [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
-            _ => Utf8NoBom,
+            _ => StrictUtf8NoBom, // geçersiz bayt (Latin-1 sidecar) → DecoderFallbackException: dosyaya dokunulmaz
         };
         var preamble = encoding.GetPreamble().Length;
         return (encoding.GetString(bytes, preamble, bytes.Length - preamble), encoding);
