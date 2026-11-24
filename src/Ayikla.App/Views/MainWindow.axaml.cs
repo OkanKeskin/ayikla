@@ -46,6 +46,9 @@ public partial class MainWindow : Window
 
     private void OnOpenSettingsRequested() => SettingsButton.Flyout?.ShowAt(SettingsButton);
 
+    /// <summary>Ayarlar her açıldığında önbellek boyutu yeniden ölçülür (Aşama 21).</summary>
+    private void OnSettingsOpened(object? sender, EventArgs e) => ViewModel?.Cache.RefreshCommand.Execute(null);
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -61,6 +64,7 @@ public partial class MainWindow : Window
             vm.OpenSettingsRequested += OnOpenSettingsRequested;
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
+            vm.Cache.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
             vm.Actions.Report = (summary, lines) => new ReportDialog("İşlem sonucu", summary, lines).ShowDialog(this);
             vm.Import.Report = (summary, lines) => new ReportDialog("İçe aktarma sonucu", summary, lines).ShowDialog(this);

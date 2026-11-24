@@ -58,8 +58,11 @@ public partial class App : Application
 
             var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
             var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
+            // Aşama 21: elle önbellek temizliği; Windows'ta çöp kutusunda yer yoksa küçük resimler gönderilmez.
+            var maintenance = new CacheMaintenance(
+                paths.ThumbnailDirectory, store, cache, TrashServiceFactory.Create(), log, TrashServiceFactory.CreateRoomCheck());
             var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings,
-                previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()));
+                previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()), cacheMaintenance: maintenance);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) =>
             {

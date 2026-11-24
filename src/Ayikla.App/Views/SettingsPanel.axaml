@@ -7,7 +7,7 @@
 
   <!-- Ayarlar (Bölüm 9.3): kategori başına açık / kapalı ve hassasiyet; segment boşluğu.
        işlem modu ve ten maskesi. Tümü kalıcıdır (settings.json). -->
-  <ScrollViewer MaxHeight="720" HorizontalScrollBarVisibility="Disabled">
+  <!-- Kaydırma MainWindow'daki açılır panelde: önbellek bölümü (Aşama 21) de aynı kaydırmanın içinde. -->
   <StackPanel Margin="4,4,12,4" Spacing="14">
     <StackPanel Spacing="2">
       <TextBlock Text="Hassasiyet" FontSize="15" FontWeight="SemiBold" />
@@ -165,5 +165,4 @@
       </StackPanel>
     </Expander>
   </StackPanel>
-  </ScrollViewer>
 </UserControl>

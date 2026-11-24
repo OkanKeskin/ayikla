@@ -20,6 +20,20 @@ public static class TrashServiceFactory
         return new UnsupportedTrashService();
     }
 
+    /// <summary>
+    /// Önbellek temizliği için çöp kutusunda yer kontrolü (Aşama 21): yer yoksa sebep döner. Windows dışında kontrol yok
+    /// (macOS çöpü boyutla öğe atmaz).
+    /// </summary>
+    public static Func<string, long, string?>? CreateRoomCheck()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return new WindowsRecycleBinPolicy().RefuseForRoom;
+        }
+
+        return null;
+    }
+
     private sealed class UnsupportedTrashService : ITrashService
     {
         public TrashReceipt MoveToTrash(string path) => throw new InvalidOperationException("Bu işletim sisteminde çöp kutusu desteklenmiyor.");
