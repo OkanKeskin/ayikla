@@ -37,6 +37,17 @@ public class PeopleTests
     }
 
     [Fact]
+    public void Match_follows_a_changed_people_list()
+    {
+        // Aşama 18: son eşleme yüz başına saklanır (hız); yeni kişi listesinde eski sonuç dönmemeli.
+        var face = BrideElsewhere with { };
+
+        Assert.Equal("Gelin", People.Match(face, [new("Gelin", Bride)])?.Name);
+        Assert.Null(People.Match(face, [new("Damat", Groom)]));
+        Assert.Equal("Gelin 2", People.Match(face, [new("Damat", Groom), new("Gelin 2", Bride)])?.Name);
+    }
+
+    [Fact]
     public void Faces_cluster_by_appearance()
     {
         var clusters = People.Cluster([Bride, Groom, BrideElsewhere]);
