@@ -96,6 +96,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             if (e.PropertyName is nameof(ImportViewModel.IsOpen) or nameof(ImportViewModel.IsImporting))
             {
+                Actions.IsImportOpen = Import.IsOpen;
                 EscapeCommand.NotifyCanExecuteChanged();
             }
         };
@@ -475,13 +476,14 @@ public partial class MainWindowViewModel : ObservableObject
         {
             Import.CancelCommand.Execute(null);
         }
-        else
+        else if (!Import.IsOpen)
         {
-            _analysis.Stop();
+            _analysis.Stop(); // içe aktarma ekranındayken arkadaki analiz Esc ile durmaz (Aşama 18)
         }
     }
 
-    private bool CanEscape() => People.IsOpen || Loupe.IsOpen || Review.Compare.IsOpen || CanCloseImport || IsAnalyzing;
+    private bool CanEscape() =>
+        People.IsOpen || Loupe.IsOpen || Review.Compare.IsOpen || CanCloseImport || (IsAnalyzing && !Import.IsOpen);
 
     /// <summary>Kopyalama sürerken Esc katmanı kapatmaz: yarım içe aktarma yanlışlıkla kesilmesin (Durdur düğmesi var).</summary>
     private bool CanCloseImport => Import.IsOpen && !Import.IsImporting;
@@ -665,6 +667,7 @@ public partial class MainWindowViewModel : ObservableObject
         _scanCts = cts;
         var sameFolder = _loadedPaths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
         _loadedPaths = paths;
+        Actions.SetFolders(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p) ?? p).ToList());
 
         IsScanning = true;
         StatusText = "Klasörler taranıyor…";

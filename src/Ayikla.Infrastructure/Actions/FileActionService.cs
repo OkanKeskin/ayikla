@@ -22,6 +22,9 @@ public sealed class FileActionService(
     : IFileActionService
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    /// <summary>BOM'suz sidecar UTF-8 değilse okuma hata verir: U+FFFD ile yazılsa geri alma özgün baytları getiremezdi.</summary>
+    private static readonly UTF8Encoding StrictUtf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private readonly TimeSpan _journalInterval = journalInterval ?? TimeSpan.FromMilliseconds(500);
 
     public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
@@ -36,8 +39,11 @@ public sealed class FileActionService(
         return Task.Run(() => Undo(toUndo), CancellationToken.None);
     }
 
-    public ActionJournal? LastUndoable() =>
-        journal.LoadAll().Where(j => !j.Undone && j.Steps.Count > 0).OrderByDescending(j => j.StartedUtc).FirstOrDefault();
+    public ActionJournal? LastUndoable(IReadOnlyList<string> folders) =>
+        journal.LoadAll()
+            .Where(j => !j.Undone && j.Steps.Count > 0 && j.IsWithin(folders))
+            .OrderByDescending(j => j.StartedUtc)
+            .FirstOrDefault();
 
     private ActionResult Apply(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
     {
@@ -190,9 +196,9 @@ public sealed class FileActionService(
         {
             if (File.Exists(path))
             {
-                var previous = File.ReadAllText(path);
+                var (previous, encoding) = ReadSidecar(path);
                 var merged = XmpSidecar.Merge(previous, request.Kind);
-                WriteAtomic(path, merged);
+                WriteAtomic(path, merged, encoding);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
             }
             else
@@ -207,6 +213,10 @@ public sealed class FileActionService(
         catch (XmpFormatException ex)
         {
             return $"XMP birleştirilemedi, dosyaya dokunulmadı: {ex.Message}";
+        }
+        catch (DecoderFallbackException)
+        {
+            return "XMP UTF-8 değil (bilinmeyen kodlama), dosyaya dokunulmadı.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -273,12 +283,18 @@ public sealed class FileActionService(
                     return null;
 
                 case JournalStepKind.XmpUpdated:
-                    if (!File.Exists(step.Source) || File.ReadAllText(step.Source) != step.WrittenContent)
+                    if (!File.Exists(step.Source))
                     {
                         return "XMP işlemden sonra değişmiş; üzerine yazılmadı.";
                     }
 
-                    WriteAtomic(step.Source, step.PreviousContent ?? string.Empty);
+                    var current = ReadSidecar(step.Source);
+                    if (current.Text != step.WrittenContent)
+                    {
+                        return "XMP işlemden sonra değişmiş; üzerine yazılmadı.";
+                    }
+
+                    WriteAtomic(step.Source, step.PreviousContent ?? string.Empty, current.Encoding);
                     return null;
 
                 case JournalStepKind.XmpCreated:
@@ -376,10 +392,28 @@ public sealed class FileActionService(
     }
 
     /// <summary>
+    /// Sidecar'ı kodlamasıyla okur (Aşama 18): yazarken aynı kodlama ve BOM kullanılır; UTF-16 sidecar UTF-8'e dönmez.
+    /// BOM yoksa UTF-8 (BOM'suz) kabul edilir.
+    /// </summary>
+    private static (string Text, Encoding Encoding) ReadSidecar(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        Encoding encoding = bytes switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            _ => StrictUtf8NoBom, // geçersiz bayt (Latin-1 sidecar) → DecoderFallbackException: dosyaya dokunulmaz
+        };
+        var preamble = encoding.GetPreamble().Length;
+        return (encoding.GetString(bytes, preamble, bytes.Length - preamble), encoding);
+    }
+
+    /// <summary>
     /// Geçici dosyaya yazıp yerine taşır. Salt okunur hedefe hiç yazılmaz; taşıma başarısız olursa (ör. Lightroom
     /// dosyayı açık tutuyor) geçici dosya çekim klasöründe artık kalmasın diye çöpe gönderilir.
     /// </summary>
-    private void WriteAtomic(string path, string content)
+    private void WriteAtomic(string path, string content, Encoding? encoding = null)
     {
         if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
         {
@@ -387,7 +421,7 @@ public sealed class FileActionService(
         }
 
         var temp = path + ".ayikla-tmp";
-        File.WriteAllText(temp, content, Utf8NoBom);
+        File.WriteAllText(temp, content, encoding ?? Utf8NoBom);
         try
         {
             File.Move(temp, path, overwrite: true);

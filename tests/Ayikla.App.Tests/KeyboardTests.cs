@@ -53,7 +53,7 @@ public class KeyboardTests
             return Task.FromResult(new UndoResult(0, []));
         }
 
-        public ActionJournal? LastUndoable() => _last;
+        public ActionJournal? LastUndoable(IReadOnlyList<string> folders) => _last;
     }
 
     private sealed class NoImport : ICardImportService
@@ -249,6 +249,46 @@ public class KeyboardTests
         Assert.True(Press(main, Key.Escape, text: true));
 
         Assert.False(main.Import.IsOpen);
+    }
+
+    private sealed class EndlessPipeline : IAnalysisPipeline
+    {
+        public Task RunAsync(IReadOnlyList<PhotoItem> items, Action<AnalysisBatch> onBatch, CancellationToken ct) =>
+            Task.Delay(Timeout.Infinite, ct);
+    }
+
+    private sealed class EndlessImport : ICardImportService
+    {
+        public Task<ImportPlan> PlanAsync(IReadOnlyList<string> sources, CancellationToken ct) => Task.FromResult(new ImportPlan(1, 1, 1));
+
+        public async Task<ImportResult> ImportAsync(IReadOnlyList<string> sources, string targetRoot, IProgress<ImportProgress>? progress, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new OperationCanceledException(ct);
+        }
+    }
+
+    [Fact]
+    public async Task Escape_during_copy_does_not_stop_the_running_analysis()
+    {
+        // Aşama 18: kopyalama sürerken Esc arkadaki klasörün analizini sessizce durduruyordu.
+        var main = new MainWindowViewModel(
+            new Discovery(10), new NoThumbnails(), new EndlessPipeline(), new ThresholdEngine(), new RecordingActions(), new EndlessImport(), new Drives(), NullAppLog.Instance);
+        await main.LoadPathsAsync([@"C:\cekim"]);
+        Assert.True(main.IsAnalyzing);
+        await main.LoadPathsAsync([@"E:\DCIM"]);
+        main.Import.PickTarget = () => Task.FromResult<string?>(@"D:\Arşiv");
+        await main.Import.ChooseTargetCommand.ExecuteAsync(null);
+        _ = main.Import.StartCommand.ExecuteAsync(null);
+        Assert.True(main.Import.IsImporting);
+
+        Press(main, Key.Escape, text: true);
+        main.EscapeCommand.Execute(null);
+        await Task.Delay(300); // durdurma eşzamansız biter: analiz duracak olsaydı bu sürede dururdu
+
+        Assert.True(main.IsAnalyzing);
+        Assert.True(main.Import.IsImporting);
+        main.Import.CancelCommand.Execute(null);
     }
 
     [Fact]

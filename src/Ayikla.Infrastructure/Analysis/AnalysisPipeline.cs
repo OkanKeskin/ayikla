@@ -127,22 +127,21 @@ public sealed class AnalysisPipeline(
 
         var stages = Task.WhenAll(checkStage, extractStage, analyzeStage, writeStage);
         var interval = _options.BatchInterval ?? TimeSpan.FromMilliseconds(250);
-        using (var timer = new PeriodicTimer(interval))
+        // Aralık her bildirimden sonra yeniden başlar (Aşama 18): sabit saatli zamanlayıcıda yavaş bir arayüz güncellemesinden
+        // ya da yük altında geciken tıktan sonra sıradaki bildirim hemen geliyordu.
+        while (!stages.IsCompleted)
         {
-            while (!stages.IsCompleted)
+            var wait = Task.Delay(interval, token);
+            await Task.WhenAny(wait, stages).ConfigureAwait(false);
+            if (stages.IsCompleted || token.IsCancellationRequested)
             {
-                var tick = timer.WaitForNextTickAsync(token).AsTask();
-                await Task.WhenAny(tick, stages).ConfigureAwait(false);
-                if (stages.IsCompleted || token.IsCancellationRequested)
-                {
-                    break;
-                }
+                break;
+            }
 
-                var batch = progress.TakeBatch(isFinal: false);
-                if (batch.Results.Count > 0)
-                {
-                    onBatch(batch);
-                }
+            var batch = progress.TakeBatch(isFinal: false);
+            if (batch.Results.Count > 0)
+            {
+                onBatch(batch);
             }
         }
 

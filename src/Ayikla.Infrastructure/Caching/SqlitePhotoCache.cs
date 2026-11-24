@@ -15,27 +15,129 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
     private const int SchemaVersion = 3;
 
-    private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly int _analysisKey;
+    private readonly string _databasePath;
+    private readonly Lock _recoverGate = new();
+    private volatile string _connectionString;
 
     /// <param name="face">Yüz bulma eşikleri: analiz satırlarının anahtarına girer (değişince yeniden analiz).</param>
     public SqlitePhotoCache(string databasePath, FaceDetectionOptions? face = null)
     {
         _analysisKey = AnalysisVersion.Key(face ?? new FaceDetectionOptions());
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Private,
-            Pooling = true,
-        }.ToString();
+        _databasePath = Path.GetFullPath(databasePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(_databasePath)!);
+        _connectionString = ConnectionString(_databasePath);
 
-        Migrate();
+        try
+        {
+            Migrate();
+        }
+        catch (SqliteException ex) when (IsCorrupt(ex))
+        {
+            Recover(_connectionString);
+        }
     }
 
-    public async Task<CachedPhoto?> TryGetAsync(FileStamp stamp, CancellationToken ct)
+    private const int SqliteCorrupt = 11;
+
+    private const int SqliteNotADatabase = 26;
+
+    /// <summary>Bozuk bulunup kenara ayrılan veritabanı dosyası (açılışta ya da çalışırken); sağlamsa null.</summary>
+    public string? SetAsidePath { get; private set; }
+
+    /// <summary>Bozuk dosya kenara ayrılamadıysa (başka program açık tutuyor) bu oturumun geçici önbelleği; yoksa null.</summary>
+    public string? TemporaryPath { get; private set; }
+
+    /// <summary>Bozuk önbellek kenara ayrıldı ya da geçici önbelleğe geçildi (günlüğe yazmak için).</summary>
+    public event Action<string>? Recovered;
+
+    private static string ConnectionString(string path) => new SqliteConnectionStringBuilder
+    {
+        DataSource = path,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Cache = SqliteCacheMode.Private,
+        Pooling = true,
+    }.ToString();
+
+    private static bool IsCorrupt(SqliteException ex) => ex.SqliteErrorCode is SqliteCorrupt or SqliteNotADatabase;
+
+    /// <summary>
+    /// Bozuk önbellek uygulamayı açtırmamalı ve analizi durdurmamalı (Aşama 18). Önbellek yeniden üretilebilir veridir ama
+    /// dosya yine de silinmez (Bölüm 2.3): yanına ".bozuk-zaman" adıyla ayrılır, aynı yerde boş önbellek açılır. Taşınamazsa
+    /// (başka program açık tutuyor) bu oturum geçici bir önbellekle sürer; sonraki açılışta yeniden denenir.
+    /// </summary>
+    /// <param name="failed">Hatayı veren bağlantı dizesi: başka iş parçacığı zaten kurtardıysa yeniden yapılmaz.</param>
+    private void Recover(string failed)
+    {
+        lock (_recoverGate)
+        {
+            if (!ReferenceEquals(failed, _connectionString))
+            {
+                return;
+            }
+
+            SqliteConnection.ClearPool(new SqliteConnection(failed));
+            string message;
+            try
+            {
+                SetAsidePath = SetAside(_databasePath);
+                _connectionString = ConnectionString(_databasePath);
+                Migrate();
+                message = $"Önbellek bozuktu, kenara ayrıldı ve yeniden oluşturuldu: {SetAsidePath}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+            {
+                TemporaryPath = Path.Combine(Path.GetTempPath(), $"ayikla-cache-{Guid.NewGuid():N}.db");
+                _connectionString = ConnectionString(TemporaryPath);
+                Migrate();
+                message = $"Önbellek bozuk ve kenara ayrılamadı ({ex.Message}); bu oturumda geçici önbellek kullanılıyor: {TemporaryPath}";
+            }
+
+            Recovered?.Invoke(message);
+        }
+    }
+
+    /// <summary>Bozuk sayfa çalışırken de çıkabilir (elektrik kesintisi): kurtarılır, işlem bir kez yeniden denenir.</summary>
+    private async Task<T> GuardedAsync<T>(Func<Task<T>> operation)
+    {
+        var used = _connectionString;
+        try
+        {
+            return await operation().ConfigureAwait(false);
+        }
+        catch (SqliteException ex) when (IsCorrupt(ex))
+        {
+            Recover(used);
+            return await operation().ConfigureAwait(false);
+        }
+    }
+
+    private static string SetAside(string databasePath)
+    {
+        var target = $"{databasePath}.bozuk-{DateTime.Now:yyyyMMdd-HHmmss}";
+        for (var i = 2; File.Exists(target); i++)
+        {
+            target = $"{databasePath}.bozuk-{DateTime.Now:yyyyMMdd-HHmmss}-{i}";
+        }
+
+        // Önce WAL / SHM: ana dosya taşınıp WAL kalırsa, aynı yerde açılan yeni veritabanı eski WAL'ı okuyup bozulurdu.
+        foreach (var suffix in new[] { "-wal", "-shm" })
+        {
+            if (File.Exists(databasePath + suffix))
+            {
+                File.Move(databasePath + suffix, target + suffix);
+            }
+        }
+
+        File.Move(databasePath, target);
+
+        return target;
+    }
+
+    public Task<CachedPhoto?> TryGetAsync(FileStamp stamp, CancellationToken ct) => GuardedAsync(() => TryGetCoreAsync(stamp, ct));
+
+    private async Task<CachedPhoto?> TryGetCoreAsync(FileStamp stamp, CancellationToken ct)
     {
         await using var connection = await OpenAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
@@ -72,7 +174,14 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             reader.IsDBNull(10) ? null : reader.GetString(10));
     }
 
-    public async Task UpsertAsync(CachedPhoto photo, CancellationToken ct)
+    public Task UpsertAsync(CachedPhoto photo, CancellationToken ct) =>
+        GuardedAsync(async () =>
+        {
+            await UpsertCoreAsync(photo, ct).ConfigureAwait(false);
+            return true;
+        });
+
+    private async Task UpsertCoreAsync(CachedPhoto photo, CancellationToken ct)
     {
         await _writeLock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -114,7 +223,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         }
     }
 
-    public async Task<PhotoAnalysis?> TryGetAnalysisAsync(FileStamp stamp, CancellationToken ct)
+    public Task<PhotoAnalysis?> TryGetAnalysisAsync(FileStamp stamp, CancellationToken ct) => GuardedAsync(() => TryGetAnalysisCoreAsync(stamp, ct));
+
+    private async Task<PhotoAnalysis?> TryGetAnalysisCoreAsync(FileStamp stamp, CancellationToken ct)
     {
         await using var connection = await OpenAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
@@ -155,7 +266,14 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1), FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17))));
     }
 
-    public async Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct)
+    public Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct) =>
+        GuardedAsync(async () =>
+        {
+            await UpsertAnalysisCoreAsync(analysis, ct).ConfigureAwait(false);
+            return true;
+        });
+
+    private async Task UpsertAnalysisCoreAsync(PhotoAnalysis analysis, CancellationToken ct)
     {
         var (frame, s, e) = (analysis.Frame, analysis.Frame.Sharpness, analysis.Frame.Exposure);
 

@@ -35,6 +35,78 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Corrupt_database_is_set_aside_and_recreated()
+    {
+        // Aşama 18: bozuk cache.db uygulamayı açtırmıyordu. Dosya silinmez, yanına ayrılır; önbellek boş başlar.
+        await File.WriteAllBytesAsync(DatabasePath, Enumerable.Range(0, 8192).Select(i => (byte)(i * 7)).ToArray());
+
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+
+        AssertSame(Analysis(Stamp()), await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+        Assert.NotNull(cache.SetAsidePath);
+        Assert.StartsWith(DatabasePath + ".bozuk-", cache.SetAsidePath, StringComparison.Ordinal);
+        Assert.Equal(8192, new FileInfo(cache.SetAsidePath).Length);
+    }
+
+    [Fact]
+    public async Task Database_with_a_corrupt_data_page_is_set_aside()
+    {
+        // Son inceleme: başlığı sağlam, veri sayfası bozuk dosya açılışta geçiyor, her okuma SQLITE_CORRUPT veriyordu.
+        using (var cache = new SqlitePhotoCache(DatabasePath))
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                await cache.UpsertAnalysisAsync(Analysis(new FileStamp($@"C:\Fotoğraflar\Düğün\IMG_{i:D4}.CR2", 1000, 638000000000000000)), CancellationToken.None);
+            }
+        }
+
+        SqliteConnection.ClearAllPools();
+        var bytes = await File.ReadAllBytesAsync(DatabasePath);
+        Assert.True(bytes.Length > 64 * 1024, $"{bytes.Length} bayt");
+        for (var i = 32 * 1024; i < bytes.Length - 4096; i += 4096)
+        {
+            Array.Fill(bytes, (byte)0xA5, i + 8, 2000); // sayfaların içi bozulur, başlık (ilk sayfa) sağlam
+        }
+
+        await File.WriteAllBytesAsync(DatabasePath, bytes);
+
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+        await reopened.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+
+        Assert.NotNull(reopened.SetAsidePath);
+        AssertSame(Analysis(Stamp()), await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Corrupt_database_that_cannot_be_moved_falls_back_to_a_temporary_cache()
+    {
+        // Son inceleme: bozuk dosya başka bir program tarafından açık tutulursa kenara taşınamıyor, uygulama yine açılmıyordu.
+        await File.WriteAllBytesAsync(DatabasePath, Enumerable.Range(0, 8192).Select(i => (byte)(i * 7)).ToArray());
+        using var holder = new FileStream(DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // silme / taşıma payı yok
+
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+
+        Assert.Null(cache.SetAsidePath);
+        Assert.NotNull(cache.TemporaryPath);
+        AssertSame(Analysis(Stamp()), await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+        Assert.Equal(8192, holder.Length); // bozuk dosyaya dokunulmadı
+    }
+
+    [Fact]
+    public void Healthy_database_is_not_set_aside()
+    {
+        using (new SqlitePhotoCache(DatabasePath))
+        {
+        }
+
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+        Assert.Null(reopened.SetAsidePath);
+        Assert.Empty(Directory.GetFiles(Root, "*.bozuk-*"));
+    }
+
+    [Fact]
     public async Task Roundtrips_analysis()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

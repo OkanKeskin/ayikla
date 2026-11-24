@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Ayikla.Core.Analysis;
 
 namespace Ayikla.Core.Review;
@@ -65,12 +66,26 @@ public static class People
             return null;
         }
 
-        return people
-            .Select(p => (Person: p, Distance: Distance(face, p.Reference)))
-            .Where(p => p.Distance < MatchDistance)
-            .OrderBy(p => p.Distance)
-            .Select(p => p.Person)
-            .FirstOrDefault();
+        // Kişi seçimi değişince 5000 karede her yüz eşik motorunda, sayaçta ve filtrede eşlenir (Bölüm 6.7, < 100 ms):
+        // aynı kişi listesi (aynı örnek) için son sonuç yüz başına saklanır. Liste yerinde değiştirilmemelidir.
+        if (LastMatch.TryGetValue(face, out var memo) && ReferenceEquals(memo.People, people))
+        {
+            return memo.Person;
+        }
+
+        ImportantPerson? best = null;
+        var bestDistance = MatchDistance;
+        foreach (var person in people)
+        {
+            var distance = Distance(face, person.Reference);
+            if (distance < bestDistance)
+            {
+                (best, bestDistance) = (person, distance);
+            }
+        }
+
+        LastMatch.AddOrUpdate(face, new MatchMemo(people, best));
+        return best;
     }
 
     /// <summary>
@@ -121,13 +136,24 @@ public static class People
 
     private static bool Comparable(float[] a, float[] b) => a.Length > 0 && a.Length == b.Length;
 
-    /// <summary>Normalize histogramlar arasında Bhattacharyya uzaklığı: √(1 − Σ √(aᵢ·bᵢ)).</summary>
+    private sealed record MatchMemo(IReadOnlyList<ImportantPerson> People, ImportantPerson? Person);
+
+    private static readonly ConditionalWeakTable<FaceAppearance, MatchMemo> LastMatch = new();
+
+    /// <summary>Histogram kutularının karekökleri; histogram başına bir kez hesaplanır (dizi değişmez kabul edilir).</summary>
+    private static readonly ConditionalWeakTable<float[], double[]> Roots = new();
+
+    private static double[] RootsOf(float[] histogram) =>
+        Roots.GetValue(histogram, h => h.Select(v => Math.Sqrt(Math.Max(0, v))).ToArray());
+
+    /// <summary>Normalize histogramlar arasında Bhattacharyya uzaklığı: √(1 − Σ √aᵢ·√bᵢ).</summary>
     private static double Bhattacharyya(float[] a, float[] b)
     {
+        var (ra, rb) = (RootsOf(a), RootsOf(b));
         var coefficient = 0.0;
-        for (var i = 0; i < a.Length; i++)
+        for (var i = 0; i < ra.Length; i++)
         {
-            coefficient += Math.Sqrt(Math.Max(0, a[i]) * Math.Max(0, b[i]));
+            coefficient += ra[i] * rb[i];
         }
 
         return Math.Sqrt(Math.Max(0, 1 - coefficient));

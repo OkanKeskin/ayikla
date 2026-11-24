@@ -72,44 +72,78 @@ public sealed class SettingsStore(string path, IAppLog log) : ISettingsStore
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>Kilitli dosya (virüs tarayıcı, OneDrive) için açılışta deneme sayısı ve aralığı.</summary>
+    private const int ReadAttempts = 10;
+
+    private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromMilliseconds(100);
+
+    private readonly Lock _gate = new();
+
+    /// <summary>Dosya var ama okunamadı / tanınmadı: ilk kayıttan önce içeriği yedeklenir (Aşama 18).</summary>
+    private bool _backupBeforeSave;
+
     public AppSettings Load()
     {
-        if (!File.Exists(path))
+        lock (_gate)
         {
-            return AppSettings.Default;
-        }
-
-        try
-        {
-            var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
-            if (settings is null || settings.Version != AppSettings.CurrentVersion)
+            _backupBeforeSave = false;
+            if (!File.Exists(path))
             {
-                log.Warn($"Ayar dosyası tanınmadı ({path}); varsayılan ayarlar kullanılıyor.");
                 return AppSettings.Default;
             }
 
-            return settings.WithDefaultsForMissing();
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            log.Warn($"Ayar dosyası okunamadı ({path}); varsayılan ayarlar kullanılıyor.", ex);
-            return AppSettings.Default;
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
+                    if (settings is null || settings.Version != AppSettings.CurrentVersion)
+                    {
+                        log.Warn($"Ayar dosyası tanınmadı ({path}); varsayılan ayarlar kullanılıyor.");
+                        _backupBeforeSave = true;
+                        return AppSettings.Default;
+                    }
+
+                    return settings.WithDefaultsForMissing();
+                }
+                catch (IOException) when (attempt < ReadAttempts)
+                {
+                    Thread.Sleep(ReadRetryDelay); // geçici kilit: kısa bekleyip yeniden dene
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    log.Warn($"Ayar dosyası okunamadı ({path}); varsayılan ayarlar kullanılıyor.", ex);
+                    _backupBeforeSave = true;
+                    return AppSettings.Default;
+                }
+            }
         }
     }
 
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        try
+        lock (_gate) // gecikmeli kayıt ile kapanış kaydı aynı geçici dosyaya yazmasın
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(settings, Options));
-            File.Move(temp, path, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            log.Warn($"Ayarlar kaydedilemedi ({path}).", ex);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                if (_backupBeforeSave && File.Exists(path))
+                {
+                    var backup = $"{path}.yedek-{DateTime.Now:yyyyMMdd-HHmmss}";
+                    File.Copy(path, backup, overwrite: false);
+                    log.Warn($"Okunamayan ayar dosyası yedeklendi: {backup}");
+                }
+
+                _backupBeforeSave = false;
+                var temp = path + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(settings, Options));
+                File.Move(temp, path, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.Warn($"Ayarlar kaydedilemedi ({path}).", ex);
+            }
         }
     }
 }

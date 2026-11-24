@@ -281,6 +281,34 @@ public sealed class AnalysisPipelineTests : CacheTestBase
         }
     }
 
+    [Fact]
+    public async Task Slow_batch_handler_still_gets_a_full_interval_before_the_next_batch()
+    {
+        // Aşama 18: sabit saatli zamanlayıcıda yavaş bir arayüz güncellemesinden (ya da yük altında geciken tıktan) sonra
+        // sıradaki toplu güncelleme hemen geliyordu; aralık her bildirimden sonra yeniden başlar.
+        _extractor.Delay = TimeSpan.FromMilliseconds(3);
+        var calls = new List<(DateTime Enter, DateTime Exit)>();
+
+        await Pipeline(new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(250)))
+            .RunAsync(Photos(300), b =>
+            {
+                var enter = DateTime.UtcNow;
+                if (calls.Count == 0)
+                {
+                    Thread.Sleep(400); // yavaş arayüz güncellemesi
+                }
+
+                calls.Add((enter, DateTime.UtcNow));
+            }, CancellationToken.None);
+
+        Assert.True(calls.Count >= 3, $"{calls.Count} bildirim");
+        for (var i = 1; i < calls.Count - 1; i++)
+        {
+            var gap = calls[i].Enter - calls[i - 1].Exit;
+            Assert.True(gap >= TimeSpan.FromMilliseconds(200), $"{i}. bildirim öncekinin bitişinden {gap.TotalMilliseconds:F0} ms sonra");
+        }
+    }
+
     private sealed class FakeExtractor : IPreviewExtractor
     {
         private int _concurrent;
