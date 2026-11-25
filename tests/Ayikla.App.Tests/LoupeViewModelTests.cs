@@ -161,6 +161,32 @@ public class LoupeViewModelTests
         Assert.Null(loupe.CameraFocus);
     }
 
+    /// <summary>Yalnız boyut başlığı olan JPEG (SOI + SOF0): yakın plan alanları önizleme pikselinde hesaplanır.</summary>
+    private static byte[] JpegHeader(int width, int height) =>
+    [
+        0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08,
+        (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width,
+        0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    ];
+
+    [Fact]
+    public async Task Closeups_of_the_camera_focus_and_faces_follow_the_loaded_preview()
+    {
+        // Aşama 23: yakın plan şeridi; alanlar yüklenen (yönü düzeltilmiş) önizlemenin pikselinde, analiz 1024×683.
+        var (loupe, loader, _) = Create();
+        var tile = Tile("yakin", new FocusAnalysis(0.5, 0.5, 0.125, false, 20));
+
+        loupe.Open(tile);
+        Assert.Empty(loupe.Closeups); // önizleme gelmeden alan bilinmez
+
+        loader.Pending["yakin"].SetResult(JpegHeader(4096, 2732));
+        await loupe.LoadTask;
+
+        var closeup = Assert.Single(loupe.Closeups);
+        Assert.Equal("Kamera odağı", closeup.Label);
+        Assert.Equal(new LoupeCloseup("Kamera odağı", 1792, 1110, 512), closeup.Area);
+    }
+
     [Fact]
     public void Zoom_focus_and_focus_map_toggle_and_reset_on_close()
     {

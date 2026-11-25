@@ -11,19 +11,19 @@ namespace Ayikla.App.Controls;
 /// </summary>
 public sealed class FocusFrame : Control
 {
-    public static readonly StyledProperty<FocusAnalysis?> FocusProperty =
-        AvaloniaProperty.Register<FocusFrame, FocusAnalysis?>(nameof(Focus));
+    public static readonly StyledProperty<FocusAnalysis?> CameraFocusProperty =
+        AvaloniaProperty.Register<FocusFrame, FocusAnalysis?>(nameof(CameraFocus));
 
     private static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#4C8DFF"));
 
-    static FocusFrame() => AffectsRender<FocusFrame>(FocusProperty);
+    static FocusFrame() => AffectsRender<FocusFrame>(CameraFocusProperty);
 
     public FocusFrame() => IsHitTestVisible = false;
 
-    public FocusAnalysis? Focus
+    public FocusAnalysis? CameraFocus
     {
-        get => GetValue(FocusProperty);
-        set => SetValue(FocusProperty, value);
+        get => GetValue(CameraFocusProperty);
+        set => SetValue(CameraFocusProperty, value);
     }
 
     /// <summary>Çerçeve: kenarı uzun kenarın <see cref="FocusAnalysis.Size"/> katı, noktada ortalı, görüntü içinde.</summary>
@@ -41,7 +41,7 @@ public sealed class FocusFrame : Control
 
     public override void Render(DrawingContext context)
     {
-        if (Focus is not { } focus || Bounds.Width <= 0 || Bounds.Height <= 0)
+        if (CameraFocus is not { } focus || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             return;
         }

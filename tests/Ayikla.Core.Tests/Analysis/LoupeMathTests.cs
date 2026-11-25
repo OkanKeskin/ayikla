@@ -78,6 +78,50 @@ public class LoupeMathTests
     }
 
     [Fact]
+    public void Closeups_show_the_camera_focus_then_faces_in_image_pixels()
+    {
+        // Aşama 23: yakın plan paneli (Narrative Select'teki gibi) yüzleri ve kameranın odağını büyük önizlemeyi
+        // yakınlaştırmadan yan yana gösterir. Analiz karesi 1000×500, gösterilen önizleme 4000×2000 (×4).
+        var small = new FaceAnalysis(new Rect(100, 100, 40, 50), null);
+        var large = new FaceAnalysis(new Rect(600, 200, 100, 100), null);
+        var frame = Frame(new double[36], small, large) with { Focus = new FocusAnalysis(0.5, 0.5, 0.125, false, 20) };
+
+        var closeups = LoupeMath.Closeups(frame, 4000, 2000);
+
+        Assert.Equal(["Kamera odağı", "Yüz 1", "Yüz 2"], closeups.Select(c => c.Label));
+        Assert.Equal(new LoupeCloseup("Kamera odağı", 1750, 750, 500), closeups[0]);
+        Assert.Equal(new LoupeCloseup("Yüz 1", 2320, 720, 560), closeups[1]); // büyük yüz önce, kenarı 1,4 kat
+        Assert.Equal(new LoupeCloseup("Yüz 2", 340, 360, 280), closeups[2]);
+    }
+
+    [Fact]
+    public void Closeups_put_the_important_face_first_and_skip_tiny_faces()
+    {
+        var important = new FaceAnalysis(new Rect(100, 100, 40, 50), null);
+        var tiny = new FaceAnalysis(new Rect(900, 10, 8, 10), null);
+        var frame = Frame(new double[36], new FaceAnalysis(new Rect(600, 200, 100, 100), null), important, tiny);
+
+        var closeups = LoupeMath.Closeups(frame, 1000, 500, f => ReferenceEquals(f, important));
+
+        Assert.Equal(2, closeups.Count);
+        Assert.Equal((100 + 20) - 35, closeups[0].X); // önemli kişi önce (kenar 70)
+    }
+
+    [Fact]
+    public void Closeup_crops_stay_inside_the_image()
+    {
+        var frame = Frame(new double[36], new FaceAnalysis(new Rect(960, 460, 40, 40), null)) with
+        {
+            Focus = new FocusAnalysis(0.99, 0.01, 0.2, true, 20),
+        };
+
+        var closeups = LoupeMath.Closeups(frame, 1000, 500);
+
+        Assert.Equal("Kamera odağı (yaklaşık)", closeups[0].Label);
+        Assert.All(closeups, c => Assert.True(c.X >= 0 && c.Y >= 0 && c.X + c.Size <= 1000 && c.Y + c.Size <= 500, c.ToString()));
+    }
+
+    [Fact]
     public void Focus_point_without_faces_is_the_sharpest_cell_center()
     {
         var cells = Enumerable.Repeat(10.0, 36).ToArray();
