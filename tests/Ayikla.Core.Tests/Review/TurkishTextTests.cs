@@ -30,4 +30,23 @@ public class TurkishTextTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => TurkishText.PercentAblative(percent));
     }
+
+    [Theory]
+    [InlineData(1, "1'ini")]
+    [InlineData(2, "2'sini")]
+    [InlineData(3, "3'ünü")]
+    [InlineData(6, "6'sını")]
+    [InlineData(8, "8'ini")]
+    [InlineData(9, "9'unu")]
+    [InlineData(10, "10'unu")]
+    [InlineData(12, "12'sini")]
+    [InlineData(40, "40'ını")]
+    [InlineData(60, "60'ını")]
+    [InlineData(100, "100'ünü")]
+    [InlineData(1000, "1000'ini")]
+    public void PossessiveAccusative_follows_the_spoken_number(int number, string expected)
+    {
+        // Aşama 25: "Bulanık önerilerinin 7 / 9'unu tuttunuz".
+        Assert.Equal(expected, TurkishText.PossessiveAccusative(number));
+    }
 }

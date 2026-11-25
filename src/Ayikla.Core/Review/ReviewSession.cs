@@ -34,6 +34,9 @@ public sealed class ReviewSession
 
     private readonly IThresholdEngine _engine;
     private readonly Dictionary<string, ReviewDecision> _decisions = new(PathComparer);
+
+    /// <summary>Kararı bir grubun "Tümünü tut / ele" düğmesinden gelen kareler (Aşama 25: hassasiyet önerisi sayımı).</summary>
+    private readonly Dictionary<string, ReviewGroupKind> _groupSource = new(PathComparer);
     private IReadOnlyList<PhotoMetrics> _metrics = [];
     private Dictionary<string, Verdict> _verdictByPath = new(PathComparer);
     private HashSet<string> _recommended = new(PathComparer);
@@ -72,7 +75,8 @@ public sealed class ReviewSession
 
     public ReviewDecision GetDecision(string path) => _decisions.GetValueOrDefault(path);
 
-    public void SetDecision(string path, ReviewDecision decision)
+    /// <param name="fromGroup">Karar bir grubun toplu düğmesinden geldiyse o grup; tek kare kararında null.</param>
+    public void SetDecision(string path, ReviewDecision decision, ReviewGroupKind? fromGroup = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (decision == ReviewDecision.None)
@@ -84,8 +88,24 @@ public sealed class ReviewSession
             _decisions[path] = decision;
         }
 
+        if (decision != ReviewDecision.None && fromGroup is { } group)
+        {
+            _groupSource[path] = group;
+        }
+        else
+        {
+            _groupSource.Remove(path);
+        }
+
         _groups = null;
     }
+
+    /// <summary>
+    /// <paramref name="reason"/> sebebi hakkında verilmiş karar: başka bir grubun toplu düğmesinden geldiyse (ör. "Benzer"de
+    /// "Tümünü tut" seriyi tutmak içindir) bu sebep için karar sayılmaz (None).
+    /// </summary>
+    public ReviewDecision DecisionFor(string path, CullReason reason) =>
+        _groupSource.TryGetValue(path, out var group) && group != GroupOf(reason) ? ReviewDecision.None : GetDecision(path);
 
     public void SetGroupDecision(ReviewGroupKind kind, ReviewDecision decision)
     {
@@ -97,7 +117,7 @@ public sealed class ReviewSession
 
         foreach (var entry in group.Entries)
         {
-            SetDecision(entry.Path, decision);
+            SetDecision(entry.Path, decision, kind);
         }
     }
 
