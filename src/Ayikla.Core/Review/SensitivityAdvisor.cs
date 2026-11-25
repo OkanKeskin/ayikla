@@ -5,15 +5,24 @@ namespace Ayikla.Core.Review;
 /// <param name="Decided">Bu kategorinin önerilerinden karar verilenlerin (Tut + Ele) sayısı.</param>
 public sealed record SensitivitySuggestion(CullReason Category, Sensitivity From, Sensitivity To, int Kept, int Decided)
 {
-    /// <summary>"Bulanık önerilerinin 7 / 9'unu tuttunuz. Bu çekim için bulanık hassasiyeti Düşük'e alınsın mı?"</summary>
+    /// <summary>
+    /// "Karar verdiğiniz 9 bulanık öneriden 7'sini tuttunuz. Bulanık hassasiyeti Düşük'e alınsın mı? Ayar kaydedilir, sonraki
+    /// çekimlerde de geçerli olur." Kaydırıcı kalıcı ayardır (son inceleme: "bu çekim için" yanıltıcıydı).
+    /// </summary>
     public string Text
     {
         get
         {
-            var title = FindingText.GroupTitle(Category);
-            var lower = title.ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
-            return $"{title} önerilerinin {Kept} / {TurkishText.PossessiveAccusative(Decided)} tuttunuz. "
-                + $"Bu çekim için {lower} hassasiyeti {Level(To)} alınsın mı?";
+            var name = Category switch
+            {
+                CullReason.Blurry => "bulanık",
+                CullReason.Dark => "karanlık",
+                CullReason.Bright => "patlak",
+                _ => "göz kapalı", // ayarlardaki ad
+            };
+            var title = char.ToUpper(name[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + name[1..];
+            return $"Karar verdiğiniz {Decided} {name} öneriden {TurkishText.PossessiveAccusative(Kept)} tuttunuz. "
+                + $"{title} hassasiyeti {Level(To)} alınsın mı? Ayar kaydedilir, sonraki çekimlerde de geçerli olur.";
         }
     }
 
@@ -40,10 +49,14 @@ public static class SensitivityAdvisor
 
     private static readonly CullReason[] Categories = [CullReason.Blurry, CullReason.Dark, CullReason.Bright, CullReason.ClosedEyes];
 
-    /// <summary>En çok "Tut" denen uygun kategori için öneri; yoksa null.</summary>
+    /// <summary>
+    /// En çok "Tut" denen uygun kategori için öneri; yoksa null. Yalnız tek sebebi o kategori olan kareler sayılır (benzer kare
+    /// işareti hariç): bulanık + göz kapalı kare hangi sebeple tutulduğunu söylemez (son inceleme).
+    /// </summary>
+    /// <param name="decisionOf">Karenin o sebep için kararı (<see cref="ReviewSession.DecisionFor"/>).</param>
     /// <param name="dismissed">Kullanıcının bu çekimde kapattığı öneriler: yeniden sorulmaz.</param>
     public static SensitivitySuggestion? Suggest(
-        IReadOnlyList<Verdict> verdicts, Func<string, ReviewDecision> decisionOf, CullSettings settings, IReadOnlySet<CullReason> dismissed)
+        IReadOnlyList<Verdict> verdicts, Func<string, CullReason, ReviewDecision> decisionOf, CullSettings settings, IReadOnlySet<CullReason> dismissed)
     {
         ArgumentNullException.ThrowIfNull(verdicts);
         ArgumentNullException.ThrowIfNull(decisionOf);
@@ -60,9 +73,10 @@ public static class SensitivityAdvisor
             }
 
             var (kept, decided) = (0, 0);
-            foreach (var verdict in verdicts.Where(v => v.Findings.Any(f => f.Reason == category)))
+            foreach (var verdict in verdicts.Where(v => v.Findings.All(f => f.Reason == category || f.Reason == CullReason.Similar)
+                && v.Findings.Any(f => f.Reason == category)))
             {
-                switch (decisionOf(verdict.Path))
+                switch (decisionOf(verdict.Path, category))
                 {
                     case ReviewDecision.Keep:
                         kept++;

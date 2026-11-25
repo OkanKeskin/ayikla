@@ -64,7 +64,10 @@ public class SensitivitySuggestionTests
         Decide(review, blurry.Take(8), ReviewDecision.Keep);
         Decide(review, blurry.Skip(8).Take(1), ReviewDecision.Reject);
 
-        Assert.Equal("Bulanık önerilerinin 8 / 9'unu tuttunuz. Bu çekim için bulanık hassasiyeti Düşük'e alınsın mı?", review.SuggestionText);
+        Assert.Equal(
+            "Karar verdiğiniz 9 bulanık öneriden 8'ini tuttunuz. Bulanık hassasiyeti Düşük'e alınsın mı? "
+            + "Ayar kaydedilir, sonraki çekimlerde de geçerli olur.",
+            review.SuggestionText);
         Assert.Equal(1, review.BlurSensitivity); // kendiliğinden değişmez (kural 5)
     }
 
@@ -73,12 +76,36 @@ public class SensitivitySuggestionTests
     {
         var (review, blurry) = Evaluated();
         Decide(review, blurry.Take(9), ReviewDecision.Keep);
+        var saved = 0;
+        review.SettingsChanged += () => saved++;
 
         review.AcceptSuggestionCommand.Execute(null);
 
+        Assert.Equal(1, saved); // metnin dediği gibi kalıcı ayar
         Assert.Equal(0, review.BlurSensitivity);
         Assert.Equal("Düşük", review.BlurLevelText);
         Assert.Null(review.SuggestionText);
+    }
+
+    [Fact]
+    public void Keeping_a_whole_other_group_does_not_count_as_a_blur_decision()
+    {
+        // Son inceleme: "Benzer" grubunda "Tümünü tut" seriyi tutmak içindir; aynı kareler zayıf bir bulanık bulgusu da
+        // taşıyorsa bulanık eşiği için karar sayılmamalı.
+        var (review, blurry) = Evaluated();
+
+        review.SetGroupDecision(ReviewGroupKind.Blurry, ReviewDecision.Keep);
+        Assert.NotNull(review.SuggestionText); // kendi grubunun toplu kararı sayılır
+
+        var session = new ReviewSession(new ThresholdEngine());
+        session.SetMetrics(blurry.Select(t => PhotoMetrics.From(t.Item.PrimaryPath, t.Analysis!.Frame, null)).ToList());
+        foreach (var tile in blurry)
+        {
+            session.SetDecision(tile.Item.PrimaryPath, ReviewDecision.Keep, ReviewGroupKind.Similar);
+        }
+
+        Assert.All(blurry, t => Assert.Equal(ReviewDecision.None, session.DecisionFor(t.Item.PrimaryPath, CullReason.Blurry)));
+        Assert.All(blurry, t => Assert.Equal(ReviewDecision.Keep, session.GetDecision(t.Item.PrimaryPath)));
     }
 
     [Fact]

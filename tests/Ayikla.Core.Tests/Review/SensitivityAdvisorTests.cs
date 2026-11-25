@@ -33,7 +33,7 @@ public class SensitivityAdvisorTests
         (List<Verdict> Verdicts, Dictionary<string, ReviewDecision> Decisions) shoot, CullSettings? settings = null, params CullReason[] dismissed) =>
         SensitivityAdvisor.Suggest(
             shoot.Verdicts,
-            p => shoot.Decisions.GetValueOrDefault(p),
+            (p, _) => shoot.Decisions.GetValueOrDefault(p),
             settings ?? CullSettings.Default,
             dismissed.ToHashSet());
 
@@ -43,8 +43,10 @@ public class SensitivityAdvisorTests
         var suggestion = Suggest(Shoot(CullReason.Blurry, kept: 7, rejected: 2, undecided: 5));
 
         Assert.Equal(new SensitivitySuggestion(CullReason.Blurry, Sensitivity.Medium, Sensitivity.Low, 7, 9), suggestion);
+        // Son inceleme: ayar kalıcı kaydedildiği için "bu çekim için" yanıltıcıydı; metin bunu açıkça söyler.
         Assert.Equal(
-            "Bulanık önerilerinin 7 / 9'unu tuttunuz. Bu çekim için bulanık hassasiyeti Düşük'e alınsın mı?",
+            "Karar verdiğiniz 9 bulanık öneriden 7'sini tuttunuz. Bulanık hassasiyeti Düşük'e alınsın mı? "
+            + "Ayar kaydedilir, sonraki çekimlerde de geçerli olur.",
             suggestion!.Text);
     }
 
@@ -78,13 +80,37 @@ public class SensitivityAdvisorTests
         var suggestion = Suggest(Shoot(CullReason.ClosedEyes, kept: 8, rejected: 0), high);
 
         Assert.Equal(Sensitivity.Medium, suggestion!.To);
-        Assert.Equal("Göz kapalı (olası) önerilerinin 8 / 8'ini tuttunuz. Bu çekim için göz kapalı (olası) hassasiyeti Orta'ya alınsın mı?", suggestion.Text);
+        Assert.Equal(
+            "Karar verdiğiniz 8 göz kapalı öneriden 8'ini tuttunuz. Göz kapalı hassasiyeti Orta'ya alınsın mı? "
+            + "Ayar kaydedilir, sonraki çekimlerde de geçerli olur.",
+            suggestion.Text);
     }
 
     [Fact]
     public void Dismissed_category_is_not_suggested_again()
     {
         Assert.Null(Suggest(Shoot(CullReason.Blurry, kept: 9, rejected: 1), null, CullReason.Blurry));
+    }
+
+    [Fact]
+    public void Photos_with_several_reasons_do_not_count()
+    {
+        // Son inceleme: bulanık + göz kapalı kare gözü için elendi ya da tutuldu; bulanık eşiği hakkında bir şey söylemez.
+        var verdicts = Enumerable.Range(0, 10)
+            .Select(i => new Verdict($"IMG_{i:0000}.CR3", 0, [Of(CullReason.Blurry), Of(CullReason.ClosedEyes)]))
+            .ToList();
+
+        Assert.Null(SensitivityAdvisor.Suggest(verdicts, (_, _) => ReviewDecision.Keep, CullSettings.Default, new HashSet<CullReason>()));
+    }
+
+    [Fact]
+    public void Similar_mark_does_not_hide_a_single_real_reason()
+    {
+        var verdicts = Enumerable.Range(0, 10)
+            .Select(i => new Verdict($"IMG_{i:0000}.CR3", 0, [Of(CullReason.Blurry), Of(CullReason.Similar)]))
+            .ToList();
+
+        Assert.Equal(CullReason.Blurry, SensitivityAdvisor.Suggest(verdicts, (_, _) => ReviewDecision.Keep, CullSettings.Default, new HashSet<CullReason>())!.Category);
     }
 
     [Fact]

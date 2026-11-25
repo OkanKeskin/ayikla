@@ -17,7 +17,11 @@ kazanç görülmediği için eklenmedi.
 - `SensitivityAdvisor.Suggest(verdicts, decisionOf, settings, dismissed)` (Core): bulanık / karanlık / patlak / göz kapalı
   kategorisinde karar verilen öneri ≥ 8 ve "Tut" payı ≥ %70 ise bir düzey düşük hassasiyet önerir (Düşük'teyse ya da kategori
   kapalıysa önermez; benzer kare hiç). Birden çok uygunsa "Tut" payı en yüksek olan.
-- Metin: "Bulanık önerilerinin 7 / 9'unu tuttunuz. Bu çekim için bulanık hassasiyeti Düşük'e alınsın mı?" (`TurkishText.PossessiveAccusative`).
+- Metin: "Karar verdiğiniz 9 bulanık öneriden 7'sini tuttunuz. Bulanık hassasiyeti Düşük'e alınsın mı? Ayar kaydedilir,
+  sonraki çekimlerde de geçerli olur." (`TurkishText.PossessiveAccusative`). Kaydırıcı kalıcı ayardır: son incelemeden sonra
+  "bu çekim için" ifadesi kaldırıldı.
+- Yalnız tek sebebi o kategori olan kareler (benzer kare işareti hariç) ve o kategori için verilen kararlar sayılır: başka bir
+  grubun "Tümünü tut / ele" düğmesiyle verilen karar sayılmaz (`ReviewSession.DecisionFor`).
 - İnceleme paneli: özetin altında öneri şeridi (Kapat / Uygula). Uygula ilgili kaydırıcıyı bir düzey indirir; Kapat o kategoriyi
-  bu çekimde bir daha sormaz; yeni klasörde sıfırlanır.
+  bu klasörde bir daha sormaz; yeni klasörde sıfırlanır.
 - Kural 1: yalnız sayım, öğrenilen ağırlık yok. Kural 5: ayar kullanıcı onaylamadan değişmez.

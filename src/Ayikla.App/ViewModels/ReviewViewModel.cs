@@ -777,7 +777,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             _session.GetDecision(v.Path) == ReviewDecision.None && v.Findings.Any(f => f.Reason != CullReason.ClosedEyes));
         ApplyCommand.NotifyCanExecuteChanged();
 
-        _suggestion = IsEvaluated ? SensitivityAdvisor.Suggest(_session.Verdicts, _session.GetDecision, _settings, _dismissedSuggestions) : null;
+        _suggestion = IsEvaluated ? SensitivityAdvisor.Suggest(_session.Verdicts, _session.DecisionFor, _settings, _dismissedSuggestions) : null;
         SuggestionText = _suggestion?.Text;
     }
 
