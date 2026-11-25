@@ -118,4 +118,43 @@ public sealed class MetadataReaderTests : IDisposable
 
         Assert.Equal(PhotoMetadata.Empty, ReadOk(raw));
     }
+
+    /// <summary>Aşama 23: beklenen değerler ExifTool'un aynı dosyalar için verdiği değerler.</summary>
+    [SampleTheory]
+    [InlineData("sony_a7m3.ARW", 3000 / 6000.0, 2000 / 4000.0)] // FocusLocation 6000 4000 3000 2000
+    [InlineData("nikon_z6.NEF", 3024 / 6048.0, 1160 / 4024.0)] // AFAreaXPosition / Y, AFImage 6048×4024
+    [InlineData("canon_5d4.CR2", 0.5, 0.5)] // AFPointsInFocus 25 (merkez)
+    [InlineData("panasonic_g9.RW2", 115 / 256.0, 171 / 256.0)] // AFPointPosition 0.45 0.67
+    public void Reads_the_camera_focus_point(string file, double x, double y)
+    {
+        var focus = ReadOk(SampleFiles.Path(file)).Focus;
+
+        Assert.NotNull(focus);
+        Assert.Equal(x, focus.X, 3);
+        Assert.Equal(y, focus.Y, 3);
+    }
+
+    [SampleTheory]
+    [InlineData("canon_r6.CR3")] // AFAreaMode: Off (Manual Focus)
+    [InlineData("fuji_xt3.RAF")] // FocusPixel referans boyutu belgesiz
+    public void No_focus_point_when_the_camera_did_not_record_a_usable_one(string file) =>
+        Assert.Null(ReadOk(SampleFiles.Path(file)).Focus);
+
+    [Fact]
+    public void Nikon_dslr_primary_point_from_the_users_shoot()
+    {
+        // Kullanıcının etiketli D7500 karesi (git'e eklenmez); ExifTool: PrimaryAFPoint B5, AFAreaMode Auto-area
+        var path = Path.Combine(SampleFiles.Directory, "ayiklama", "BULANIK1.JPG");
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        var focus = ReadOk(path).Focus;
+
+        Assert.NotNull(focus);
+        Assert.True(focus.Approximate);
+        Assert.Equal(0.5 - FocusPointParser.Nikon51ColumnStep, focus.X, 6);
+        Assert.Equal(0.5 - FocusPointParser.Nikon51RowStep, focus.Y, 6);
+    }
 }
