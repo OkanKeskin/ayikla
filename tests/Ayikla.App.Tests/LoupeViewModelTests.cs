@@ -32,7 +32,7 @@ public class LoupeViewModelTests
 
     private static readonly DateTime Shot = new(2026, 6, 13, 14, 5, 9);
 
-    private static PhotoTileViewModel Tile(string name)
+    private static PhotoTileViewModel Tile(string name, FocusAnalysis? focus = null)
     {
         var tile = new PhotoTileViewModel(new PhotoItem(null, $@"C:\cekim\{name}.JPG"), new NoThumbnails());
         var frame = new FrameAnalysis(
@@ -41,7 +41,8 @@ public class LoupeViewModelTests
             0,
             1024,
             683,
-            []);
+            [],
+            focus);
         var metadata = new PhotoMetadata(Shot, ExifOrientation.Normal, "Canon EOS R6", 400, 1.0 / 250, 2.8, 50);
         tile.ApplyAnalysis(new PhotoAnalysis(new FileStamp(tile.Item.PrimaryPath, 1, 1), frame), metadata, null);
         return tile;
@@ -140,6 +141,24 @@ public class LoupeViewModelTests
         loupe.Next();
         Assert.Same(tiles[2], loupe.Tile);
         Assert.True(tiles[2].IsSelected);
+    }
+
+    [Fact]
+    public void Camera_focus_point_is_framed_and_zoom_centres_on_it()
+    {
+        // Aşama 23: kameranın odaklandığı yer çerçevelenir; Space oraya yakınlaşır (odak kontrolü).
+        var focus = new FocusAnalysis(0.3, 0.65, 0.125, false, 20);
+        var (loupe, _, tiles) = Create();
+        var tile = Tile("odak", focus);
+
+        loupe.Open(tile);
+
+        Assert.Equal(focus, loupe.CameraFocus);
+        Assert.Equal((0.3, 0.65), (loupe.FocusX, loupe.FocusY));
+
+        loupe.Open(tiles[0]);
+
+        Assert.Null(loupe.CameraFocus);
     }
 
     [Fact]

@@ -7,22 +7,34 @@ public static class LoupeMath
     public const byte HeatAlpha = 115;
 
     /// <summary>
-    /// %100 yakınlaştırmada ortalanacak nokta (0–1, kare boyutuna göre): en büyük yüzün merkezi, yüz yoksa en keskin
-    /// ızgara hücresinin merkezi (odak kontrolü için). <paramref name="prefer"/> verilmişse ve ona uyan yüz varsa önce o
-    /// yüzler arasından seçilir (Aşama 15: önemli kişi).
+    /// %100 yakınlaştırmada ortalanacak nokta (0–1, kare boyutuna göre), öncelik sırasıyla: <paramref name="prefer"/>'a
+    /// uyan yüz (Aşama 15: önemli kişi), kameranın kesin odak noktası (Aşama 23), en büyük yüzün merkezi, kameranın
+    /// ızgaradan tahmin edilen odak noktası, en keskin ızgara hücresinin merkezi (odak kontrolü için).
     /// </summary>
     public static (double X, double Y) FocusPoint(FrameAnalysis frame, Func<FaceAnalysis, bool>? prefer = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        if (frame.Faces.Count > 0 && frame.Width > 0 && frame.Height > 0)
+        var hasFaces = frame.Faces.Count > 0 && frame.Width > 0 && frame.Height > 0;
+        var preferred = hasFaces && prefer is not null ? frame.Faces.Where(prefer).ToList() : [];
+        if (preferred.Count > 0)
         {
-            var preferred = prefer is null ? [] : frame.Faces.Where(prefer).ToList();
-            var faces = preferred.Count > 0 ? preferred : frame.Faces;
-            var face = faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
-            return (
-                Math.Clamp((face.X + (face.Width / 2.0)) / frame.Width, 0, 1),
-                Math.Clamp((face.Y + (face.Height / 2.0)) / frame.Height, 0, 1));
+            return Center(frame, preferred);
+        }
+
+        if (frame.Focus is { Approximate: false } exact)
+        {
+            return (exact.X, exact.Y);
+        }
+
+        if (hasFaces)
+        {
+            return Center(frame, frame.Faces);
+        }
+
+        if (frame.Focus is { } approximate)
+        {
+            return (approximate.X, approximate.Y);
         }
 
         var cells = frame.Sharpness.CellScores;
@@ -42,6 +54,14 @@ public static class LoupeMath
         }
 
         return (((best % grid) + 0.5) / grid, ((best / grid) + 0.5) / grid);
+    }
+
+    private static (double X, double Y) Center(FrameAnalysis frame, IReadOnlyList<FaceAnalysis> faces)
+    {
+        var face = faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
+        return (
+            Math.Clamp((face.X + (face.Width / 2.0)) / frame.Width, 0, 1),
+            Math.Clamp((face.Y + (face.Height / 2.0)) / frame.Height, 0, 1));
     }
 
     /// <summary>

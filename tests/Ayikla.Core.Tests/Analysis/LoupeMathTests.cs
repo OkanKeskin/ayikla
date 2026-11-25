@@ -41,6 +41,43 @@ public class LoupeMathTests
     }
 
     [Fact]
+    public void Focus_point_is_where_the_camera_focused_before_the_largest_face()
+    {
+        // Aşama 23: %100 yakınlaştırma "odak kontrolü" içindir; kameranın odaklandığı yer kural tabanlı yüzden güvenilir.
+        var cells = new double[36];
+        var frame = Frame(cells, new FaceAnalysis(new Rect(600, 200, 200, 100), null)) with
+        {
+            Focus = new FocusAnalysis(0.3, 0.4, 0.125, false, 20),
+        };
+
+        Assert.Equal((0.3, 0.4), LoupeMath.FocusPoint(frame));
+    }
+
+    [Fact]
+    public void Important_face_still_comes_before_the_camera_focus()
+    {
+        var important = new FaceAnalysis(new Rect(100, 100, 40, 50), null);
+        var frame = Frame(new double[36], important) with { Focus = new FocusAnalysis(0.8, 0.8, 0.125, false, 20) };
+
+        var (x, y) = LoupeMath.FocusPoint(frame, f => ReferenceEquals(f, important));
+
+        Assert.Equal(0.12, x, 6);
+        Assert.Equal(0.25, y, 6);
+    }
+
+    [Fact]
+    public void Approximate_camera_focus_does_not_override_a_found_face()
+    {
+        // Nikon DSLR ızgara tahmini kaba: bulunan yüz varsa ona gidilir; yüz yoksa tahmini nokta yine en keskin hücreden iyidir.
+        var cells = new double[36];
+        cells[0] = 900;
+        var approximate = new FocusAnalysis(0.4, 0.6, 0.2, true, 20);
+
+        Assert.Equal((0.7, 0.5), LoupeMath.FocusPoint(Frame(cells, new FaceAnalysis(new Rect(600, 200, 200, 100), null)) with { Focus = approximate }));
+        Assert.Equal((0.4, 0.6), LoupeMath.FocusPoint(Frame(cells) with { Focus = approximate }));
+    }
+
+    [Fact]
     public void Focus_point_without_faces_is_the_sharpest_cell_center()
     {
         var cells = Enumerable.Repeat(10.0, 36).ToArray();

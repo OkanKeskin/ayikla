@@ -78,6 +78,10 @@ public sealed partial class LoupeViewModel : ObservableObject
     [ObservableProperty]
     private double _focusY = 0.5;
 
+    /// <summary>Kameranın odak noktası (Aşama 23): görüntüde çerçevelenir; kamera yazmadıysa null.</summary>
+    [ObservableProperty]
+    private FocusAnalysis? _cameraFocus;
+
     public LoupeViewModel(ReviewViewModel review, IPreviewLoader loader, Func<byte[], Bitmap?>? decode = null)
     {
         _review = review;
@@ -203,6 +207,7 @@ public sealed partial class LoupeViewModel : ObservableObject
         var focus = _review.Focus;
         Func<FaceAnalysis, bool>? important = focus.Count == 0 ? null : f => People.Match(f.Appearance, focus) is not null;
         (FocusX, FocusY) = frame is null ? (0.5, 0.5) : LoupeMath.FocusPoint(frame, important);
+        CameraFocus = frame?.Focus;
         GridSize = frame?.Sharpness.GridSize is > 0 and var grid ? grid : 6;
         Cells = frame is null ? [] : HeatBrushes(frame.Sharpness.CellScores);
         HistogramPoints = frame is null
