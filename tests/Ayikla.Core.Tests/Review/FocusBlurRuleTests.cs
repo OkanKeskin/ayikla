@@ -90,5 +90,9 @@ public class FocusBlurRuleTests
 
         Assert.Equal(42.5, PhotoMetrics.From("a.JPG", frame, null).FocusSharpness);
         Assert.Null(PhotoMetrics.From("b.JPG", frame with { Focus = null }, null).FocusSharpness);
+
+        // Nikon DSLR'nin ızgaradan tahmin edilen noktası: pencere içeriği konuya değil rastgele yere düşebilir (etiketli
+        // D7500 setinde net karede 8, bulanık karede 123; patlak bir net kare bulanık işaretleniyordu). Kurala girmez.
+        Assert.Null(PhotoMetrics.From("c.JPG", frame with { Focus = frame.Focus! with { Approximate = true } }, null).FocusSharpness);
     }
 }

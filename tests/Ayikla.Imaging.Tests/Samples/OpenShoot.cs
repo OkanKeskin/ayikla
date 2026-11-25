@@ -103,6 +103,7 @@ public static class OpenShoot
             largest?.Eyes?.Openness,
             a.Metrics.FaceSharpness,
             a.Metrics.Sharpness,
+            a.Metrics.FocusSharpness,
             a.Metrics.MeanLuma);
     }
 
@@ -118,7 +119,7 @@ public static class OpenShoot
             var path = PathOf(photos[i]);
             var meta = reader.Read(path) ?? PhotoMetadata.Empty;
             var preview = extractor.ExtractAsync(path, CancellationToken.None).GetAwaiter().GetResult();
-            var frame = analyzer.Analyze(preview, meta.Orientation).Analysis;
+            var frame = analyzer.Analyze(preview, meta.Orientation, meta.Focus).Analysis;
             results[i] = new Analyzed(photos[i], frame, PhotoMetrics.From(path, frame, meta.CaptureTime));
         });
         return [.. results];

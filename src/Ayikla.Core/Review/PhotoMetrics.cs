@@ -16,7 +16,10 @@ public sealed record FaceMetrics(
 /// <param name="Sharpness">Kare keskinliği: en keskin 3 hücrenin ortalaması, yüzden bağımsız (kareler arası karşılaştırılabilir).</param>
 /// <param name="Faces">Yüzler; null veya boş = yüz yok.</param>
 /// <param name="FaceSharpness">Yüz bölgesinin keskinliği (Bölüm 5.2.4); yalnız her üyesinde yüz olan seride karşılaştırılır.</param>
-/// <param name="FocusSharpness">Kameranın odak noktasındaki keskinlik (Aşama 23); kamera yazmadıysa null.</param>
+/// <param name="FocusSharpness">
+/// Kameranın odak noktasındaki keskinlik (Aşama 23); kamera yazmadıysa ya da nokta ızgaradan tahminse (Nikon DSLR: pencere
+/// konuya değil rastgele içeriğe düşebiliyor) null.
+/// </param>
 public sealed record PhotoMetrics(
     string Path,
     DateTime? CaptureTime,
@@ -64,6 +67,6 @@ public sealed record PhotoMetrics(
             frame.DHash,
             faces,
             frame.Sharpness.FaceScore,
-            frame.Focus?.Score);
+            frame.Focus is { Approximate: false } focus ? focus.Score : null);
     }
 }

@@ -139,7 +139,7 @@ public static class WeddingShoot
             var path = files[i];
             var meta = reader.Read(path) ?? PhotoMetadata.Empty;
             var preview = extractor.ExtractAsync(path, CancellationToken.None).GetAwaiter().GetResult();
-            var frame = analyzer.Analyze(preview, meta.Orientation).Analysis;
+            var frame = analyzer.Analyze(preview, meta.Orientation, meta.Focus).Analysis;
             results[i] = new Analyzed(path, frame, PhotoMetrics.From(path, frame, meta.CaptureTime));
         });
 
