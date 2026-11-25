@@ -105,4 +105,18 @@ public class WeddingShootTests
         Assert.Contains(CullReason.ClosedEyes, findings["DSC03301.JPG"]);
         Assert.Contains(CullReason.ClosedEyes, findings["DSC08881.JPG"]);
     }
+
+    [WeddingShootFact]
+    public void Focus_point_score_separates_blurry_from_sharp_frames()
+    {
+        // Aşama 24: odak noktasındaki skor, bulanık etiketli karede net etiketli kareden düşük olmalı. Varyans / parlaklık²
+        // ölçüsüyle (Aşama 23) çiftlerin %75'i doğru sıralanıyordu (içerik ve kontrast baskın); ayrıntı oranıyla %87.
+        var scores = WeddingShoot.FocusScores();
+        var blurry = WeddingShoot.BlurryFiles.Select(f => scores[f]).OfType<double>().ToList();
+        var sharp = WeddingShoot.SharpFiles.Select(f => scores[f]).OfType<double>().ToList();
+
+        var ordered = blurry.Sum(b => sharp.Count(s => s > b)) / (double)(blurry.Count * sharp.Count);
+
+        Assert.True(ordered >= 0.85, $"doğru sıralanan çift oranı {ordered:P0} ({blurry.Count} bulanık, {sharp.Count} net)");
+    }
 }

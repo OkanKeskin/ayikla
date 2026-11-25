@@ -55,6 +55,52 @@ public sealed class SharpnessAnalyzer : ISharpnessAnalyzer
     /// </summary>
     private const double FaceSharpnessScale = 1e4;
 
+    /// <summary>Ayrıntı oranının kaba ölçeği (Gauss σ, piksel).</summary>
+    public const double DetailCoarseSigma = 2.0;
+
+    /// <summary>Bundan dar pencerede ayrıntı oranı ölçülmez.</summary>
+    public const int MinDetailWindow = 32;
+
+    /// <summary>Gri standart sapması bunun altındaki pencere düzdür (gökyüzü, duvar): netlik kanıtı yok.</summary>
+    public const double MinDetailContrast = 4;
+
+    public double? FocusDetail(Mat bgr, Rect window)
+    {
+        ArgumentNullException.ThrowIfNull(bgr);
+        var area = window & new Rect(0, 0, bgr.Width, bgr.Height);
+        if (area.Width < MinDetailWindow || area.Height < MinDetailWindow)
+        {
+            return null;
+        }
+
+        using var roi = new Mat(bgr, area);
+        using var gray = new Mat();
+        if (roi.Channels() == 1)
+        {
+            roi.CopyTo(gray);
+        }
+        else
+        {
+            Cv2.CvtColor(roi, gray, ColorConversionCodes.BGR2GRAY);
+        }
+
+        Cv2.MeanStdDev(gray, out _, out var contrast);
+        if (contrast.Val0 < MinDetailContrast)
+        {
+            return null;
+        }
+
+        using var fine = new Mat();
+        Cv2.Laplacian(gray, fine, MatType.CV_64F, 3);
+        Cv2.MeanStdDev(fine, out _, out var fineEnergy);
+        using var smooth = new Mat();
+        Cv2.GaussianBlur(gray, smooth, new Size(0, 0), DetailCoarseSigma);
+        using var coarse = new Mat();
+        Cv2.Laplacian(smooth, coarse, MatType.CV_64F, 3);
+        Cv2.MeanStdDev(coarse, out _, out var coarseEnergy);
+        return coarseEnergy.Val0 > 1e-6 ? fineEnergy.Val0 / coarseEnergy.Val0 : null;
+    }
+
     public double? FaceSharpness(Mat fullBgr, Rect faceInFull)
     {
         ArgumentNullException.ThrowIfNull(fullBgr);

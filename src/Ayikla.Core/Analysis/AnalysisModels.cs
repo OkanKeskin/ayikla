@@ -60,7 +60,10 @@ public sealed record ExposureResult(
 /// <paramref name="Size"/> katı.
 /// </summary>
 /// <param name="Approximate">Konum kameranın nokta ızgarasından tahmin (Nikon DSLR): pencere büyük.</param>
-/// <param name="Score">Yüz keskinliğiyle aynı ölçek normalize skor; önizleme ölçü için çok küçükse null.</param>
+/// <param name="Score">
+/// Ayrıntı oranı (Aşama 24: ince / kaba ölçek Laplacian enerjisi, kontrasttan bağımsız); pencere düz ya da önizleme ölçü için
+/// çok küçükse null.
+/// </param>
 public sealed record FocusAnalysis(double X, double Y, double Size, bool Approximate, double? Score);
 
 /// <summary>Analiz çözünürlüğündeki (uzun kenar 1024) bir karenin tüm metrikleri.</summary>
@@ -95,8 +98,9 @@ public static class AnalysisVersion
     /// 9: yüz görünüm imzası (kişi eşleme, Aşama 15).
     /// 10: imzada parlaklık yüzün tenine göre ölçeklenir, kullanıcının ten maskesi (Aşama 16).
     /// 11: kameranın odak noktasındaki keskinlik (Aşama 23).
+    /// 12: odak noktasında kontrasttan bağımsız ayrıntı oranı (Aşama 24).
     /// </remarks>
-    public const int Current = 11;
+    public const int Current = 12;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

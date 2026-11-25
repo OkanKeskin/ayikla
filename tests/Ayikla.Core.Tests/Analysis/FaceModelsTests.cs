@@ -22,7 +22,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(11, AnalysisVersion.Current); // Aşama 23: kameranın odak noktası
+        Assert.Equal(12, AnalysisVersion.Current); // Aşama 24: odak noktasında ayrıntı oranı
     }
 
     [Fact]
