@@ -12,6 +12,7 @@ namespace Ayikla.Imaging.Metadata;
 /// </summary>
 public static class FocusPointParser
 {
+    private const int SonyFocusMode = 0x201b;
     private const int SonyFocusLocation = 0x2027;
     private const int SonyFocusLocation2 = 0x204a;
     private const int NikonAfInfo2 = 0x00b7;
@@ -50,8 +51,8 @@ public static class FocusPointParser
         {
             var focus = directory switch
             {
-                SonyType1MakernoteDirectory sony => Sony(sony.GetObject(SonyFocusLocation) as ushort[])
-                    ?? Sony(sony.GetObject(SonyFocusLocation2) as ushort[]),
+                SonyType1MakernoteDirectory sony => Sony(sony.GetObject(SonyFocusLocation) as ushort[], SonyMode(sony))
+                    ?? Sony(sony.GetObject(SonyFocusLocation2) as ushort[], SonyMode(sony)),
                 NikonType2MakernoteDirectory nikon => Nikon(nikon.GetObject(NikonAfInfo2) as byte[]),
                 CanonMakernoteDirectory canon => Canon(canon.GetObject(CanonAfInfo2) as ushort[]),
                 PanasonicMakernoteDirectory panasonic => Panasonic(panasonic.GetObject(PanasonicAfPointPosition) as Rational[]),
@@ -66,15 +67,21 @@ public static class FocusPointParser
         return null;
     }
 
-    /// <summary>Sony FocusLocation: genişlik, yükseklik, x, y (sensör pikseli).</summary>
-    public static FocusPoint? Sony(ushort[]? raw)
+    private static int? SonyMode(SonyType1MakernoteDirectory sony) =>
+        sony.TryGetInt32(SonyFocusMode, out var mode) ? mode : null;
+
+    /// <summary>
+    /// Sony FocusLocation: genişlik, yükseklik, x, y (sensör pikseli). FocusMode 0 (elle odak; manuel / adaptörlü objektif)
+    /// ise kameranın yazdığı konum odaklanılan yer değildir: kullanılmaz.
+    /// </summary>
+    public static FocusPoint? Sony(ushort[]? raw, int? focusMode = null)
     {
-        if (raw is not { Length: >= 4 } || raw[0] == 0 || raw[1] == 0 || (raw[2] == 0 && raw[3] == 0))
+        if (focusMode == 0 || raw is not { Length: >= 4 } || raw[0] == 0 || raw[1] == 0 || (raw[2] == 0 && raw[3] == 0))
         {
             return null;
         }
 
-        return FocusPoint.Create(raw[2] / (double)raw[0], raw[3] / (double)raw[1]);
+        return FocusPoint.Create(raw[2] / (double)raw[0], raw[3] / (double)raw[1], aspect: raw[0] / (double)raw[1]);
     }
 
     /// <summary>Nikon AFInfo2: aynasız (03xx / 04xx) AF alanı merkezi, DSLR (0101) 51 noktalı birincil nokta.</summary>
@@ -135,7 +142,8 @@ public static class FocusPointParser
                 continue;
             }
 
-            return FocusPoint.Create(x / (double)width, y / (double)height, Math.Max(w, h) / (double)Math.Max(width, height));
+            return FocusPoint.Create(
+                x / (double)width, y / (double)height, Math.Max(w, h) / (double)Math.Max(width, height), aspect: width / (double)height);
         }
 
         return null;
@@ -179,7 +187,11 @@ public static class FocusPointParser
         }
 
         return found
-            ? FocusPoint.Create((left + right) / 2 / width, (top + bottom) / 2 / height, Math.Max(right - left, bottom - top) / Math.Max(width, height))
+            ? FocusPoint.Create(
+                (left + right) / 2 / width,
+                (top + bottom) / 2 / height,
+                Math.Max(right - left, bottom - top) / Math.Max(width, height),
+                aspect: width / (double)height)
             : null;
     }
 

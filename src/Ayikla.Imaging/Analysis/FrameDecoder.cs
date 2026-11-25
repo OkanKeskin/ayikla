@@ -28,25 +28,6 @@ public static class FrameDecoder
         return Orient(scaled, preview.IsOriented ? ExifOrientation.Normal : orientation);
     }
 
-    /// <summary>
-    /// JPEG'in kendi küçültmesiyle (1/2, 1/4, 1/8) en az <paramref name="longEdge"/> uzun kenarlı çözülmüş, yönü düzeltilmiş
-    /// kare; yeniden ölçeklenmez. <see cref="Resize"/> ile <see cref="Decode"/>'un verdiği kareyi verir, büyük hali başka ölçüler
-    /// (odak noktası, Aşama 23) için ikinci çözme yapılmadan kullanılır.
-    /// </summary>
-    public static Mat DecodeReduced(PreviewImage preview, ExifOrientation orientation, int longEdge)
-    {
-        ArgumentNullException.ThrowIfNull(preview);
-        ArgumentOutOfRangeException.ThrowIfLessThan(longEdge, 1);
-
-        using var decoded = Cv2.ImDecode(preview.JpegData, DecodeMode(preview.LongEdge, longEdge));
-        if (decoded.Empty())
-        {
-            throw new PreviewExtractionException("Önizleme çözülemedi.");
-        }
-
-        return Orient(decoded, preview.IsOriented ? ExifOrientation.Normal : orientation);
-    }
-
     /// <summary>Uzun kenarı <paramref name="longEdge"/>'e küçültür; asla büyütmez (o durumda kopya döner).</summary>
     public static Mat Resize(Mat source, int longEdge)
     {

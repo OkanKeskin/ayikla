@@ -32,6 +32,9 @@ public sealed class FrameAnalyzer(
     /// <summary>Nokta ızgarasından tahmin edilen (yaklaşık) odak noktasında pencere: konum hatasını içine alsın.</summary>
     public const double ApproximateFocusWindow = 0.2;
 
+    /// <summary>Kameranın koordinat alanı ile görüntünün en-boy oranı arasında kabul edilen en büyük fark.</summary>
+    public const double MaxAspectDifference = 0.02;
+
     private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
     /// <summary>Aynı anda yapılabilecek tam çözünürlüklü çözme sayısı (bulgu F6, bellek).</summary>
     public const int MaxConcurrentFullDecodes = 4;
@@ -52,10 +55,7 @@ public sealed class FrameAnalyzer(
 
     public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null)
     {
-        // Odak ölçüsü analiz karesiyle aynı çözmeyi (JPEG'in 1/2–1/8 küçültmesi, ≥ 1024) büyük haliyle kullanır: ikinci
-        // çözme yok (26 MP JPEG'de kare başına ~150 ms). Küçültülüp yön düzeltilmiş kare Decode ile aynıdır.
-        using var reduced = FrameDecoder.DecodeReduced(preview, orientation, AnalysisLongEdge);
-        using var frame = FrameDecoder.Resize(reduced, AnalysisLongEdge);
+        using var frame = FrameDecoder.Decode(preview, orientation, AnalysisLongEdge);
         using var gray = new Mat();
         Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
 
@@ -80,19 +80,21 @@ public sealed class FrameAnalyzer(
             frame.Width,
             frame.Height,
             faceResults,
-            MeasureFocus(reduced, orientation, focus));
+            MeasureFocus(preview, frame, orientation, focus));
 
         using var thumbnail = FrameDecoder.Resize(frame, ThumbnailLongEdge);
         return new AnalyzedFrame(analysis, FrameDecoder.EncodeJpeg(thumbnail, ThumbnailRenderer.JpegQuality));
     }
 
     /// <summary>
-    /// Kameranın odak noktasında kare pencerenin ölçek normalize keskinliği (yüz keskinliği ölçüsü), analiz karesinin
-    /// küçültülmeden önceki çözmesinden (uzun kenar ≥ 1024, JPEG küçültme katsayısına göre). Pencere kareden taşmaz.
+    /// Kameranın odak noktasında kare pencerenin ölçek normalize keskinliği (yüz keskinliği ölçüsü), analiz karesinde
+    /// (uzun kenar 1024): Bölüm 5.1, skor önizlemenin boyundan bağımsız olsun (son inceleme: önizleme boyunda ölçülünce
+    /// 1616 px RAW önizlemesi ile 8256 px JPEG aynı sahnede %31 ayrıştı). Pencere kareden taşmaz. Kameranın koordinat
+    /// alanı görüntüyle örtüşmüyorsa (en-boy farkı > %2: kırpılmış dışa aktarım, APS-C / 1:1 kipi) nokta kullanılmaz.
     /// </summary>
-    private FocusAnalysis? MeasureFocus(Mat source, ExifOrientation orientation, FocusPoint? focus)
+    private FocusAnalysis? MeasureFocus(PreviewImage preview, Mat source, ExifOrientation orientation, FocusPoint? focus)
     {
-        if (focus is null)
+        if (focus is null || !SameShape(preview, orientation, focus))
         {
             return null;
         }
@@ -103,6 +105,21 @@ public sealed class FrameAnalyzer(
         var x = Math.Clamp((int)Math.Round((point.X * source.Width) - (side / 2.0)), 0, source.Width - side);
         var y = Math.Clamp((int)Math.Round((point.Y * source.Height) - (side / 2.0)), 0, source.Height - side);
         return new FocusAnalysis(point.X, point.Y, size, point.Approximate, sharpness.FaceSharpness(source, new Rect(x, y, side, side)));
+    }
+
+    /// <summary>Kameranın koordinat alanı ile saklanan (yön öncesi) görüntünün en-boy oranı en çok %2 farklı mı.</summary>
+    private static bool SameShape(PreviewImage preview, ExifOrientation orientation, FocusPoint focus)
+    {
+        if (focus.Aspect is not { } aspect || preview.Width <= 0 || preview.Height <= 0)
+        {
+            return true;
+        }
+
+        // HEIF pikselleri zaten döndürülmüş gelir: saklanan oranı geri çevir.
+        var swapped = preview.IsOriented && orientation is ExifOrientation.Transpose or ExifOrientation.Rotate90
+            or ExifOrientation.Transverse or ExifOrientation.Rotate270;
+        var stored = swapped ? preview.Height / (double)preview.Width : preview.Width / (double)preview.Height;
+        return Math.Abs((aspect / stored) - 1) <= MaxAspectDifference;
     }
 
     /// <summary>

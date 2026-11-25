@@ -19,6 +19,15 @@ public sealed class FocusPointParserTests
         Assert.Equal(2515 / 6240.0, focus.X, 6);
         Assert.Equal(1915 / 4160.0, focus.Y, 6);
         Assert.False(focus.Approximate);
+        Assert.Equal(6240 / 4160.0, focus.Aspect!.Value, 6);
+    }
+
+    [Fact]
+    public void Sony_manual_focus_location_is_ignored()
+    {
+        // Son inceleme: elle odakta (manuel / adaptörlü objektif) kamera yine bir konum yazar; o nokta odaklanılan yer değildir.
+        Assert.Null(FocusPointParser.Sony([6240, 4160, 2515, 1915], focusMode: 0));
+        Assert.NotNull(FocusPointParser.Sony([6240, 4160, 2515, 1915], focusMode: 3)); // AF-C
     }
 
     [Theory]

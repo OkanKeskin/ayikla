@@ -30,27 +30,6 @@ public class FrameDecoderTests
         Assert.True(CornerIsMarker(frame, Corner.TopRight));
     }
 
-    [Theory]
-    [InlineData(ExifOrientation.Normal)]
-    [InlineData(ExifOrientation.Rotate90)]
-    [InlineData(ExifOrientation.Transverse)]
-    public void Reduced_decode_resized_matches_the_direct_decode(ExifOrientation orientation)
-    {
-        // Aşama 23: analiz karesi ve odak ölçüsü tek çözmeyi paylaşır; analiz metrikleri eskisiyle aynı kalmalı.
-        var preview = Preview(Jpeg(6240, 4160));
-
-        using var direct = FrameDecoder.Decode(preview, orientation, 1024);
-        using var reduced = FrameDecoder.DecodeReduced(preview, orientation, 1024);
-        using var shared = FrameDecoder.Resize(reduced, 1024);
-
-        Assert.Equal(1560, Math.Max(reduced.Width, reduced.Height)); // JPEG 1/4 ölçekte çözülür, büyütülmez
-        Assert.Equal((direct.Width, direct.Height), (shared.Width, shared.Height));
-        using var diff = new OpenCvSharp.Mat();
-        OpenCvSharp.Cv2.Absdiff(direct, shared, diff);
-        OpenCvSharp.Cv2.MinMaxLoc(diff.Reshape(1), out _, out double max);
-        Assert.True(max <= 1, $"en büyük piksel farkı {max}");
-    }
-
     [Fact]
     public void Never_upscales()
     {
