@@ -127,6 +127,15 @@ public sealed partial class ReviewViewModel : ObservableObject
     private int _metricsCount;
 
     private readonly HashSet<ReviewGroupKind> _collapsed = [];
+
+    /// <summary>Bu çekimde kapatılan hassasiyet önerileri (Aşama 25): yeniden sorulmaz; yeni klasörde sıfırlanır.</summary>
+    private readonly HashSet<CullReason> _dismissedSuggestions = [];
+
+    private SensitivitySuggestion? _suggestion;
+
+    /// <summary>Kararlardan hassasiyet önerisi (Aşama 25); yoksa null. Ayar kullanıcı onaylamadan değişmez.</summary>
+    [ObservableProperty]
+    private string? _suggestionText;
     private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
 
     public bool HasRows => Rows.Count > 0;
@@ -384,6 +393,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         Compare.Close();
         _session = NewSession();
+        _dismissedSuggestions.Clear();
         _metricsCount = 0;
         _selected = null;
         OnPropertyChanged(nameof(SelectedTile));
@@ -766,6 +776,49 @@ public sealed partial class ReviewViewModel : ObservableObject
         HasUndecidedCandidates = _session.Verdicts.Any(v =>
             _session.GetDecision(v.Path) == ReviewDecision.None && v.Findings.Any(f => f.Reason != CullReason.ClosedEyes));
         ApplyCommand.NotifyCanExecuteChanged();
+
+        _suggestion = IsEvaluated ? SensitivityAdvisor.Suggest(_session.Verdicts, _session.GetDecision, _settings, _dismissedSuggestions) : null;
+        SuggestionText = _suggestion?.Text;
+    }
+
+    /// <summary>Öneriyi uygular: ilgili kaydırıcı bir düzey iner (eşik motoru yeniden çalışır, kararlar korunur).</summary>
+    [RelayCommand]
+    private void AcceptSuggestion()
+    {
+        if (_suggestion is not { } suggestion)
+        {
+            return;
+        }
+
+        var slider = ToSlider(suggestion.To);
+        switch (suggestion.Category)
+        {
+            case CullReason.Blurry:
+                BlurSensitivity = slider;
+                break;
+            case CullReason.Dark:
+                DarkSensitivity = slider;
+                break;
+            case CullReason.Bright:
+                BrightSensitivity = slider;
+                break;
+            default:
+                ClosedEyesSensitivity = slider;
+                break;
+        }
+
+        _log.Info($"Hassasiyet önerisi uygulandı: {suggestion.Category} {suggestion.From} → {suggestion.To} ({suggestion.Kept}/{suggestion.Decided} tutuldu)");
+        UpdateSummary();
+    }
+
+    [RelayCommand]
+    private void DismissSuggestion()
+    {
+        if (_suggestion is { } suggestion)
+        {
+            _dismissedSuggestions.Add(suggestion.Category);
+            UpdateSummary();
+        }
     }
 
     private void RebuildVisibleTiles()

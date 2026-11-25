@@ -24,4 +24,26 @@ public static class TurkishText
 
         return $"%{percent}{suffix}";
     }
+
+    // İyelik + belirtme eki ("dokuzunu", "sekizini"): birler 1–9 ve birler 0 iken onlar.
+    private static readonly string[] OnesAccusative = ["", "'ini", "'sini", "'ünü", "'ünü", "'ini", "'sını", "'sini", "'ini", "'unu"];
+
+    private static readonly string[] TensAccusative = ["", "'unu", "'sini", "'unu", "'ını", "'sini", "'ını", "'ini", "'ini", "'ını"];
+
+    /// <summary>Sayı + iyelik + belirtme eki: 9 → "9'unu", 8 → "8'ini", 10 → "10'unu", 100 → "100'ünü".</summary>
+    public static string PossessiveAccusative(int number)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(number);
+
+        var suffix = number switch
+        {
+            0 => "'ını", // sıfır
+            _ when number % 10 != 0 => OnesAccusative[number % 10],
+            _ when number % 100 != 0 => TensAccusative[number / 10 % 10],
+            _ when number % 1000 != 0 => "'ünü", // yüz
+            _ => "'ini", // bin
+        };
+
+        return $"{number}{suffix}";
+    }
 }
