@@ -268,7 +268,7 @@ public class FrameAnalyzerTests
 
         Assert.NotNull(sharp?.Score);
         Assert.NotNull(soft?.Score);
-        Assert.True(sharp.Score > 3 * soft.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+        Assert.True(sharp.Score > 2 * soft.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class FrameAnalyzerTests
         Assert.NotNull(sharp);
         Assert.Equal(0.5, sharp.X, 3);
         Assert.Equal(0.25, sharp.Y, 3);
-        Assert.True(sharp.Score > 3 * soft!.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+        Assert.True(sharp.Score > 2 * soft!.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
     }
 
     [Fact]

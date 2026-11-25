@@ -23,6 +23,13 @@ public sealed class ThresholdEngine : IThresholdEngine
     /// </summary>
     public const double FaceSharpnessLogFloor = 0.25;
 
+    /// <summary>
+    /// Kameranın odak noktasındaki ayrıntı oranının (Aşama 24) log ölçek tabanı. Oran dar yayılır (kullanıcının düğün setinde
+    /// net kareler ~3–8, ortanca ~5,7; gürültü / JPEG tabanı ~2,4); bu tabanla sınır tipik ayrıntının Düşük'te ~%35'i, Orta'da
+    /// ~%47'si, Yüksek'te ~%58'i. Yüz tabanı (0,25, log(x+1)) bu ölçekte Düşük'te kuralı hiç tetiklemiyordu (son inceleme).
+    /// </summary>
+    public const double FocusDetailLogFloor = 0.3;
+
     /// <summary>Parlaklık ölçeğinin tabanı (MAD sıfırsa epsilon): Orta hassasiyette ~12 luminans biriminden az fark işaretlenmez.</summary>
     public const double LumaFloor = 5.0;
 
@@ -158,7 +165,7 @@ public sealed class ThresholdEngine : IThresholdEngine
         var focusLogs = indices
             .Select(i => batch[i].FocusSharpness)
             .OfType<double>()
-            .Select(LogSharpness)
+            .Select(LogDetail)
             .ToArray();
         var focusStats = focusLogs.Length >= MinRelativeFrames ? Stats.Of(focusLogs) : null;
 
@@ -187,8 +194,8 @@ public sealed class ThresholdEngine : IThresholdEngine
                         CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
                         $"Keskinlik bu segmentin {Percent(severity)} düşük"));
                 }
-                else if ((SubjectBlur(faceStats, m.FaceSharpness, s.Blurry.Sensitivity, "Yüz keskinliği bu segmentin {0} düşük")
-                    ?? SubjectBlur(focusStats, m.FocusSharpness, s.Blurry.Sensitivity, "Kameranın odak noktası bu segmentin {0} bulanık"))
+                else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, "Yüz keskinliği bu segmentin {0} düşük")
+                    ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, "Kameranın odak noktası bu segmentin {0} bulanık"))
                     is { } subject)
                 {
                     // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
@@ -251,15 +258,16 @@ public sealed class ThresholdEngine : IThresholdEngine
     /// Özne bölgesinin (yüz, kameranın odak noktası) kendi segment z-skoruyla bulanıklığı; işaretlenmezse null. Güven
     /// çağıranda segment boyuna göre verilir.
     /// </summary>
-    private static Finding? SubjectBlur(Stats? stats, double? score, Sensitivity sensitivity, string explanation)
+    private static Finding? SubjectBlur(
+        Stats? stats, double? score, Func<double, double> logOf, double floor, Sensitivity sensitivity, string explanation)
     {
         if (stats is null || score is not { } value)
         {
             return null;
         }
 
-        var log = LogSharpness(value);
-        var z = RobustStats.ZScore(log, stats.Median, stats.Mad, FaceSharpnessLogFloor);
+        var log = logOf(value);
+        var z = RobustStats.ZScore(log, stats.Median, stats.Mad, floor);
         if (z >= -sensitivity.K())
         {
             return null;
@@ -283,6 +291,9 @@ public sealed class ThresholdEngine : IThresholdEngine
 
     /// <summary>Skor dağılımı çarpık olduğu için log kullanılır (Bölüm 5.2.7); +1 sıfır skoru tanımlı tutar.</summary>
     private static double LogSharpness(double score) => Math.Log(Math.Max(0, score) + 1);
+
+    /// <summary>Ayrıntı oranı (≥ 0, net pencerede ~3–8): oranlar log farkıyla karşılaştırılır; +1 dar yayılımı daha da sıkıştırırdı.</summary>
+    private static double LogDetail(double ratio) => Math.Log(Math.Max(ratio, 0.05));
 
     private static Confidence BandConfidence(double z) => Math.Abs(z) switch
     {

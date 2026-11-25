@@ -16,12 +16,16 @@ verisinde ölçüldü; uygulanan, ölçümün gösterdiği iştir.
    seride özne hareketiyle 3 kat oynuyor (08962 81 → 08963 22, ikisi de net): seri kuralı yanlış "bulanık" verirdi. Uygulanmadı.
 4. **Bilinçli kapalı göz etiketi:** "Tut" (P) kareyi zaten korur; ayrı etiket yeni bilgi vermiyor. Uygulanmadı.
 5. **Odak noktasında ayrıntı oranı** (madde 5'in odak noktası kısmı): ince / kaba ölçek Laplacian enerjisi kontrasttan ve
-   parlaklıktan bağımsız. Bulanık / net çiftlerin doğru sıralanma oranı %75 → %87. **Uygulandı.**
+   parlaklıktan bağımsız. Bulanık / net çiftlerin doğru sıralanma oranı %75 → %78 (son incelemenin kayan nokta, ön
+   yumuşatma ve gürültü telafisi düzeltmeleriyle; ilk ölçülen %87 8 bit yuvarlamanın tesadüfüydü). **Uygulandı.**
    Kare içi "odak noktası en net bölgeden bulanık mı" denemesi DSC00191'i (gelin yumuşak, damat net) en alta koydu ama net
    DSC01509'u da (pullu gelinlik çok ince ayrıntı) yanlış işaretledi: uygulanmadı.
 
 ## Görev
 
-`ISharpnessAnalyzer.FocusDetail(bgr, window)`: gri pencerede std(Laplacian) / std(Laplacian(Gauss σ 2)); pencere < 32 px ya
-da gri std < 4 ise null. `FrameAnalyzer` odak skorunu bununla ölçer (analiz karesi, 1024). `AnalysisVersion` 12.
-Testler: bulanıklıkla monoton düşüş, kontrast / parlaklıktan bağımsızlık, düz pencere null, düğün setinde sıralama ≥ %85.
+`ISharpnessAnalyzer.FocusDetail(bgr, window)`: kayan noktada gri pencere; std(Laplacian(3×3 Gauss)) / std(Laplacian(Gauss σ 2)),
+iki ölçekten de Immerkær gürültü tahmininin payı karesel çıkarılır; pencere < 32 px ya da gri std < 1,5 ise null.
+`FrameAnalyzer` odak skorunu bununla ölçer (analiz karesi, 1024). Eleme kuralında log(oran), taban 0,3
+(`FocusDetailLogFloor`). `AnalysisVersion` 12.
+Testler: bulanıklıkla monoton düşüş (gürültüsüz ve σ 3 gürültülü), %50 / %25 / %10 kontrastta ±%10, düz pencere null, çok
+bulanık ince doku null değil düşük, kural sınırları (Düşük / Orta / Yüksek), düğün setinde sıralama eski ölçünün gerisinde değil.
