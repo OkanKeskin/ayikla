@@ -55,15 +55,25 @@ public sealed record ExposureResult(
     IReadOnlyList<int> Histogram,
     ExposureFlag Flag);
 
+/// <summary>
+/// Kameranın odak noktasındaki keskinlik (Aşama 23). Konum yön düzeltilmiş karede 0–1; pencere kare, kenarı uzun kenarın
+/// <paramref name="Size"/> katı.
+/// </summary>
+/// <param name="Approximate">Konum kameranın nokta ızgarasından tahmin (Nikon DSLR): pencere büyük.</param>
+/// <param name="Score">Yüz keskinliğiyle aynı ölçek normalize skor; önizleme ölçü için çok küçükse null.</param>
+public sealed record FocusAnalysis(double X, double Y, double Size, bool Approximate, double? Score);
+
 /// <summary>Analiz çözünürlüğündeki (uzun kenar 1024) bir karenin tüm metrikleri.</summary>
 /// <param name="Faces">Kural tabanlı bulunan yüzler (Bölüm 5.4); boş liste = yüz yok.</param>
+/// <param name="Focus">Kameranın odak noktası ve oradaki keskinlik (Aşama 23); kamera yazmadıysa null.</param>
 public sealed record FrameAnalysis(
     SharpnessResult Sharpness,
     ExposureResult Exposure,
     ulong DHash,
     int Width,
     int Height,
-    IReadOnlyList<FaceAnalysis> Faces);
+    IReadOnlyList<FaceAnalysis> Faces,
+    FocusAnalysis? Focus = null);
 
 /// <summary>Önbellekte saklanan analiz sonucu.</summary>
 public sealed record PhotoAnalysis(FileStamp Stamp, FrameAnalysis Frame);
@@ -84,8 +94,9 @@ public static class AnalysisVersion
     /// 8: aydınlık konulu karanlık fon mutlak "aşırı karanlık" sayılmaz (Aşama 13).
     /// 9: yüz görünüm imzası (kişi eşleme, Aşama 15).
     /// 10: imzada parlaklık yüzün tenine göre ölçeklenir, kullanıcının ten maskesi (Aşama 16).
+    /// 11: kameranın odak noktasındaki keskinlik (Aşama 23).
     /// </remarks>
-    public const int Current = 10;
+    public const int Current = 11;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

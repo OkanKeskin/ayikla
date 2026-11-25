@@ -23,6 +23,18 @@ public sealed class FrameAnalyzer(
     public const int AnalysisLongEdge = 1024;
     public const int ThumbnailLongEdge = 320;
 
+    /// <summary>
+    /// Odak penceresinin kenarı, uzun kenara oranla (Aşama 23). 2048 px çözmede 256 px: yüz keskinliği ölçeğiyle birebir,
+    /// büyütme yok. AF alanı daha büyükse alan kullanılır.
+    /// </summary>
+    public const double FocusWindow = 0.125;
+
+    /// <summary>Nokta ızgarasından tahmin edilen (yaklaşık) odak noktasında pencere: konum hatasını içine alsın.</summary>
+    public const double ApproximateFocusWindow = 0.2;
+
+    /// <summary>Odak ölçüsü için önizlemenin çözüldüğü uzun kenar: tam çözme (24 MP) yerine, ayrıntı için yeterli.</summary>
+    public const int FocusDecodeLongEdge = 2048;
+
     private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
     /// <summary>Aynı anda yapılabilecek tam çözünürlüklü çözme sayısı (bulgu F6, bellek).</summary>
     public const int MaxConcurrentFullDecodes = 4;
@@ -41,7 +53,7 @@ public sealed class FrameAnalyzer(
     public static FrameAnalyzer CreateDefault(FaceDetectionOptions? options = null) =>
         new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(options), new EyeStateAnalyzer(options), options);
 
-    public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
+    public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null)
     {
         using var frame = FrameDecoder.Decode(preview, orientation, AnalysisLongEdge);
         using var gray = new Mat();
@@ -67,10 +79,35 @@ public sealed class FrameAnalyzer(
             hasher.ComputeDHash(gray),
             frame.Width,
             frame.Height,
-            faceResults);
+            faceResults,
+            MeasureFocus(preview, orientation, frame, focus));
 
         using var thumbnail = FrameDecoder.Resize(frame, ThumbnailLongEdge);
         return new AnalyzedFrame(analysis, FrameDecoder.EncodeJpeg(thumbnail, ThumbnailRenderer.JpegQuality));
+    }
+
+    /// <summary>
+    /// Kameranın odak noktasında, uzun kenarı <see cref="FocusDecodeLongEdge"/> olan karede kare pencerenin ölçek normalize
+    /// keskinliği (yüz keskinliği ölçüsü). Pencere kareden taşmaz, kenara yaslanır. Önizleme analiz karesinden büyük
+    /// değilse analiz karesi kullanılır.
+    /// </summary>
+    private FocusAnalysis? MeasureFocus(PreviewImage preview, ExifOrientation orientation, Mat frame, FocusPoint? focus)
+    {
+        if (focus is null)
+        {
+            return null;
+        }
+
+        var point = focus.Oriented(orientation);
+        var size = Math.Min(1, Math.Max(point.Approximate ? ApproximateFocusWindow : FocusWindow, point.Size ?? 0));
+        using var decoded = preview.LongEdge > Math.Max(frame.Width, frame.Height)
+            ? FrameDecoder.Decode(preview, orientation, FocusDecodeLongEdge)
+            : null;
+        var source = decoded ?? frame;
+        var side = Math.Min((int)Math.Round(size * Math.Max(source.Width, source.Height)), Math.Min(source.Width, source.Height));
+        var x = Math.Clamp((int)Math.Round((point.X * source.Width) - (side / 2.0)), 0, source.Width - side);
+        var y = Math.Clamp((int)Math.Round((point.Y * source.Height) - (side / 2.0)), 0, source.Height - side);
+        return new FocusAnalysis(point.X, point.Y, size, point.Approximate, sharpness.FaceSharpness(source, new Rect(x, y, side, side)));
     }
 
     /// <summary>

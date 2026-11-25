@@ -246,4 +246,62 @@ public class FrameAnalyzerTests
         Assert.Equal(48, analyzer.FullDecodeCount);
         Assert.InRange(analyzer.PeakConcurrentFullDecodes, 1, FrameAnalyzer.MaxConcurrentFullDecodes);
     }
+
+    /// <summary>Sol yarısı keskin doku, sağ yarısı aynı dokunun bulanığı (saklanan piksel düzeninde).</summary>
+    private static PreviewImage HalfSharpPreview(int width = 2400, int height = 1600)
+    {
+        using var image = new OpenCvSharp.Mat(height, width, OpenCvSharp.MatType.CV_8UC3);
+        OpenCvSharp.Cv2.Randu(image, OpenCvSharp.Scalar.All(40), OpenCvSharp.Scalar.All(215));
+        using var right = new OpenCvSharp.Mat(image, new OpenCvSharp.Rect(width / 2, 0, width / 2, height));
+        OpenCvSharp.Cv2.GaussianBlur(right, right, new OpenCvSharp.Size(0, 0), 6);
+        return new PreviewImage(image.ImEncode(".jpg"), width, height, PreviewSource.JpegFile);
+    }
+
+    [Fact]
+    public void Focus_point_sharpness_is_measured_where_the_camera_focused()
+    {
+        // Aşama 23: kare keskinliği en keskin hücrelerden gelir; kameranın odaklandığı yer ayrıca ölçülür.
+        var preview = HalfSharpPreview();
+
+        var sharp = _analyzer.Analyze(preview, ExifOrientation.Normal, new FocusPoint(0.25, 0.5)).Analysis.Focus;
+        var soft = _analyzer.Analyze(preview, ExifOrientation.Normal, new FocusPoint(0.75, 0.5)).Analysis.Focus;
+
+        Assert.NotNull(sharp?.Score);
+        Assert.NotNull(soft?.Score);
+        Assert.True(sharp.Score > 3 * soft.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+    }
+
+    [Fact]
+    public void Focus_point_is_measured_in_the_rotated_frame()
+    {
+        // Kullanıcının karelerinin çoğu dikey: saklanan sol yarı (keskin) Rotate90 sonrası üst yarıdır.
+        var preview = HalfSharpPreview();
+
+        var sharp = _analyzer.Analyze(preview, ExifOrientation.Rotate90, new FocusPoint(0.25, 0.5)).Analysis.Focus;
+        var soft = _analyzer.Analyze(preview, ExifOrientation.Rotate90, new FocusPoint(0.75, 0.5)).Analysis.Focus;
+
+        Assert.NotNull(sharp);
+        Assert.Equal(0.5, sharp.X, 3);
+        Assert.Equal(0.25, sharp.Y, 3);
+        Assert.True(sharp.Score > 3 * soft!.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+    }
+
+    [Fact]
+    public void Approximate_point_gets_a_larger_window()
+    {
+        var preview = HalfSharpPreview();
+
+        var exact = _analyzer.Analyze(preview, ExifOrientation.Normal, new FocusPoint(0.25, 0.5)).Analysis.Focus!;
+        var grid = _analyzer.Analyze(preview, ExifOrientation.Normal, new FocusPoint(0.25, 0.5, Approximate: true)).Analysis.Focus!;
+
+        Assert.Equal(FrameAnalyzer.FocusWindow, exact.Size, 6);
+        Assert.Equal(FrameAnalyzer.ApproximateFocusWindow, grid.Size, 6);
+        Assert.True(grid.Approximate);
+    }
+
+    [Fact]
+    public void No_focus_point_means_no_focus_measurement()
+    {
+        Assert.Null(_analyzer.Analyze(HalfSharpPreview(), ExifOrientation.Normal).Analysis.Focus);
+    }
 }

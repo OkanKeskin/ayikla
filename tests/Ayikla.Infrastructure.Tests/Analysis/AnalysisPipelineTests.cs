@@ -75,6 +75,16 @@ public sealed class AnalysisPipelineTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Camera_focus_point_reaches_the_analyzer()
+    {
+        // Aşama 23: odak noktası meta veriden okunur ve analizöre saklanan görüntü koordinatında, yönle birlikte gider.
+        await Run(Pipeline(), Photos(3));
+
+        Assert.Equal(3, _analyzer.Received.Count);
+        Assert.All(_analyzer.Received, r => Assert.Equal((ExifOrientation.Rotate270, new FocusPoint(0.3, 0.6)), r));
+    }
+
+    [Fact]
     public async Task Reopening_uses_cache_without_decoding()
     {
         var items = Photos(20);
@@ -374,9 +384,12 @@ public sealed class AnalysisPipelineTests : CacheTestBase
         public HashSet<string> ThrowFor { get; } = new(StringComparer.OrdinalIgnoreCase);
 
 
-        public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
+        public ConcurrentBag<(ExifOrientation Orientation, FocusPoint? Focus)> Received { get; } = [];
+
+        public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null)
         {
             Interlocked.Increment(ref _calls);
+            Received.Add((orientation, focus));
             Gate?.Task.Wait();
             if (ThrowFor.Contains(System.Text.Encoding.UTF8.GetString(preview.JpegData, 2, preview.JpegData.Length - 2)))
             {
@@ -396,6 +409,7 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
     private sealed class FakeMetadataReader : IMetadataReader
     {
-        public PhotoMetadata? Read(string path) => PhotoMetadata.Empty with { CameraModel = "Test Kamera" };
+        public PhotoMetadata? Read(string path) =>
+            PhotoMetadata.Empty with { CameraModel = "Test Kamera", Orientation = ExifOrientation.Rotate270, Focus = new FocusPoint(0.3, 0.6) };
     }
 }
