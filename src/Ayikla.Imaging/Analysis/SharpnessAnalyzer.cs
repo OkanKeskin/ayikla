@@ -55,6 +55,116 @@ public sealed class SharpnessAnalyzer : ISharpnessAnalyzer
     /// </summary>
     private const double FaceSharpnessScale = 1e4;
 
+    /// <summary>Ayrıntı oranının kaba ölçeği (Gauss σ, piksel).</summary>
+    public const double DetailCoarseSigma = 2.0;
+
+    /// <summary>Bundan dar pencerede ayrıntı oranı ölçülmez.</summary>
+    public const int MinDetailWindow = 32;
+
+    /// <summary>
+    /// Gri standart sapması bunun altındaki pencere düzdür (gökyüzü, duvar): netlik kanıtı yok. Düşük tutulur: çok bulanık
+    /// ince doku da kontrastını yitirir, "kanıt yok" değil düşük skor almalı (Aşama 24 son inceleme).
+    /// </summary>
+    public const double MinDetailContrast = 1.5;
+
+    public double? FocusDetail(Mat bgr, Rect window)
+    {
+        ArgumentNullException.ThrowIfNull(bgr);
+        var area = window & new Rect(0, 0, bgr.Width, bgr.Height);
+        if (area.Width < MinDetailWindow || area.Height < MinDetailWindow)
+        {
+            return null;
+        }
+
+        using var roi = new Mat(bgr, area);
+        using var gray8 = new Mat();
+        if (roi.Channels() == 1)
+        {
+            roi.CopyTo(gray8);
+        }
+        else
+        {
+            Cv2.CvtColor(roi, gray8, ColorConversionCodes.BGR2GRAY);
+        }
+
+        // Kayan noktada: kaba ölçek 8 bite yuvarlanınca yuvarlama gürültüsü düşük kontrastta paydayı şişiriyordu.
+        using var gray = new Mat();
+        gray8.ConvertTo(gray, MatType.CV_32F);
+        Cv2.MeanStdDev(gray, out _, out var contrast);
+        if (contrast.Val0 < MinDetailContrast)
+        {
+            return null;
+        }
+
+        // İnce ölçek de 3×3 Gauss sonrası (Bölüm 5.2.1): ISO gürültüsü payda değil payı şişirip bulanık pencereyi net
+        // gösteriyordu.
+        using var denoised = new Mat();
+        Cv2.GaussianBlur(gray, denoised, new Size(3, 3), 0);
+        using var fine = new Mat();
+        Cv2.Laplacian(denoised, fine, MatType.CV_32F, 3);
+        Cv2.MeanStdDev(fine, out _, out var fineEnergy);
+        using var smooth = new Mat();
+        Cv2.GaussianBlur(gray, smooth, new Size(0, 0), DetailCoarseSigma);
+        using var coarse = new Mat();
+        Cv2.Laplacian(smooth, coarse, MatType.CV_32F, 3);
+        Cv2.MeanStdDev(coarse, out _, out var coarseEnergy);
+
+        // Gürültünün iki ölçekteki payı çıkarılır (Immerkær tahmini × çekirdeğin enerji kazancı): gürültü ince ölçekte kalıp
+        // kaba ölçekte silindiği için gürültülü bulanık pencere oran olarak net görünüyordu (son inceleme).
+        var noise = NoiseSigma(gray);
+        var fineSquared = (fineEnergy.Val0 * fineEnergy.Val0) - (noise * noise * FineNoiseGain);
+        var coarseSquared = (coarseEnergy.Val0 * coarseEnergy.Val0) - (noise * noise * CoarseNoiseGain);
+        if (coarseSquared <= 1e-6)
+        {
+            return null;
+        }
+
+        return Math.Sqrt(Math.Max(fineSquared, 0) / coarseSquared);
+    }
+
+    /// <summary>Beyaz gürültünün ince ölçek süzgecinden (3×3 Gauss + Laplacian) geçince varyans kazancı.</summary>
+    private static readonly double FineNoiseGain = KernelEnergy(m =>
+    {
+        using var smooth = new Mat();
+        Cv2.GaussianBlur(m, smooth, new Size(3, 3), 0);
+        var result = new Mat();
+        Cv2.Laplacian(smooth, result, MatType.CV_32F, 3);
+        return result;
+    });
+
+    /// <summary>Beyaz gürültünün kaba ölçek süzgecinden (Gauss σ 2 + Laplacian) geçince varyans kazancı.</summary>
+    private static readonly double CoarseNoiseGain = KernelEnergy(m =>
+    {
+        using var smooth = new Mat();
+        Cv2.GaussianBlur(m, smooth, new Size(0, 0), DetailCoarseSigma);
+        var result = new Mat();
+        Cv2.Laplacian(smooth, result, MatType.CV_32F, 3);
+        return result;
+    });
+
+    /// <summary>Süzgecin dürtü yanıtının kareler toplamı (birim varyanslı beyaz gürültünün çıkış varyansı).</summary>
+    private static double KernelEnergy(Func<Mat, Mat> filter)
+    {
+        using var impulse = new Mat(31, 31, MatType.CV_32F, Scalar.All(0));
+        impulse.Set(15, 15, 1f);
+        using var response = filter(impulse);
+        return Cv2.Norm(response, NormTypes.L2SQR);
+    }
+
+    /// <summary>
+    /// Görüntü gürültüsünün standart sapması (Immerkær 1996): iki Laplacian farkı çekirdeğinin mutlak yanıtı; yapıdan çok
+    /// gürültüye duyarlıdır. Kenar boyunca biraz fazla tahmin eder: net dokulu pencerede payı az da olsa düşürür.
+    /// </summary>
+    private static double NoiseSigma(Mat gray)
+    {
+        using var kernel = Mat.FromPixelData(3, 3, MatType.CV_32F, new float[] { 1, -2, 1, -2, 4, -2, 1, -2, 1 });
+        using var response = new Mat();
+        Cv2.Filter2D(gray, response, MatType.CV_32F, kernel, borderType: BorderTypes.Reflect);
+        using var inner = new Mat(response, new Rect(1, 1, gray.Width - 2, gray.Height - 2));
+        var sum = Cv2.Norm(inner, NormTypes.L1);
+        return Math.Sqrt(Math.PI / 2) * sum / (6.0 * (gray.Width - 2) * (gray.Height - 2));
+    }
+
     public double? FaceSharpness(Mat fullBgr, Rect faceInFull)
     {
         ArgumentNullException.ThrowIfNull(fullBgr);

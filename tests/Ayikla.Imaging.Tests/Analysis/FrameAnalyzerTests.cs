@@ -250,8 +250,8 @@ public class FrameAnalyzerTests
     /// <summary>Sol yarısı keskin doku, sağ yarısı aynı dokunun bulanığı (saklanan piksel düzeninde).</summary>
     private static PreviewImage HalfSharpPreview(int width = 2400, int height = 1600)
     {
-        using var image = new OpenCvSharp.Mat(height, width, OpenCvSharp.MatType.CV_8UC3);
-        OpenCvSharp.Cv2.Randu(image, OpenCvSharp.Scalar.All(40), OpenCvSharp.Scalar.All(215));
+        // Şekilli doku (daireler, çizgiler): gerçek sahne gibi bulanıklaşınca da kontrastı kalır (Aşama 24 ayrıntı oranı).
+        using var image = TestImages.Texture(width, height);
         using var right = new OpenCvSharp.Mat(image, new OpenCvSharp.Rect(width / 2, 0, width / 2, height));
         OpenCvSharp.Cv2.GaussianBlur(right, right, new OpenCvSharp.Size(0, 0), 6);
         return new PreviewImage(image.ImEncode(".jpg"), width, height, PreviewSource.JpegFile);
@@ -268,7 +268,7 @@ public class FrameAnalyzerTests
 
         Assert.NotNull(sharp?.Score);
         Assert.NotNull(soft?.Score);
-        Assert.True(sharp.Score > 3 * soft.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+        Assert.True(sharp.Score > 2 * soft.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class FrameAnalyzerTests
         Assert.NotNull(sharp);
         Assert.Equal(0.5, sharp.X, 3);
         Assert.Equal(0.25, sharp.Y, 3);
-        Assert.True(sharp.Score > 3 * soft!.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
+        Assert.True(sharp.Score > 2 * soft!.Score, $"keskin {sharp.Score}, bulanık {soft.Score}");
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class FrameAnalyzerTests
         var preview = HalfSharpPreview(2400, 1600);
         using var frame = FrameDecoder.Decode(preview, ExifOrientation.Normal, FrameAnalyzer.AnalysisLongEdge);
         var side = (int)Math.Round(FrameAnalyzer.FocusWindow * frame.Width);
-        var expected = new SharpnessAnalyzer().FaceSharpness(frame, new OpenCvSharp.Rect((int)Math.Round((0.25 * frame.Width) - (side / 2.0)), (int)Math.Round((0.5 * frame.Height) - (side / 2.0)), side, side));
+        var expected = new SharpnessAnalyzer().FocusDetail(frame, new OpenCvSharp.Rect((int)Math.Round((0.25 * frame.Width) - (side / 2.0)), (int)Math.Round((0.5 * frame.Height) - (side / 2.0)), side, side));
 
         var focus = _analyzer.Analyze(preview, ExifOrientation.Normal, new FocusPoint(0.25, 0.5)).Analysis.Focus;
 

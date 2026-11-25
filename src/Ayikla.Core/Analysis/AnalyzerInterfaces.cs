@@ -15,6 +15,12 @@ public interface ISharpnessAnalyzer
     /// çok darsa null.
     /// </summary>
     double? FaceSharpness(Mat fullBgr, Rect faceInFull);
+
+    /// <summary>
+    /// Pencerede ayrıntı oranı (Aşama 24): ince ölçek Laplacian enerjisi / kaba ölçek (σ 2) Laplacian enerjisi. Kontrasttan ve
+    /// parlaklıktan bağımsızdır, bulanıklıkla düşer. Pencere düz (ayrıntı yok) ya da çok küçükse null.
+    /// </summary>
+    double? FocusDetail(Mat bgr, Rect window);
 }
 
 /// <summary>Pozlama (Bölüm 5.3). BGR kare alır.</summary>

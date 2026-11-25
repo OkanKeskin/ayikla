@@ -87,7 +87,7 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
-    /// Kameranın odak noktasında kare pencerenin ölçek normalize keskinliği (yüz keskinliği ölçüsü), analiz karesinde
+    /// Kameranın odak noktasında kare pencerenin ayrıntı oranı (Aşama 24, kontrasttan bağımsız), analiz karesinde
     /// (uzun kenar 1024): Bölüm 5.1, skor önizlemenin boyundan bağımsız olsun (son inceleme: önizleme boyunda ölçülünce
     /// 1616 px RAW önizlemesi ile 8256 px JPEG aynı sahnede %31 ayrıştı). Pencere kareden taşmaz. Kameranın koordinat
     /// alanı görüntüyle örtüşmüyorsa (en-boy farkı > %2: kırpılmış dışa aktarım, APS-C / 1:1 kipi) nokta kullanılmaz.
@@ -104,7 +104,7 @@ public sealed class FrameAnalyzer(
         var side = Math.Min((int)Math.Round(size * Math.Max(source.Width, source.Height)), Math.Min(source.Width, source.Height));
         var x = Math.Clamp((int)Math.Round((point.X * source.Width) - (side / 2.0)), 0, source.Width - side);
         var y = Math.Clamp((int)Math.Round((point.Y * source.Height) - (side / 2.0)), 0, source.Height - side);
-        return new FocusAnalysis(point.X, point.Y, size, point.Approximate, sharpness.FaceSharpness(source, new Rect(x, y, side, side)));
+        return new FocusAnalysis(point.X, point.Y, size, point.Approximate, sharpness.FocusDetail(source, new Rect(x, y, side, side)));
     }
 
     /// <summary>Kameranın koordinat alanı ile saklanan (yön öncesi) görüntünün en-boy oranı en çok %2 farklı mı.</summary>
