@@ -71,7 +71,8 @@ public sealed class MetadataReader : IMetadataReader
             Iso: shot is not null && shot.TryGetInt32(ExifDirectoryBase.TagIsoEquivalent, out var iso) && iso > 0 ? iso : null,
             ExposureSeconds: Rational(shot, ExifDirectoryBase.TagExposureTime),
             FNumber: Rational(shot, ExifDirectoryBase.TagFNumber),
-            FocalLengthMm: Rational(shot, ExifDirectoryBase.TagFocalLength));
+            FocalLengthMm: Rational(shot, ExifDirectoryBase.TagFocalLength),
+            Focus: FocusPointParser.Read(directories));
     }
 
     private static DateTime? ParseExifDate(string? value) =>

@@ -7,22 +7,34 @@ public static class LoupeMath
     public const byte HeatAlpha = 115;
 
     /// <summary>
-    /// %100 yakınlaştırmada ortalanacak nokta (0–1, kare boyutuna göre): en büyük yüzün merkezi, yüz yoksa en keskin
-    /// ızgara hücresinin merkezi (odak kontrolü için). <paramref name="prefer"/> verilmişse ve ona uyan yüz varsa önce o
-    /// yüzler arasından seçilir (Aşama 15: önemli kişi).
+    /// %100 yakınlaştırmada ortalanacak nokta (0–1, kare boyutuna göre), öncelik sırasıyla: <paramref name="prefer"/>'a
+    /// uyan yüz (Aşama 15: önemli kişi), kameranın kesin odak noktası (Aşama 23), en büyük yüzün merkezi, kameranın
+    /// ızgaradan tahmin edilen odak noktası, en keskin ızgara hücresinin merkezi (odak kontrolü için).
     /// </summary>
     public static (double X, double Y) FocusPoint(FrameAnalysis frame, Func<FaceAnalysis, bool>? prefer = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
 
-        if (frame.Faces.Count > 0 && frame.Width > 0 && frame.Height > 0)
+        var hasFaces = frame.Faces.Count > 0 && frame.Width > 0 && frame.Height > 0;
+        var preferred = hasFaces && prefer is not null ? frame.Faces.Where(prefer).ToList() : [];
+        if (preferred.Count > 0)
         {
-            var preferred = prefer is null ? [] : frame.Faces.Where(prefer).ToList();
-            var faces = preferred.Count > 0 ? preferred : frame.Faces;
-            var face = faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
-            return (
-                Math.Clamp((face.X + (face.Width / 2.0)) / frame.Width, 0, 1),
-                Math.Clamp((face.Y + (face.Height / 2.0)) / frame.Height, 0, 1));
+            return Center(frame, preferred);
+        }
+
+        if (frame.Focus is { Approximate: false } exact)
+        {
+            return (exact.X, exact.Y);
+        }
+
+        if (hasFaces)
+        {
+            return Center(frame, frame.Faces);
+        }
+
+        if (frame.Focus is { } approximate)
+        {
+            return (approximate.X, approximate.Y);
         }
 
         var cells = frame.Sharpness.CellScores;
@@ -42,6 +54,77 @@ public static class LoupeMath
         }
 
         return (((best % grid) + 0.5) / grid, ((best / grid) + 0.5) / grid);
+    }
+
+    /// <summary>Yakın planda gösterilecek en çok yüz sayısı.</summary>
+    public const int MaxCloseupFaces = 4;
+
+    /// <summary>Yüz kırpıntısının kenarı, yüz kutusunun uzun kenarına oranla (saç, çene, kulak girsin).</summary>
+    public const double CloseupFaceMargin = 1.4;
+
+    /// <summary>Gösterilen önizlemede bundan küçük kırpıntı ayrıntı vermez: yakın plana girmez.</summary>
+    public const int MinCloseupPixels = 48;
+
+    /// <summary>
+    /// Büyük önizlemenin yakın plan şeridi (Aşama 23): önce kameranın odak penceresi (analizde ölçülenin aynısı), sonra
+    /// önemli kişinin, ardından en büyük yüzler. Koordinatlar gösterilen önizlemenin pikselinde (analiz karesiyle aynı yönde),
+    /// kare ve görüntü içinde.
+    /// </summary>
+    public static IReadOnlyList<LoupeCloseup> Closeups(
+        FrameAnalysis frame, int imageWidth, int imageHeight, Func<FaceAnalysis, bool>? prefer = null)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        var result = new List<LoupeCloseup>();
+        if (imageWidth <= 0 || imageHeight <= 0)
+        {
+            return result;
+        }
+
+        LoupeCloseup Square(string label, double centerX, double centerY, double side)
+        {
+            var size = (int)Math.Round(Math.Min(side, Math.Min(imageWidth, imageHeight)));
+            var x = (int)Math.Round(Math.Clamp(centerX - (size / 2.0), 0, imageWidth - size));
+            var y = (int)Math.Round(Math.Clamp(centerY - (size / 2.0), 0, imageHeight - size));
+            return new LoupeCloseup(label, x, y, size);
+        }
+
+        if (frame.Focus is { } focus)
+        {
+            result.Add(Square(
+                focus.Approximate ? "Kamera odağı (yaklaşık)" : "Kamera odağı",
+                focus.X * imageWidth,
+                focus.Y * imageHeight,
+                focus.Size * Math.Max(imageWidth, imageHeight)));
+        }
+
+        if (frame.Width <= 0 || frame.Height <= 0)
+        {
+            return result;
+        }
+
+        var scale = imageWidth / (double)frame.Width;
+        var faces = frame.Faces
+            .OrderByDescending(f => prefer?.Invoke(f) == true)
+            .ThenByDescending(f => (long)f.Bounds.Width * f.Bounds.Height)
+            .Select(f => (Face: f, Side: Math.Max(f.Bounds.Width, f.Bounds.Height) * CloseupFaceMargin * scale))
+            .Where(f => f.Side >= MinCloseupPixels)
+            .Take(MaxCloseupFaces)
+            .ToList();
+        for (var i = 0; i < faces.Count; i++)
+        {
+            var b = faces[i].Face.Bounds;
+            result.Add(Square($"Yüz {i + 1}", (b.X + (b.Width / 2.0)) * scale, (b.Y + (b.Height / 2.0)) * scale, faces[i].Side));
+        }
+
+        return result;
+    }
+
+    private static (double X, double Y) Center(FrameAnalysis frame, IReadOnlyList<FaceAnalysis> faces)
+    {
+        var face = faces.MaxBy(f => (long)f.Bounds.Width * f.Bounds.Height)!.Bounds;
+        return (
+            Math.Clamp((face.X + (face.Width / 2.0)) / frame.Width, 0, 1),
+            Math.Clamp((face.Y + (face.Height / 2.0)) / frame.Height, 0, 1));
     }
 
     /// <summary>
@@ -95,3 +178,6 @@ public static class LoupeMath
         return points;
     }
 }
+
+/// <summary>Büyük önizlemenin yakın plan kırpıntısı: gösterilen önizlemenin pikselinde kare alan.</summary>
+public sealed record LoupeCloseup(string Label, int X, int Y, int Size);

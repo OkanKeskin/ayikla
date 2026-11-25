@@ -151,12 +151,12 @@ internal sealed class TimedAnalyzer(IFrameAnalyzer inner) : IFrameAnalyzer
 
     public double AverageMs => _count == 0 ? 0 : TimeSpan.FromTicks(_ticks / _count).TotalMilliseconds;
 
-    public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation)
+    public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null)
     {
         var watch = Stopwatch.StartNew();
         try
         {
-            return inner.Analyze(preview, orientation);
+            return inner.Analyze(preview, orientation, focus);
         }
         finally
         {

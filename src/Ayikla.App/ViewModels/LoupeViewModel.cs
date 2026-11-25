@@ -78,6 +78,17 @@ public sealed partial class LoupeViewModel : ObservableObject
     [ObservableProperty]
     private double _focusY = 0.5;
 
+    /// <summary>Kameranın odak noktası (Aşama 23): görüntüde çerçevelenir; kamera yazmadıysa null.</summary>
+    [ObservableProperty]
+    private FocusAnalysis? _cameraFocus;
+
+    /// <summary>Yakın plan şeridi (Aşama 23): kameranın odağı ve yüzler, büyük önizlemeyi yakınlaştırmadan.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<LoupeCloseupItem> _closeups = [];
+
+    /// <summary>Yüklenen önizlemenin piksel boyutu (yönü düzeltilmiş); yakın plan alanları buna göre.</summary>
+    private (int Width, int Height)? _imageSize;
+
     public LoupeViewModel(ReviewViewModel review, IPreviewLoader loader, Func<byte[], Bitmap?>? decode = null)
     {
         _review = review;
@@ -106,6 +117,8 @@ public sealed partial class LoupeViewModel : ObservableObject
         IsLoading = false;
         Tile = null;
         LoadedTile = null;
+        _imageSize = null;
+        Closeups = [];
         SetImage(null);
     }
 
@@ -153,6 +166,7 @@ public sealed partial class LoupeViewModel : ObservableObject
 
         // Önceki karenin pikselleri yeni karenin adı ve odak haritası altında kalmasın ("→ X" yanlış kareyi elerdi).
         LoadedTile = null;
+        _imageSize = null;
         SetImage(null);
         IsLoading = true;
         ShowAnalysis(tile);
@@ -203,6 +217,8 @@ public sealed partial class LoupeViewModel : ObservableObject
         var focus = _review.Focus;
         Func<FaceAnalysis, bool>? important = focus.Count == 0 ? null : f => People.Match(f.Appearance, focus) is not null;
         (FocusX, FocusY) = frame is null ? (0.5, 0.5) : LoupeMath.FocusPoint(frame, important);
+        CameraFocus = frame?.Focus;
+        UpdateCloseups();
         GridSize = frame?.Sharpness.GridSize is > 0 and var grid ? grid : 6;
         Cells = frame is null ? [] : HeatBrushes(frame.Sharpness.CellScores);
         HistogramPoints = frame is null
@@ -213,11 +229,14 @@ public sealed partial class LoupeViewModel : ObservableObject
     private async Task LoadAsync(PhotoTileViewModel tile, int version, CancellationToken ct)
     {
         Bitmap? bitmap = null;
+        (int Width, int Height)? size = null;
         string? error = null;
         try
         {
             var bytes = await _loader.LoadAsync(tile.Item, ct);
+            size = JpegInfo.TryReadSize(bytes, out var width, out var height) ? (width, height) : null;
             bitmap = await Task.Run(() => _decode(bytes), ct);
+            size ??= bitmap is { } decoded ? (decoded.PixelSize.Width, decoded.PixelSize.Height) : null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -237,7 +256,29 @@ public sealed partial class LoupeViewModel : ObservableObject
         IsLoading = false;
         Error = error;
         LoadedTile = error is null ? tile : null;
+        _imageSize = error is null ? size : null;
         SetImage(bitmap);
+        UpdateCloseups();
+    }
+
+    /// <summary>Gösterilen kare yüklendiyse ve analizi varsa yakın plan kırpıntıları; görüntü çözülemediyse (test) kırpıntısız.</summary>
+    private void UpdateCloseups()
+    {
+        if (Tile is not { } tile || !ReferenceEquals(tile, LoadedTile) || _imageSize is not var (width, height) || tile.Analysis?.Frame is not { } frame)
+        {
+            Closeups = [];
+            return;
+        }
+
+        var focus = _review.Focus;
+        Func<FaceAnalysis, bool>? important = focus.Count == 0 ? null : f => People.Match(f.Appearance, focus) is not null;
+        var image = Image;
+        Closeups = LoupeMath.Closeups(frame, width, height, important)
+            .Select(c => new LoupeCloseupItem(
+                c.Label,
+                c,
+                image is null ? null : new CroppedBitmap(image, new PixelRect(c.X, c.Y, c.Size, c.Size))))
+            .ToList();
     }
 
     private void SetImage(Bitmap? bitmap)
@@ -292,3 +333,6 @@ public sealed partial class LoupeViewModel : ObservableObject
         return string.Join(" · ", parts);
     }
 }
+
+/// <summary>Yakın plan şeridinin bir öğesi: etiket, önizleme pikselindeki alan ve kırpılmış görüntü.</summary>
+public sealed record LoupeCloseupItem(string Label, LoupeCloseup Area, IImage? Image);

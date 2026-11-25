@@ -197,7 +197,7 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(4L, version.ExecuteScalar());
+        Assert.Equal(5L, version.ExecuteScalar());
     }
 
     [Fact]
@@ -268,6 +268,34 @@ public sealed class AnalysisCacheTests : CacheTestBase
         SqliteConnection.ClearAllPools();
         using var reopened = new SqlitePhotoCache(DatabasePath);
         Assert.Null(await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Roundtrips_camera_focus_point()
+    {
+        // Aşama 23: büyük önizleme odak çerçevesini ve eleme kuralı odak skorunu önbellekten okur.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var analysis = Analysis(Stamp());
+        var focus = new FocusAnalysis(0.31, 0.72, 0.125, true, 14.5);
+        analysis = analysis with { Frame = analysis.Frame with { Focus = focus } };
+        var unmeasured = Analysis(new FileStamp(@"C:\Fotoğraflar\Düğün\IMG_0003.CR2", 10, 638000000000000000));
+        unmeasured = unmeasured with { Frame = unmeasured.Frame with { Focus = focus with { Score = null } } };
+
+        await cache.UpsertAnalysisAsync(analysis, CancellationToken.None);
+        await cache.UpsertAnalysisAsync(unmeasured, CancellationToken.None);
+
+        Assert.Equal(focus, (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Focus);
+        Assert.Equal(focus with { Score = null }, (await cache.TryGetAnalysisAsync(unmeasured.Stamp, CancellationToken.None))!.Frame.Focus);
+    }
+
+    [Fact]
+    public async Task Roundtrips_frame_without_focus_point()
+    {
+        using var cache = new SqlitePhotoCache(DatabasePath);
+
+        await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+
+        Assert.Null((await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Focus);
     }
 
     [Fact]
@@ -353,6 +381,6 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(4L, version.ExecuteScalar());
+        Assert.Equal(5L, version.ExecuteScalar());
     }
 }

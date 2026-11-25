@@ -153,6 +153,15 @@ public sealed class ThresholdEngine : IThresholdEngine
             .ToArray();
         var faceStats = faceLogs.Length >= MinRelativeFrames ? Stats.Of(faceLogs) : null;
 
+        // Kameranın odak noktası (Aşama 23): kameranın odaklandığı yer bulanıksa odak kaçmıştır. Yalnız odak skoru olan
+        // kareler birbiriyle karşılaştırılır (karışık kamera / yazmayan model).
+        var focusLogs = indices
+            .Select(i => batch[i].FocusSharpness)
+            .OfType<double>()
+            .Select(LogSharpness)
+            .ToArray();
+        var focusStats = focusLogs.Length >= MinRelativeFrames ? Stats.Of(focusLogs) : null;
+
         // Bilinçli low-key / high-key: segmentin çoğunluğu aynı mutlak bayrağı taşıyorsa o bayrak tek kareyi işaretlemez,
         // göreceli kural geçerli olur (Bölüm 5.3). 5 kareden azında çoğunluk anlamsız: tek patlak kare yine işaretlenir.
         var relative = n >= MinRelativeFrames;
@@ -178,18 +187,13 @@ public sealed class ThresholdEngine : IThresholdEngine
                         CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
                         $"Keskinlik bu segmentin {Percent(severity)} düşük"));
                 }
-                else if (faceStats is not null && m.FaceSharpness is { } face)
+                else if ((SubjectBlur(faceStats, m.FaceSharpness, s.Blurry.Sensitivity, "Yüz keskinliği bu segmentin {0} düşük")
+                    ?? SubjectBlur(focusStats, m.FocusSharpness, s.Blurry.Sensitivity, "Kameranın odak noktası bu segmentin {0} bulanık"))
+                    is { } subject)
                 {
-                    var logFace = LogSharpness(face);
-                    var faceZ = RobustStats.ZScore(logFace, faceStats.Median, faceStats.Mad, FaceSharpnessLogFloor);
-                    if (faceZ < -s.Blurry.Sensitivity.K())
-                    {
-                        // Yüz yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer).
-                        var severity = faceStats.ShareAbove(logFace);
-                        findings.Add(new Finding(
-                            CullReason.Blurry, face, faceZ, severity, RelativeConfidence(faceZ), false, BlurKind.Defocus,
-                            $"Yüz keskinliği bu segmentin {Percent(severity)} düşük"));
-                    }
+                    // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
+                    // yüz, yoksa ya da keskinse kameranın odak noktası (sahte yüz desenli fondan gelebilir).
+                    findings.Add(subject with { Confidence = RelativeConfidence(subject.ZScore) });
                 }
             }
 
@@ -241,6 +245,30 @@ public sealed class ThresholdEngine : IThresholdEngine
                 output[indices[i]] = findings;
             }
         }
+    }
+
+    /// <summary>
+    /// Özne bölgesinin (yüz, kameranın odak noktası) kendi segment z-skoruyla bulanıklığı; işaretlenmezse null. Güven
+    /// çağıranda segment boyuna göre verilir.
+    /// </summary>
+    private static Finding? SubjectBlur(Stats? stats, double? score, Sensitivity sensitivity, string explanation)
+    {
+        if (stats is null || score is not { } value)
+        {
+            return null;
+        }
+
+        var log = LogSharpness(value);
+        var z = RobustStats.ZScore(log, stats.Median, stats.Mad, FaceSharpnessLogFloor);
+        if (z >= -sensitivity.K())
+        {
+            return null;
+        }
+
+        var severity = stats.ShareAbove(log);
+        return new Finding(
+            CullReason.Blurry, value, z, severity, Confidence.Low, false, BlurKind.Defocus,
+            string.Format(CultureInfo.InvariantCulture, explanation, Percent(severity)));
     }
 
     /// <summary>

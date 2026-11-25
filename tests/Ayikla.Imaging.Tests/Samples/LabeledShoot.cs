@@ -36,6 +36,7 @@ public sealed record LabeledRow(
     double? EyeOpenness,
     double? FaceSharpness,
     double Sharpness,
+    double? FocusSharpness,
     double MeanLuma)
 {
     public bool Flagged(CullReason reason) => Findings.Any(f => f.Reason == reason);
@@ -89,13 +90,13 @@ public sealed class LabeledShootReport(CullSettings settings, IReadOnlyList<Labe
         sb.AppendLine(inv, $"- Yüz: {FacesFound} / {FaceVisibleCount} (sahte {FalseFaces}, akla yatmayan {ImplausibleFaces})");
         sb.AppendLine(inv, $"- Orta'da olmamalı ihlalleri: {string.Join("; ", MustNotViolations())}");
         sb.AppendLine();
-        sb.AppendLine("| dosya | beklenen | sonuç | yüz | en büyük yüz | göz | yüz keskinliği | keskinlik | ortY |");
-        sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
+        sb.AppendLine("| dosya | beklenen | sonuç | yüz | en büyük yüz | göz | yüz keskinliği | keskinlik | odak noktası | ortY |");
+        sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
         foreach (var r in Rows)
         {
             var expected = string.Join(",", r.Label.MediumExpected) + (r.Label.HighOnly.Count > 0 ? $" (Y: {string.Join(",", r.Label.HighOnly)})" : string.Empty);
             var found = string.Join(", ", r.Findings.Select(f => string.Create(inv, $"{f.Reason} z={f.ZScore:F1}")));
-            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {(r.TrueFaceFound ? "✓" : "–")} {r.FaceCount} (sahte {r.FalseFaceCount}) | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.MeanLuma:F0} |");
+            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {(r.TrueFaceFound ? "✓" : "–")} {r.FaceCount} (sahte {r.FalseFaceCount}) | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.FocusSharpness:F0} | {r.MeanLuma:F0} |");
         }
 
         return sb.ToString();
@@ -269,6 +270,7 @@ public static partial class LabeledShoot
                 largest?.Eyes?.Openness,
                 a.Metrics.FaceSharpness,
                 a.Metrics.Sharpness,
+                a.Metrics.FocusSharpness,
                 a.Metrics.MeanLuma);
         }).ToList();
 
@@ -298,7 +300,7 @@ public static partial class LabeledShoot
             var path = files[i];
             var meta = reader.Read(path) ?? PhotoMetadata.Empty;
             var preview = extractor.ExtractAsync(path, CancellationToken.None).GetAwaiter().GetResult();
-            var frame = analyzer.Analyze(preview, meta.Orientation).Analysis;
+            var frame = analyzer.Analyze(preview, meta.Orientation, meta.Focus).Analysis;
             results[i] = new Analyzed(path, frame, PhotoMetrics.From(path, frame, meta.CaptureTime));
         });
 

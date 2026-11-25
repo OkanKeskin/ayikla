@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 4;
+    private const int SchemaVersion = 5;
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly int _analysisKey;
@@ -231,7 +231,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT width, height, sharpness, cells, face_score, directionality, motion_angle, blur_kind,
-                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces
+                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus
             FROM analysis WHERE path = $path AND size = $size AND mtime_ticks = $mtime AND version = $version
             """;
         command.Parameters.AddWithValue("$path", stamp.Path);
@@ -263,7 +263,14 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Histogram: MemoryMarshal.Cast<byte, int>((byte[])r.GetValue(14)).ToArray(),
             Flag: (ExposureFlag)r.GetInt32(15));
 
-        return new PhotoAnalysis(stamp, new FrameAnalysis(sharpness, exposure, unchecked((ulong)r.GetInt64(16)), r.GetInt32(0), r.GetInt32(1), FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17))));
+        return new PhotoAnalysis(stamp, new FrameAnalysis(
+            sharpness,
+            exposure,
+            unchecked((ulong)r.GetInt64(16)),
+            r.GetInt32(0),
+            r.GetInt32(1),
+            FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17)),
+            FaceJson.ReadFocus(r.IsDBNull(18) ? null : r.GetString(18))));
     }
 
     public Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct) =>
@@ -284,9 +291,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT OR REPLACE INTO analysis (path, size, mtime_ticks, version, width, height, sharpness, cells, face_score,
-                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces)
+                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus)
                 VALUES ($path, $size, $mtime, $version, $width, $height, $sharpness, $cells, $face, $dir, $angle, $kind,
-                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash, $faces)
+                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash, $faces, $focus)
                 """;
             var p = command.Parameters;
             p.AddWithValue("$path", analysis.Stamp.Path);
@@ -311,6 +318,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             p.AddWithValue("$flag", (int)e.Flag);
             p.AddWithValue("$dhash", unchecked((long)frame.DHash)); // SQLite INTEGER işaretli 64 bit
             p.AddWithValue("$faces", (object?)FaceJson.Write(frame.Faces) ?? DBNull.Value);
+            p.AddWithValue("$focus", (object?)FaceJson.WriteFocus(frame.Focus) ?? DBNull.Value);
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -484,11 +492,28 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         {
             using var step = connection.CreateCommand();
             step.Transaction = transaction;
-            step.CommandText = $"{sql}\nPRAGMA user_version = {target};";
+            // Sütun ekleme adımı sütun zaten varsa (yarım kalmış / geri alınmış sürüm) yalnız sürümü ilerletir.
+            var skip = AddedColumn(sql) is var (table, column) && HasColumn(connection, transaction, table, column);
+            step.CommandText = skip ? $"PRAGMA user_version = {target};" : $"{sql}\nPRAGMA user_version = {target};";
             step.ExecuteNonQuery();
         }
 
         transaction.Commit();
+    }
+
+    private static (string Table, string Column)? AddedColumn(string sql)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(sql, @"^ALTER TABLE (\w+) ADD COLUMN (\w+) ");
+        return match.Success ? (match.Groups[1].Value, match.Groups[2].Value) : null;
+    }
+
+    private static bool HasColumn(SqliteConnection connection, SqliteTransaction transaction, string table, string column)
+    {
+        using var info = connection.CreateCommand();
+        info.Transaction = transaction;
+        info.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $column;";
+        info.Parameters.AddWithValue("$column", column);
+        return Convert.ToInt64(info.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) > 0;
     }
 
     /// <summary>Sıralı şema adımları; var olan veritabanı yalnızca eksik adımları uygular (veri korunur).</summary>
@@ -544,5 +569,8 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         // Aşama 19: RAW'ın önizlemesi alınamazsa eşlik eden JPEG kullanılır. Eski kalıcı önizleme hataları bir kez
         // unutulur ki RAW + JPEG çiftleri yeniden denensin (satır silinir, dosyaya dokunulmaz).
         (4, "DELETE FROM photos WHERE error IS NOT NULL;"),
+
+        // Aşama 23: kameranın odak noktası ve oradaki keskinlik (JSON). Eski satırlar AnalysisVersion farkıyla yeniden hesaplanır.
+        (5, "ALTER TABLE analysis ADD COLUMN focus TEXT NULL;"),
     ];
 }

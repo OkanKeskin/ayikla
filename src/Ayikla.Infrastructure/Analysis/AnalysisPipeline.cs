@@ -206,10 +206,11 @@ public sealed class AnalysisPipeline(
 
     private Outcome Analyze(Extracted extracted)
     {
-        var orientation = (extracted.Metadata ?? PhotoMetadata.Empty).Orientation;
+        var metadata = extracted.Metadata ?? PhotoMetadata.Empty;
         try
         {
-            return new Outcome(extracted.Work, extracted.Metadata, extracted.Preview, frameAnalyzer.Analyze(extracted.Preview, orientation), null);
+            var frame = frameAnalyzer.Analyze(extracted.Preview, metadata.Orientation, metadata.Focus);
+            return new Outcome(extracted.Work, extracted.Metadata, extracted.Preview, frame, null);
         }
         catch (PreviewExtractionException ex)
         {

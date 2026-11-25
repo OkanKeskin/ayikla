@@ -44,6 +44,7 @@
                  IsVisible="{Binding !IsZoomed}" Cursor="Hand" Tapped="OnImageTapped">
           <Panel>
             <Image Source="{Binding Image}" Stretch="None" />
+            <c:FocusFrame CameraFocus="{Binding CameraFocus}" ToolTip.Tip="Kameranın odak noktası" />
             <ItemsControl ItemsSource="{Binding Cells}" IsVisible="{Binding ShowFocusMap}" IsHitTestVisible="False">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -64,6 +65,7 @@
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
           <Panel x:Name="ZoomContent" Cursor="Hand" Tapped="OnImageTapped">
             <Image x:Name="ZoomImage" Source="{Binding Image}" Stretch="Fill" />
+            <c:FocusFrame CameraFocus="{Binding CameraFocus}" />
             <ItemsControl ItemsSource="{Binding Cells}" IsVisible="{Binding ShowFocusMap}" IsHitTestVisible="False">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -85,6 +87,26 @@
           <TextBlock Classes="secondary" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
 
+        <!-- Sol alt: yakın plan şeridi (Aşama 23): kameranın odağı ve yüzler, yakınlaştırmadan -->
+        <ItemsControl ItemsSource="{Binding Closeups}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,24"
+                      IsVisible="{Binding !IsZoomed}" IsHitTestVisible="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="8" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LoupeCloseupItem">
+              <Border Classes="loupe-info" Padding="6">
+                <StackPanel Spacing="4">
+                  <Image Source="{Binding Image}" Width="132" Height="132" Stretch="Uniform" />
+                  <TextBlock Text="{Binding Label}" FontSize="11" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <!-- Sağ alt: histogram ve EXIF özeti -->
         <Border Classes="loupe-info" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" IsHitTestVisible="False">
           <StackPanel Spacing="8">
@@ -96,6 +118,9 @@
                        IsVisible="{Binding ExifText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Classes="secondary" FontSize="11" Text="Odak haritası: kırmızı en keskin, mavi en bulanık bölge"
                        IsVisible="{Binding ShowFocusMap}" MaxWidth="256" TextWrapping="Wrap" />
+            <TextBlock Classes="secondary" FontSize="11" MaxWidth="256" TextWrapping="Wrap"
+                       Text="Mavi çerçeve: kameranın odaklandığı yer (kesik çizgi: yaklaşık)"
+                       IsVisible="{Binding CameraFocus, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
         </Border>
       </Panel>

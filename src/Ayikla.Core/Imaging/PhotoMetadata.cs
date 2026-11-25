@@ -4,6 +4,7 @@ namespace Ayikla.Core.Imaging;
 
 /// <summary>EXIF özetinden uygulamanın kullandığı alanlar.</summary>
 /// <param name="CaptureTime">DateTimeOriginal + SubSecTimeOriginal (kamera saatine göre, saat dilimi yok).</param>
+/// <param name="Focus">Kameranın odak noktası (Aşama 23); yalnız analizde kullanılır, meta veri önbelleğine yazılmaz.</param>
 public sealed record PhotoMetadata(
     DateTime? CaptureTime,
     ExifOrientation Orientation,
@@ -11,7 +12,8 @@ public sealed record PhotoMetadata(
     int? Iso,
     double? ExposureSeconds,
     double? FNumber,
-    double? FocalLengthMm)
+    double? FocalLengthMm,
+    FocusPoint? Focus = null)
 {
     public static PhotoMetadata Empty { get; } = new(null, ExifOrientation.Normal, null, null, null, null, null);
 

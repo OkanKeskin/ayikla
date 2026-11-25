@@ -47,8 +47,9 @@ public interface IEyeStateAnalyzer
 /// <summary>Önizlemeyi bir kez çözüp tüm metrikleri ve küçük resmi üretir.</summary>
 public interface IFrameAnalyzer
 {
+    /// <param name="focus">Kameranın odak noktası (saklanan görüntüye göre, Aşama 23); varsa oradaki keskinlik ölçülür.</param>
     /// <exception cref="PreviewExtractionException">Önizleme çözülemezse.</exception>
-    AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation);
+    AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null);
 }
 
 public interface IAnalysisCache

@@ -5,7 +5,7 @@ using OpenCvSharp;
 namespace Ayikla.Infrastructure.Caching;
 
 /// <summary>
-/// Yüz ve göz sonuçlarının önbellekteki JSON biçimi. OpenCV <see cref="Rect"/> türetilmiş özellikler taşıdığı için
+/// Yüz, göz ve odak noktası (Aşama 23) sonuçlarının önbellekteki JSON biçimi. OpenCV <see cref="Rect"/> türetilmiş özellikler taşıdığı için
 /// doğrudan serileştirilmez; sade aktarım kayıtları kullanılır.
 /// </summary>
 internal static class FaceJson
@@ -17,6 +17,11 @@ internal static class FaceJson
         string.IsNullOrEmpty(json)
             ? []
             : JsonSerializer.Deserialize<List<FaceDto>>(json)?.Select(FromDto).ToList() ?? [];
+
+    public static string? WriteFocus(FocusAnalysis? focus) => focus is null ? null : JsonSerializer.Serialize(focus);
+
+    public static FocusAnalysis? ReadFocus(string? json) =>
+        string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<FocusAnalysis>(json);
 
     private static FaceDto ToDto(FaceAnalysis face) => new(
         face.Bounds.X,
