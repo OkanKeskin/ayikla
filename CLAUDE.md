@@ -20,7 +20,7 @@ Tespit edilen kareler sağ panelde, **neden elendikleri ve skorlarıyla** birlik
 
 ## 2. Kesin kurallar (ihlal edilemez)
 
-1. **Yapay zekâ / makine öğrenmesi kullanılmayacak.** Derin öğrenme modeli, ONNX, TensorFlow, ML.NET, dlib landmark modeli, MediaPipe, OpenCV DNN modülü ve **Haar/LBP cascade dosyaları dahil hiçbir eğitilmiş model kullanılmayacak.** Tüm tespitler klasik görüntü işleme ve kural tabanlı yöntemlerle yapılacak.
+1. **Yapay zekâ kullanımı dar bir istisnayla sınırlıdır.** Tespitlerin temeli klasik görüntü işleme ve kural tabanlı yöntemlerdir. **İstisna (kullanıcı onayı, 2026-11-27):** yüz ve göz için yalnızca **yerel, çevrimdışı, açık lisanslı küçük modeller** (YuNet yüz bulucu, MediaPipe Face Mesh V2) OpenCV DNN ile kullanılabilir. Model dosyaları `models/` altında kaynak, lisans ve SHA-256 ile listelenir; testler başka model dosyasına izin vermez. Bulut / uzak API, ONNX Runtime, ML.NET, Haar/LBP cascade kullanılmaz; fotoğraflar bilgisayardan çıkmaz. Model dosyaları yoksa uygulama kural tabanlı yöntemlerle çalışmaya devam eder. Göz sonuçları yine "olası"dır ve tek başına otomatik eleme sebebi sayılmaz (5.5).
 2. **SD karta asla yazılmayacak.** Kaynak çıkarılabilir bir sürücüyse dosyalar yalnızca salt okunur açılır (`FileAccess.Read`, `FileShare.Read`).
 3. **Hiçbir dosya kalıcı olarak silinmeyecek.** `File.Delete` kullanılmayacak. Elenen dosyalar ya etiketlenir, ya ayrı klasöre taşınır, ya da işletim sisteminin çöp kutusuna gönderilir. Her işlem geri alınabilir olmalı.
 4. **Eşikler sabit değil, çekim setine göre göreceli** hesaplanacak (bkz. Bölüm 6).
@@ -115,6 +115,9 @@ Kurallar:
 
 ### 5.4 Yüz bölgesi bulma (kural tabanlı, model yok)
 
+> Aşama 26: model dosyaları varsa yüzler önce YuNet ile bulunur (Kural 1 istisnası); aşağıdaki kural tabanlı bulucu yedek
+> olarak çalışır ve YuNet'in bulmadığı yüzleri ekler.
+
 1. Görüntüyü YCrCb'ye çevir. Ten maskesi: `133 ≤ Cr ≤ 173`, `77 ≤ Cb ≤ 127` (değerler ayarlardan değiştirilebilir olmalı).
 2. Morfolojik açma/kapama uygula, bağlı bileşenleri (connected components) bul.
 3. Aday filtreleri: alan > görüntünün %0.5'i, yükseklik/genişlik oranı 1.0 ile 1.8 arası, elips doluluk oranı > 0.5.
@@ -122,6 +125,9 @@ Kurallar:
 5. Yüz genişliği analiz çözünürlüğünde 60 pikselden küçükse göz analizi yapılmaz (keskinlik için yine kullanılabilir).
 
 ### 5.5 Göz durumu (kural tabanlı, model yok)
+
+> Aşama 26: model dosyaları varsa göz açıklığı MediaPipe Face Mesh V2 göz kapağı noktalarından (göz açıklık oranı, EAR)
+> ölçülür; göreceli karşılaştırma ve "olası" etiketi (madde 3–4) aynen geçerlidir.
 
 > Not: Bu modül uygulamanın en az güvenilir kısmıdır. Sonuçlar her zaman "olası" etiketiyle sunulur ve **asla tek başına otomatik eleme sebebi sayılmaz**, sadece incelemeye düşürür.
 

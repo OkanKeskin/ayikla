@@ -42,6 +42,8 @@ public class PackagingTests
     [InlineData("libSkiaSharp")]
     [InlineData("libHarfBuzzSharp")]
     [InlineData("av_libglesv2")]
+    [InlineData("face_detection_yunet_2023mar.onnx")]
+    [InlineData("face_landmarks_v2.onnx")]
     public void Notices_name_every_bundled_native_library(string library)
     {
         var notices = File.ReadAllText(Path.Combine(RepositoryRoot(), "THIRD-PARTY-NOTICES.md"));

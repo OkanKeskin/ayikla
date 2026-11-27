@@ -263,4 +263,106 @@ public class EyeRulesTests
         Assert.NotNull(EyeFinding(result, 0));
         Assert.Null(EyeFinding(result, 2));
     }
+
+    /// <summary>Aşama 26: yerel modelin ölçtüğü yüz (göz kapağı noktalarından EAR); kural tabanlı ölçü varsa <paramref name="rule"/>.</summary>
+    private static FaceMetrics ModelFace(double openness, double? rule = null, double cx = 0.3) =>
+        new(cx, 0.4, 0.2, openness, ByModel: true, RuleOpenness: rule);
+
+    [Fact]
+    public void Model_measure_alone_never_flags_a_single_frame()
+    {
+        // Açık sette gülümseyen, gözü doğal olarak dar ya da gözlüklü kişilerde göz kapağı oranı açık gözde de çok düşük
+        // (grup fotoğrafında 7 kişiden 5'i 0,00–0,07). Mutlak eşik kişiden kişiye genellenmiyor.
+        var single = Frame(0, 500, false, ModelFace(0.0));
+
+        Assert.Null(EyeFinding(_engine.Run([single], Eyes(Sensitivity.High)), 0));
+    }
+
+    [Fact]
+    public void Model_and_rule_measures_agreeing_flag_a_single_frame()
+    {
+        // İki bağımsız yöntem aynı fikirdeyse (düğün setinde DSC08881: model 0,00, kural tabanlı 0,17) tekil işaret verilir.
+        var single = Frame(0, 500, false, ModelFace(0.0, rule: 0.17));
+
+        var finding = EyeFinding(_engine.Run([single], Eyes(Sensitivity.Medium)), 0);
+
+        Assert.NotNull(finding);
+        Assert.Equal(Confidence.Low, finding.Confidence);
+    }
+
+    [Fact]
+    public void Model_measures_compare_the_same_person_within_a_burst()
+    {
+        // Kişinin kendi açık hali taban: dar gözlü / gülümseyen kişi kendi serisinde açık sayılır, kırpan kare işaretlenir.
+        var burst = new[]
+        {
+            Frame(0, 500, true, ModelFace(0.30)),
+            Frame(1, 500, true, ModelFace(0.32)),
+            Frame(2, 500, true, ModelFace(0.02)),
+        };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium));
+
+        Assert.NotNull(EyeFinding(result, 2));
+        Assert.Null(EyeFinding(result, 0));
+        Assert.Null(EyeFinding(result, 1));
+    }
+
+    [Fact]
+    public void Model_and_rule_measures_are_not_compared_with_each_other()
+    {
+        // İki ölçü farklı ölçekte: aynı kişinin bir karede kural tabanlı 0,70, ötekinde model 0,30 ölçüsü kapalı göz değildir.
+        var burst = new[]
+        {
+            Frame(0, 500, true, Face(0.70)),
+            Frame(1, 500, true, ModelFace(0.30)),
+        };
+
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
+    }
+
+    [Fact]
+    public void Burst_with_model_and_rule_faces_compares_on_the_rule_scale()
+    {
+        // Son inceleme (Aşama 26): YuNet seride kapalı gözlü kareyi kaçırınca o kare kural yüzü, ötekiler model yüzü kalıyordu;
+        // eşleşmedikleri için ana dalda yakalanan 0,30 / 0,70 kapalı göz kaçıyordu. Model yüzünün kural ölçüsüyle karşılaştırılır.
+        var burst = new[]
+        {
+            Frame(0, 500, true, ModelFace(0.80, rule: 0.70)),
+            Frame(1, 500, true, ModelFace(0.82, rule: 0.72)),
+            Frame(2, 500, true, Face(0.30)),
+        };
+
+        var finding = EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 2);
+
+        Assert.NotNull(finding);
+        Assert.Equal(Confidence.Medium, finding.Confidence);
+    }
+
+    [Fact]
+    public void Model_burst_of_near_zero_openness_is_not_flagged()
+    {
+        // Son inceleme: gülümseyen / dar gözlü kişide açık gözde de açıklık ~0; {0,05; 0; 0} izinde her 0 "en açığın yarısının
+        // altında" sayılıp Orta güvenle işaretleniyordu. Model izinde en açık kare gerçekten açık olmalı ve fark belirgin olmalı.
+        var burst = new[]
+        {
+            Frame(0, 500, true, ModelFace(0.05)),
+            Frame(1, 500, true, ModelFace(0.0)),
+            Frame(2, 500, true, ModelFace(0.0)),
+        };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium));
+
+        Assert.All(new[] { 0, 1, 2 }, i => Assert.Null(EyeFinding(result, i)));
+    }
+
+    [Fact]
+    public void Model_burst_needs_a_clear_gap_to_the_open_frame()
+    {
+        var small = new[] { Frame(0, 500, true, ModelFace(0.32)), Frame(1, 500, true, ModelFace(0.20)) };
+        var clear = new[] { Frame(0, 500, true, ModelFace(0.60)), Frame(1, 500, true, ModelFace(0.05)) };
+
+        Assert.Null(EyeFinding(_engine.Run(small, Eyes(Sensitivity.High)), 1)); // 0,20 < 0,6 × 0,32 değil; fark 0,12 da az
+        Assert.NotNull(EyeFinding(_engine.Run(clear, Eyes(Sensitivity.Medium)), 1));
+    }
 }

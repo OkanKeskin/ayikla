@@ -50,14 +50,25 @@ internal static class EyeRules
             grouped.UnionWith(burst.Members);
             foreach (var track in Tracks(batch, burst))
             {
-                if (track.Count < 2)
+                var entries = Comparable(track);
+                if (entries.Count < 2)
                 {
-                    Single(result, track[0].Member, track[0].Openness, absolute, Person(batch[track[0].Member], track[0].Face));
+                    foreach (var entry in track)
+                    {
+                        Single(result, entry.Member, entry.Face, absolute, Person(batch[entry.Member], entry.Face));
+                    }
+
                     continue;
                 }
 
-                var max = track.Max(e => e.Openness);
-                foreach (var entry in track.Where(e => e.Openness < ratio * max))
+                var max = entries.Max(e => e.Openness);
+                var modelScale = entries.All(e => e.Face.ByModel);
+                if (modelScale && max < ModelOpenMin)
+                {
+                    continue; // izde gerçekten açık kare yok: gülümseyen / dar gözlü kişide model ölçüsü açık gözde de ~0
+                }
+
+                foreach (var entry in entries.Where(e => e.Openness < ratio * max && (!modelScale || max - e.Openness >= ModelMinGap)))
                 {
                     Keep(result, entry.Member, new Finding(
                         CullReason.ClosedEyes,
@@ -81,14 +92,37 @@ internal static class EyeRules
 
             foreach (var face in batch[i].Faces ?? [])
             {
-                if (face.Openness is { } openness)
-                {
-                    Single(result, i, openness, absolute, Person(batch[i], face));
-                }
+                Single(result, i, face, absolute, Person(batch[i], face));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Yalnız model ölçülü izde (Aşama 26 son inceleme) en açık karenin alt sınırı ve en açık kareyle en küçük fark: açıklık
+    /// EAR 0,15'te 0'a kırpıldığı için {0,05; 0; 0} gibi izlerde her 0 "yarısının altında" sayılıyordu.
+    /// </summary>
+    public const double ModelOpenMin = 0.30;
+
+    public const double ModelMinGap = 0.15;
+
+    /// <summary>
+    /// İzin karşılaştırılabilir ölçüleri: hepsi aynı yöntemdense kendi açıklığı; model ve kural yüzleri karışıksa kural
+    /// ölçeğinde (model yüzünün <see cref="FaceMetrics.RuleOpenness"/>'ı; olmayan dışarıda). YuNet seride kapalı gözlü kareyi
+    /// kaçırınca o kare kural yüzü kalıyordu ve seri karşılaştırması kayboluyordu (son inceleme).
+    /// </summary>
+    private static List<(int Member, FaceMetrics Face, double Openness)> Comparable(List<(int Member, FaceMetrics Face, double Openness)> track)
+    {
+        if (track.All(e => e.Face.ByModel) || track.All(e => !e.Face.ByModel))
+        {
+            return track;
+        }
+
+        return track
+            .Where(e => !e.Face.ByModel || e.Face.RuleOpenness is not null)
+            .Select(e => (e.Member, e.Face, e.Face.ByModel ? e.Face.RuleOpenness!.Value : e.Openness))
+            .ToList();
     }
 
     /// <summary>Seride aynı yüzün izleri: her kare bir ize en çok bir yüz verir; eşleşmeyen yüz kendi izini açar.</summary>
@@ -121,6 +155,7 @@ internal static class EyeRules
 
     private static bool Matches(FaceMetrics a, FaceMetrics b)
     {
+
         var widthRatio = a.Width / Math.Max(b.Width, 1e-9);
         var distance = Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2));
         return widthRatio is >= MinWidthRatio and <= MaxWidthRatio && distance < MatchDistance * Math.Max(a.Width, b.Width);
@@ -147,8 +182,17 @@ internal static class EyeRules
         return $" · soldan {rank}. kişi";
     }
 
-    private static void Single(Dictionary<int, Finding> result, int index, double openness, double absolute, string person)
+    /// <summary>
+    /// Tekil (grupsuz) mutlak kural. Model yüzünde (Aşama 26) yalnız kural tabanlı ölçü de düşükse: göz kapağı oranı gülümseyen,
+    /// gözü doğal olarak dar ya da gözlüklü kişide açık gözde de çok düşük çıkıyor; mutlak eşik kişiden kişiye genellenmiyor.
+    /// </summary>
+    private static void Single(Dictionary<int, Finding> result, int index, FaceMetrics face, double absolute, string person)
     {
+        if (face.Openness is not { } openness || (face.ByModel && !(face.RuleOpenness < absolute)))
+        {
+            return;
+        }
+
         if (openness < absolute)
         {
             Keep(result, index, new Finding(

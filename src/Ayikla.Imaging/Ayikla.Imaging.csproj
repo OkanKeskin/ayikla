@@ -16,4 +16,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ayikla.Imaging.Tests" />
   </ItemGroup>
+  <!-- Aşama 26: yerel yüz / göz modelleri (Kural 1 istisnası); kaynak, lisans ve SHA-256: models/README.md -->
+  <ItemGroup>
+    <None Include="..\..\models\*.onnx;..\..\models\*.txt;..\..\models\README.md" LinkBase="models" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 </Project>

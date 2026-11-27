@@ -324,8 +324,9 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
     public const string EyeLimitationsText =
-        "Göz tespiti kural tabanlıdır; sonuçlar \"olası\"dır ve tek başına eleme sebebi sayılmaz. Güneş gözlüğü, profil yüz, " +
-        "çok küçük yüz ve karışık ışıkta ten rengi kayması sonucu bozabilir.";
+        "Gözler bilgisayarda çalışan küçük bir yüz modeli ve kurallarla ölçülür (fotoğraflar dışarı gönderilmez); sonuçlar " +
+        "\"olası\"dır ve tek başına eleme sebebi sayılmaz. En güvenilir sonuç seri çekimde aynı kişinin karelerini " +
+        "karşılaştırmaktır. Güneş gözlüğü, profil yüz, aşağı bakma ve çok küçük yüz sonucu bozabilir.";
 
     /// <summary>Liste boşken gösterilen metin.</summary>
     public string EmptyText => !IsEvaluated

@@ -18,7 +18,8 @@ public sealed class FrameAnalyzer(
     ISimilarityHasher hasher,
     IFaceRegionFinder faces,
     IEyeStateAnalyzer eyes,
-    FaceDetectionOptions? options = null) : IFrameAnalyzer
+    FaceDetectionOptions? options = null,
+    LocalFaceModels? models = null) : IFrameAnalyzer
 {
     public const int AnalysisLongEdge = 1024;
     public const int ThumbnailLongEdge = 320;
@@ -50,8 +51,48 @@ public sealed class FrameAnalyzer(
     /// <summary>Aynı anda süren en çok tam çözünürlüklü çözme (testler için).</summary>
     internal int PeakConcurrentFullDecodes => Volatile.Read(ref _peakFullDecodes);
 
-    public static FrameAnalyzer CreateDefault(FaceDetectionOptions? options = null) =>
-        new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(options), new EyeStateAnalyzer(options), options);
+    /// <param name="models">Yerel yüz / göz modelleri (Aşama 26); null ise kural tabanlı.</param>
+    public static FrameAnalyzer CreateDefault(FaceDetectionOptions? options = null, LocalFaceModels? models = null) =>
+        new(new SharpnessAnalyzer(), new ExposureAnalyzer(), new DifferenceHasher(), new FaceRegionFinder(options), new EyeStateAnalyzer(options), options, models);
+
+    /// <summary>
+    /// Model yüzleri önce; kural tabanlı yüzlerden merkezi bir model yüzünün içinde (kenarlar %20 genişletilmiş) kalmayanlar
+    /// eklenir: YuNet bazı yüzleri (düğün setinde DSC03301'in kapalı gözlü gelini) kaçırıyor, kural tabanlı bulucu buluyor.
+    /// </summary>
+    /// <returns>Birleşik liste ve her model yüzünün örttüğü (en büyük) kural yüzü: tekil göz kuralında ikinci kanıt.</returns>
+    internal static (IReadOnlyList<FaceCandidate> Faces, Dictionary<int, FaceCandidate> Covered) Merge(
+        IReadOnlyList<FaceCandidate>? modelFaces, IReadOnlyList<FaceCandidate> ruleFaces)
+    {
+        if (modelFaces is not { Count: > 0 })
+        {
+            return (ruleFaces, []);
+        }
+
+        var areas = modelFaces.Select(m => m.Bounds with
+        {
+            X = m.Bounds.X - (m.Bounds.Width / 5),
+            Y = m.Bounds.Y - (m.Bounds.Height / 5),
+            Width = m.Bounds.Width * 7 / 5,
+            Height = m.Bounds.Height * 7 / 5,
+        }).ToList();
+        var covered = new Dictionary<int, FaceCandidate>();
+        var extra = new List<FaceCandidate>();
+        foreach (var rule in ruleFaces)
+        {
+            var center = new Point(rule.Bounds.X + (rule.Bounds.Width / 2), rule.Bounds.Y + (rule.Bounds.Height / 2));
+            var owner = areas.FindIndex(a => a.Contains(center));
+            if (owner < 0)
+            {
+                extra.Add(rule);
+            }
+            else if (!covered.TryGetValue(owner, out var current) || rule.Bounds.Width > current.Bounds.Width)
+            {
+                covered[owner] = rule;
+            }
+        }
+
+        return ([.. modelFaces, .. extra], covered);
+    }
 
     public AnalyzedFrame Analyze(PreviewImage preview, ExifOrientation orientation, FocusPoint? focus = null)
     {
@@ -59,12 +100,21 @@ public sealed class FrameAnalyzer(
         using var gray = new Mat();
         Cv2.CvtColor(frame, gray, ColorConversionCodes.BGR2GRAY);
 
-        var candidates = faces.Find(frame);
+        var ruleFaces = faces.Find(frame);
+        var (candidates, covered) = Merge(models?.Detect(frame), ruleFaces);
 
-        // Keskinlik yalnız bileşen geçişinin yüzlerinden: göz çifti kutusu (Aşama 8) düz tene kayabilir.
-        var subjects = candidates.Where(c => !c.ByEyePair).Select(c => c.Bounds).ToList();
+        // Tam çözme model öncesindeki karelerde yapılır (kural tabanlı bulucunun büyük yüzü): model yüzleri tetiklemez.
+        // Tetiklenseydi düğün setinde kare başına süre 360 → 1000 ms (4 eşzamanlı tam çözme sırası).
+        var fullDecode = ruleFaces.Any(c => c.Bounds.Width >= _options.MinEyeAnalysisWidth);
+
+        // Keskinlik yalnız bileşen geçişinin yüzlerinden: göz çifti kutusu (Aşama 8) düz tene kayabilir. Aşama 26: keskinlik
+        // ve yüz keskinliği kural tabanlı yüzlerle eskisi gibi (model yüzleriyle etiketli sette net karelerde yeni "bulanık"
+        // bulgular çıkıyordu); pozlama (Aşama 12) ve göz tüm yüzleri kullanır.
+        var ruleSubjects = ruleFaces.Where(c => !c.ByEyePair).ToList();
+        var subjects = ruleSubjects.Select(c => c.Bounds).ToList();
         var frameSharpness = sharpness.Analyze(gray, subjects.Count > 0 ? subjects : null);
-        var (faceResults, faceScore) = AnalyzeFaces(preview, orientation, frame, candidates);
+        var largest = ruleSubjects.MaxBy(c => c.Bounds.Width * c.Bounds.Height);
+        var (faceResults, faceScore) = AnalyzeFaces(preview, orientation, frame, candidates, covered, fullDecode, largest);
         faceResults = faceResults.Select(f => f with { Appearance = AppearanceSignature.Compute(frame, f.Bounds, _options) }).ToList();
 
         // Yüzler doğru pozlanmışsa patlak giysi / duvar tek başına "aşırı aydınlık" değildir (Aşama 12).
@@ -123,6 +173,15 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
+    /// Model yüzüne örttüğü kural yüzünün göz ölçüsünü ekler: mesh gözü ölçebildiyse ikinci kanıt (<see cref="FaceAnalysis.RuleOpenness"/>),
+    /// ölçemediyse (el yüzü kapatıyor, baş çok dönük) kural ölçüsü yüzün göz sonucu olur; kural tabanlı kapalı göz kaybolmaz.
+    /// </summary>
+    internal static FaceAnalysis WithRuleEyes(FaceAnalysis modelFace, EyeResult? ruleEyes) =>
+        modelFace.Eyes is null && ruleEyes is not null
+            ? modelFace with { Eyes = ruleEyes, ByModel = false, RuleOpenness = null }
+            : modelFace with { RuleOpenness = ruleEyes?.Openness };
+
+    /// <summary>
     /// Göz çifti yüzü (<see cref="FaceCandidate.ByEyePair"/>) yüz keskinliğine girmez, yalnız göz analizi için kullanılır: gözü
     /// tam çözünürlükte bulunamazsa ya da göz analizi için küçükse düşürülür (Aşama 10). Açık sette sahte yüz 17 → 11; kaybedilen
     /// 3 gerçek yüz göz analizine giremeyecek kadar küçüktü ve karara katkı vermiyordu. Küçük göz çifti adaylarının çoğu
@@ -138,18 +197,32 @@ public sealed class FrameAnalyzer(
     /// (hız, Bölüm 7.5). Önizleme analiz çözünürlüğünden büyük değilse analiz karesi kullanılır.
     /// </summary>
     private (List<FaceAnalysis> Faces, double? FaceScore) AnalyzeFaces(
-        PreviewImage preview, ExifOrientation orientation, Mat frame, IReadOnlyList<FaceCandidate> candidates)
+        PreviewImage preview,
+        ExifOrientation orientation,
+        Mat frame,
+        IReadOnlyList<FaceCandidate> candidates,
+        Dictionary<int, FaceCandidate> covered,
+        bool fullDecode,
+        FaceCandidate? largest)
     {
-        var result = candidates.Select(c => new FaceAnalysis(c.Bounds, null)).ToList();
+        // Model yüzlerinin gözü analiz karesinden ölçülür (Aşama 26): düğün setinde 1024'te ayrım tam çözünürlükteki kadar iyi
+        // (kapalı en yüksek 0,16, açık en düşük ikinci 0,38) ve ek çözme yok (26 MP tam çözme kareyi 4 kat yavaşlatıyordu).
+        var result = candidates
+            .Select(c => c.ByModel && models is not null
+                ? new FaceAnalysis(c.Bounds, models.Eyes(frame, c), ByModel: true)
+                : new FaceAnalysis(c.Bounds, null))
+            .ToList();
         if (candidates.Count == 0)
         {
             return (result, null);
         }
 
         var upscale = Math.Max(preview.Width, preview.Height) > Math.Max(frame.Width, frame.Height);
-        var largest = candidates.Where(c => !c.ByEyePair).MaxBy(c => c.Bounds.Width * c.Bounds.Height);
-        var eligible = Enumerable.Range(0, candidates.Count).Where(i => candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth).ToList();
-        if (eligible.Count == 0 && upscale)
+        // Kural tabanlı göz ölçüsü büyük kural yüzünde; tam çözme yüz keskinliği için de kullanılır (en büyük yüz model yüzü olabilir).
+        var eligible = Enumerable.Range(0, candidates.Count)
+            .Where(i => !candidates[i].ByModel && candidates[i].Bounds.Width >= _options.MinEyeAnalysisWidth)
+            .ToList();
+        if (!fullDecode && upscale)
         {
             return (Confirmed(result, candidates), null); // göz analizi yok: yalnız yüz keskinliği için tam çözme yapılmaz
         }
@@ -179,7 +252,16 @@ public sealed class FrameAnalyzer(
             var scale = full.Width / (double)frame.Width;
             foreach (var i in eligible)
             {
-                result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
+                if (!candidates[i].ByModel || models is null)
+                {
+                    result[i] = result[i] with { Eyes = eyes.Analyze(full, candidates[i].Scale(scale)) };
+                }
+            }
+
+            // Model yüzünün örttüğü kural yüzü büyükse onun göz ölçüsü de alınır: tekil göz kuralında ikinci, bağımsız kanıt.
+            foreach (var (index, rule) in covered.Where(c => c.Value.Bounds.Width >= _options.MinEyeAnalysisWidth))
+            {
+                result[index] = WithRuleEyes(result[index], eyes.Analyze(full, rule.Scale(scale)));
             }
 
             return (Confirmed(result, candidates), largest is null ? null : sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));

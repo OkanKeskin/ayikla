@@ -45,7 +45,9 @@ var paths = new AppDataPaths(cacheRoot);
 using var cache = new SqlitePhotoCache(paths.CacheDatabase);
 var log = NullAppLog.Instance;
 var extractor = new TimedExtractor(new CompositePreviewExtractor(new JpegFilePreviewExtractor(), new LibRawPreviewExtractor(log), null, log));
-var analyzer = new TimedAnalyzer(FrameAnalyzer.CreateDefault());
+var models = args.Contains("--no-models") ? null : LocalFaceModels.TryLoad(LocalFaceModels.DefaultDirectory);
+Console.WriteLine(models is null ? "Yerel yüz / göz modelleri: yok (kural tabanlı)" : "Yerel yüz / göz modelleri: var");
+var analyzer = new TimedAnalyzer(FrameAnalyzer.CreateDefault(new FaceDetectionOptions { LocalModels = models is not null }, models));
 var pipeline = new AnalysisPipeline(extractor, new MetadataReader(), analyzer, cache, cache, new FileThumbnailStore(paths.ThumbnailDirectory), log,
     new AnalysisPipelineOptions(extractParallelism, analyzeParallelism));
 

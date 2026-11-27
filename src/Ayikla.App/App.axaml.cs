@@ -37,7 +37,10 @@ public partial class App : Application
 
             // Ten maskesi eşikleri analizi değiştirir: önbellek anahtarı ve analizör aynı seçeneklerle kurulur.
             var settings = new SettingsStore(paths.SettingsFile, log);
-            var face = settings.Load().Face;
+            // Aşama 26: yerel yüz / göz modelleri (Kural 1 istisnası); dosyalar yoksa kural tabanlı analiz. Model durumu önbellek
+            // anahtarına girer: modelle ve modelsiz yapılan analizler karışmaz.
+            var models = LocalFaceModels.TryLoad(LocalFaceModels.DefaultDirectory);
+            var face = settings.Load().Face with { LocalModels = models is not null };
             var cache = new SqlitePhotoCache(paths.CacheDatabase, face);
             if (cache.SetAsidePath is { } setAside)
             {
@@ -54,7 +57,12 @@ public partial class App : Application
             var extractor = CreatePreviewExtractor(log);
             var metadata = new MetadataReader();
             var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
-            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face), cache, cache, store, log);
+            if (models is null)
+            {
+                log.Warn($"Yerel yüz / göz modelleri bulunamadı ({LocalFaceModels.DefaultDirectory}); kural tabanlı yüz ve göz bulma kullanılıyor.");
+            }
+
+            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face, models), cache, cache, store, log);
 
             var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
             var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
@@ -68,6 +76,7 @@ public partial class App : Application
             {
                 viewModel.FlushSettings();
                 cache.Dispose();
+                models?.Dispose();
             };
 
             // "Birlikte aç" ve geliştirme için: komut satırında verilen klasör/dosyalar açılışta taranır.

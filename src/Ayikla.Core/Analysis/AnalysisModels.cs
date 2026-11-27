@@ -99,8 +99,9 @@ public static class AnalysisVersion
     /// 10: imzada parlaklık yüzün tenine göre ölçeklenir, kullanıcının ten maskesi (Aşama 16).
     /// 11: kameranın odak noktasındaki keskinlik (Aşama 23).
     /// 12: odak noktasında kontrasttan bağımsız ayrıntı oranı (Aşama 24).
+    /// 13: yerel yüz / göz modelleri (Aşama 26, YuNet + Face Mesh V2).
     /// </remarks>
-    public const int Current = 12;
+    public const int Current = 13;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /
@@ -120,7 +121,8 @@ public static class AnalysisVersion
             options.MaxEyeGap.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             options.MinEyeAnalysisWidth,
             options.MaxWidthRatio.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-            options.SkinCrMedianMargin);
+            options.SkinCrMedianMargin,
+            options.LocalModels ? "model" : "kural");
 
         var hash = 2166136261u; // FNV-1a: süreçler arası kararlı (string.GetHashCode değil)
         foreach (var c in text)

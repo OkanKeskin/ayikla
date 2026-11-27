@@ -6,8 +6,17 @@ namespace Ayikla.Core.Review;
 /// <param name="Openness">Göz açıklığı; null → yüz göz analizi için çok küçüktü.</param>
 /// <param name="Appearance">Görünüm imzası (kişi eşleme, Aşama 15); eski önbellekte null.</param>
 /// <param name="PersonName">Önemli kişiyle eşleşmişse adı (odaklı değerlendirmede doldurulur).</param>
+/// <param name="ByModel">Açıklık yerel modelin göz kapağı noktalarından (Aşama 26); kural tabanlı ölçüyle aynı ölçekte değildir.</param>
+/// <param name="RuleOpenness">Model yüzünde kural tabanlı ölçü de yapılabildiyse onun açıklığı (tekil işaret için ikinci kanıt).</param>
 public sealed record FaceMetrics(
-    double CenterX, double CenterY, double Width, double? Openness, FaceAppearance? Appearance = null, string? PersonName = null);
+    double CenterX,
+    double CenterY,
+    double Width,
+    double? Openness,
+    FaceAppearance? Appearance = null,
+    string? PersonName = null,
+    bool ByModel = false,
+    double? RuleOpenness = null);
 
 /// <summary>Eşik motorunun bir kare için kullandığı, önbellekteki metrikler.</summary>
 /// <param name="Path">Fotoğrafın birincil dosya yolu (kimlik).</param>
@@ -45,7 +54,9 @@ public sealed record PhotoMetrics(
                 (f.Bounds.Y + (f.Bounds.Height / 2.0)) / height,
                 f.Bounds.Width / (double)width,
                 f.Eyes?.Openness,
-                f.Appearance))
+                f.Appearance,
+                ByModel: f.ByModel,
+                RuleOpenness: f.RuleOpenness))
             .ToList();
 
         // Kareler arası karşılaştırma (segment z-skoru, önerilen kare) yüz bulunup bulunmamasından bağımsız olmalı:

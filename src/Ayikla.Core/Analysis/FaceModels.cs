@@ -42,7 +42,15 @@ public sealed record FaceDetectionOptions(
     double MaxEyeGap = 0.55,
     int MinEyeAnalysisWidth = 60,
     double MaxWidthRatio = 0.6,
-    int SkinCrMedianMargin = 7);
+    int SkinCrMedianMargin = 7)
+{
+    /// <summary>
+    /// Yerel yüz / göz modelleri (Aşama 26) bu çalıştırmada yüklendi mi. Ayar değil, uygulamanın açılışta bulduğu durumdur;
+    /// önbellek anahtarına girer: modelle ve modelsiz yapılan analizler karışmaz.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LocalModels { get; init; }
+}
 
 /// <summary>Yüz adayı; koordinatlar onu üreten karenin pikselleridir, <see cref="Scale"/> ile başka çözünürlüğe taşınır.</summary>
 /// <param name="LeftEye">Görüntüde soldaki göz boşluğunun sınır kutusu.</param>
@@ -51,7 +59,11 @@ public sealed record FaceDetectionOptions(
 /// Göz çifti geçişinden (Aşama 8): kutu ten bileşeninden değil göz aralığından kurulur; yarı profil yüzde yanak / kulağa
 /// kayabilir. Göz analizinde kullanılır, yüz keskinliğinde (özne keskinliği, Bölüm 5.2.4) kullanılmaz.
 /// </param>
-public sealed record FaceCandidate(Rect Bounds, Rect LeftEye, Rect RightEye, double Fill, bool ByEyePair = false)
+/// <param name="ByModel">
+/// Yerel YuNet modelinden (Aşama 26, Kural 1 istisnası): göz kutuları modelin göz noktalarında ortalı, göz açıklığı Face Mesh
+/// göz kapağı noktalarından ölçülür.
+/// </param>
+public sealed record FaceCandidate(Rect Bounds, Rect LeftEye, Rect RightEye, double Fill, bool ByEyePair = false, bool ByModel = false)
 {
     public FaceCandidate Scale(double factor) => this with
     {
@@ -86,4 +98,6 @@ public sealed record FaceAppearance(float[] Clothing, float[] Hair, float[] Skin
 
 /// <summary>Analiz çözünürlüğünde (1024) bulunan yüz; <see cref="Eyes"/> null ise yüz göz analizi için çok küçüktü.</summary>
 /// <param name="Appearance">Görünüm imzası; eski önbellek kayıtlarında null.</param>
-public sealed record FaceAnalysis(Rect Bounds, EyeResult? Eyes, FaceAppearance? Appearance = null);
+/// <param name="ByModel">Yüz ve göz yerel modelden (Aşama 26): <see cref="Eyes"/> göz kapağı noktalarından ölçüldü.</param>
+/// <param name="RuleOpenness">Model yüzünde kural tabanlı göz ölçüsü de yapılabildiyse onun açıklığı; yoksa null.</param>
+public sealed record FaceAnalysis(Rect Bounds, EyeResult? Eyes, FaceAppearance? Appearance = null, bool ByModel = false, double? RuleOpenness = null);

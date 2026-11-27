@@ -32,17 +32,22 @@ internal static class FaceJson
         face.Eyes?.Eyes.Select(e => new EyeDto(e.ScleraRatio, e.BlobAspect, e.IrisCircle, e.DarkBandRatio, e.Openness)).ToList(),
         face.Appearance?.Clothing,
         face.Appearance?.Hair,
-        face.Appearance?.Skin);
+        face.Appearance?.Skin,
+        face.ByModel ? true : null,
+        face.RuleOpenness);
 
     private static FaceAnalysis FromDto(FaceDto dto) => new(
         new Rect(dto.X, dto.Y, dto.W, dto.H),
         dto.Openness is { } openness
             ? new EyeResult(openness, (dto.Eyes ?? []).Select(e => new EyeMeasure(e.Sclera, e.Aspect, e.Iris, e.Band, e.Openness)).ToList())
             : null,
-        dto.Clothing is null && dto.Hair is null && dto.Skin is null ? null : new FaceAppearance(dto.Clothing ?? [], dto.Hair ?? [], dto.Skin ?? []));
+        dto.Clothing is null && dto.Hair is null && dto.Skin is null ? null : new FaceAppearance(dto.Clothing ?? [], dto.Hair ?? [], dto.Skin ?? []),
+        dto.Model == true,
+        dto.RuleOpenness);
 
     private sealed record FaceDto(
-        int X, int Y, int W, int H, double? Openness, List<EyeDto>? Eyes, float[]? Clothing = null, float[]? Hair = null, float[]? Skin = null);
+        int X, int Y, int W, int H, double? Openness, List<EyeDto>? Eyes, float[]? Clothing = null, float[]? Hair = null, float[]? Skin = null,
+        bool? Model = null, double? RuleOpenness = null);
 
     private sealed record EyeDto(double Sclera, double Aspect, bool Iris, double Band, double Openness);
 }
