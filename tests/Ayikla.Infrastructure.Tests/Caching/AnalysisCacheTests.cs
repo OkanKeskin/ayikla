@@ -299,6 +299,28 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Roundtrips_model_faces_and_rule_corroboration()
+    {
+        // Aşama 26: model yüzü ve kural tabanlı ikinci ölçü göz kurallarında kullanılır; önbellekten aynen dönmeli.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        FaceAnalysis[] faces =
+        [
+            new(new OpenCvSharp.Rect(412, 100, 200, 260), new EyeResult(0.05, []), null, ByModel: true, RuleOpenness: 0.17),
+            new(new OpenCvSharp.Rect(10, 20, 40, 52), new EyeResult(0.6, []), null, ByModel: true),
+            new(new OpenCvSharp.Rect(700, 20, 60, 80), null),
+        ];
+        var analysis = Analysis(Stamp());
+        analysis = analysis with { Frame = analysis.Frame with { Faces = faces } };
+
+        await cache.UpsertAnalysisAsync(analysis, CancellationToken.None);
+        var read = (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Faces;
+
+        Assert.Equal((true, 0.17), (read[0].ByModel, read[0].RuleOpenness));
+        Assert.Equal((true, (double?)null), (read[1].ByModel, read[1].RuleOpenness));
+        Assert.Equal((false, (double?)null), (read[2].ByModel, read[2].RuleOpenness));
+    }
+
+    [Fact]
     public async Task Roundtrips_faces_with_eye_measures()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

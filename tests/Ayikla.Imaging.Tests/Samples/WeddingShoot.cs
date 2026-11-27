@@ -136,7 +136,7 @@ public static class WeddingShoot
             .ToList();
         var extractor = new JpegFilePreviewExtractor();
         var reader = new MetadataReader();
-        var analyzer = FrameAnalyzer.CreateDefault();
+        var analyzer = ProductAnalyzer.Create();
         var results = new Analyzed[files.Count];
         Parallel.For(0, files.Count, i =>
         {

@@ -31,6 +31,8 @@ metinleri `LICENSES/`, her projenin kendi telif bildirimini taşıyan lisans dos
 | System.IO.Hashing ve .NET çalışma zamanı (self-contained yayın) | 10.0 | MIT | `dotnet-runtime.txt` | https://github.com/dotnet/runtime |
 | Magick.NET (Magick.NET-Q8-AnyCPU, Magick.NET.Core) | 14.17.2 | Apache-2.0 | `Magick.NET.txt` | https://github.com/dlemstra/Magick.NET |
 | ImageMagick ve içerdiği kitaplıklar (`Magick.Native-Q8-x64.dll`: libheif, libde265 — LGPL; diğerleri) | Magick.NET 14.17.2 ile | Bileşen başına | `../Magick.NET-Notice.txt` | https://imagemagick.org |
+| YuNet yüz bulucu modeli (`models/face_detection_yunet_2023mar.onnx`, Aşama 26) | 2023mar | MIT (telif Shiqi Yu) | `YuNet.txt` | https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet |
+| MediaPipe Face Mesh V2 modeli (`models/face_landmarks_v2.onnx`, Aşama 26; Google MediaPipe'ın ONNX dönüşümü) | V2 | Apache-2.0 | `MediaPipe-NOTICE.txt` (+ `../Apache-2.0.txt`) | https://developers.google.com/mediapipe, dönüşüm: https://huggingface.co/fernandotonon/QtMeshEditor-facemesh-onnx |
 | ExifTool (Phil Harvey) ve paketle gelen Perl (`exiftool/`) | 13.63 | Perl ile aynı koşullar: Artistic License veya GPL 1+ | `../Artistic-1.0-Perl.txt`, `../GPL-1.0-or-later.txt` | https://exiftool.org |
 | Velopack | 1.2.161 | MIT | `Velopack.txt` | https://github.com/velopack/velopack |
 | Lucide simgeleri | — | ISC | `Lucide.txt` | https://lucide.dev |
@@ -43,6 +45,8 @@ metinleri `LICENSES/`, her projenin kendi telif bildirimini taşıyan lisans dos
   https://github.com/strukturag/libde265. HEVC çözümü bazı ülkelerde patent lisansına tabi olabilir; ticari dağıtımda
   ayrıca değerlendirilmelidir.
 - **ExifTool** yalnızca LibRaw önizleme çıkaramazsa yedek olarak, ayrı bir süreç şeklinde çalıştırılır.
+- **YuNet** ve **MediaPipe Face Mesh V2** (Aşama 26) yalnız yüz ve göz için, bilgisayarda (OpenCV DNN ile, çevrimdışı)
+  çalışır; fotoğraflar dışarı gönderilmez. Kaynak, lisans ve SHA-256: `models/README.md`.
 
 ## Lucide simgeleri
 

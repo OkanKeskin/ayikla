@@ -112,7 +112,7 @@ public static class OpenShoot
         var photos = Manifest.Photos;
         var extractor = new JpegFilePreviewExtractor();
         var reader = new MetadataReader();
-        var analyzer = FrameAnalyzer.CreateDefault();
+        var analyzer = ProductAnalyzer.Create();
         var results = new Analyzed[photos.Count];
         Parallel.For(0, photos.Count, i =>
         {

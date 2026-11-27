@@ -20,9 +20,18 @@ public class FaceModelsTests
     }
 
     [Fact]
+    public void Analysis_with_and_without_local_models_is_cached_separately()
+    {
+        // Aşama 26: model dosyaları sonradan eklenir ya da silinirse eski sonuç yeni durumda kullanılmasın.
+        var options = new FaceDetectionOptions();
+
+        Assert.NotEqual(AnalysisVersion.Key(options), AnalysisVersion.Key(options with { LocalModels = true }));
+    }
+
+    [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(12, AnalysisVersion.Current); // Aşama 24: odak noktasında ayrıntı oranı
+        Assert.Equal(13, AnalysisVersion.Current); // Aşama 26: yerel yüz / göz modelleri
     }
 
     [Fact]

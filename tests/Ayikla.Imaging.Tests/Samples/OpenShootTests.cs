@@ -56,9 +56,11 @@ public class OpenShootTests
         // Aşama 8: göz çifti geçişi sahte yüzü 11'den 17'ye çıkardı (yüzsüz sette 3). Göz çifti yüzleri yüz keskinliğine
         // girmediği için bulanıklık bekçileri onları görmez; sayı burada sabitlenir. Aşama 10: gözü ölçülemeyen göz çifti
         // yüzü düşer, 17 → 11.
-        var report = OpenShoot.Evaluate(OpenShoot.All.ToList(), CullSettings.Default);
+        // Aşama 26: yerel YuNet modeli grup / portre karelerinde işaretlenmemiş gerçek kişileri de buluyor (grupta 121); sahte
+        // yüz insan olmayan setlerde sayılır: yüzsüz 1 (kural tabanlı bulucunun çiçeği), karanlık 1, parlak 2 — ölçülen 4.
+        var report = OpenShoot.Evaluate(OpenShoot.In("yuzsuz", "karanlik", "parlak", "bulanik", "anahtar-dusuk", "anahtar-yuksek").ToList(), CullSettings.Default);
 
-        Assert.True(report.FalseFaces <= 11, $"sahte yüz {report.FalseFaces}/{report.Rows.Count} (ölçülen 11)");
+        Assert.True(report.FalseFaces <= 4, $"insansız setlerde sahte yüz {report.FalseFaces}/{report.Rows.Count} (ölçülen 4)");
     }
 
     [OpenShootFact]

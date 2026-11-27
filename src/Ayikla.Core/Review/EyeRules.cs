@@ -52,7 +52,7 @@ internal static class EyeRules
             {
                 if (track.Count < 2)
                 {
-                    Single(result, track[0].Member, track[0].Openness, absolute, Person(batch[track[0].Member], track[0].Face));
+                    Single(result, track[0].Member, track[0].Face, absolute, Person(batch[track[0].Member], track[0].Face));
                     continue;
                 }
 
@@ -81,10 +81,7 @@ internal static class EyeRules
 
             foreach (var face in batch[i].Faces ?? [])
             {
-                if (face.Openness is { } openness)
-                {
-                    Single(result, i, openness, absolute, Person(batch[i], face));
-                }
+                Single(result, i, face, absolute, Person(batch[i], face));
             }
         }
 
@@ -121,6 +118,11 @@ internal static class EyeRules
 
     private static bool Matches(FaceMetrics a, FaceMetrics b)
     {
+        if (a.ByModel != b.ByModel)
+        {
+            return false; // model ve kural tabanlı açıklık farklı ölçekte: birbirine oranlanmaz (Aşama 26)
+        }
+
         var widthRatio = a.Width / Math.Max(b.Width, 1e-9);
         var distance = Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2));
         return widthRatio is >= MinWidthRatio and <= MaxWidthRatio && distance < MatchDistance * Math.Max(a.Width, b.Width);
@@ -147,8 +149,17 @@ internal static class EyeRules
         return $" · soldan {rank}. kişi";
     }
 
-    private static void Single(Dictionary<int, Finding> result, int index, double openness, double absolute, string person)
+    /// <summary>
+    /// Tekil (grupsuz) mutlak kural. Model yüzünde (Aşama 26) yalnız kural tabanlı ölçü de düşükse: göz kapağı oranı gülümseyen,
+    /// gözü doğal olarak dar ya da gözlüklü kişide açık gözde de çok düşük çıkıyor; mutlak eşik kişiden kişiye genellenmiyor.
+    /// </summary>
+    private static void Single(Dictionary<int, Finding> result, int index, FaceMetrics face, double absolute, string person)
     {
+        if (face.Openness is not { } openness || (face.ByModel && !(face.RuleOpenness < absolute)))
+        {
+            return;
+        }
+
         if (openness < absolute)
         {
             Keep(result, index, new Finding(

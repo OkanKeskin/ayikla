@@ -20,12 +20,12 @@ public class WeddingShootTests
     [WeddingShootFact]
     public void Marked_faces_are_found()
     {
-        // Aşama 10: 6 → 9 / 29. Plan hedefi yarısıydı; kalan kayıplar gözün saç / kaşla tek leke olması (~14 yüz) ve kaş
-        // çiftinin seçilmesi. Eşleşmeyen aday ölçülen 1 (işaretsiz gerçek yüzler de buraya düşer).
+        // Aşama 10: 6 → 9 / 29 (kural tabanlı). Aşama 26: yerel YuNet modeliyle 29 / 29. Eşleşmeyen aday artık çoğunlukla
+        // işaretsiz gerçek yüzler (arka plandaki konuklar, 09451–09459 serisinin küçük yüzleri): ölçülen 68, sınır gevşek.
         var report = WeddingShoot.Evaluate(CullSettings.Default);
         Assert.True(report.Marked >= 29, $"işaretli {report.Marked}");
-        Assert.True(report.Found >= 9, $"bulunan {report.Found} / {report.Marked}");
-        Assert.True(report.UnmatchedCandidates <= 1, $"eşleşmeyen aday {report.UnmatchedCandidates}");
+        Assert.True(report.Found >= 27, $"bulunan {report.Found} / {report.Marked}");
+        Assert.True(report.UnmatchedCandidates <= 80, $"eşleşmeyen aday {report.UnmatchedCandidates}");
     }
 
     [WeddingShootFact]

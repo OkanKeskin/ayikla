@@ -57,7 +57,7 @@ public static class DegradationCurves
 
     private static readonly ConcurrentDictionary<Variant, IReadOnlyList<PhotoMetrics>> Degraded = new();
 
-    private static readonly FrameAnalyzer Analyzer = FrameAnalyzer.CreateDefault();
+    private static readonly FrameAnalyzer Analyzer = ProductAnalyzer.Create();
 
     public static int CleanCount => Bases.Value.Count;
 

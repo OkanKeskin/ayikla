@@ -164,6 +164,7 @@ public static partial class LabeledShoot
         ["YÜZÜ BELLİ OLAN NET2"] = new(543, 181),
         ["ÇOK KARANLIK NET1"] = new(321, 299),
         ["ÇOK KARANLIK NET2"] = new(344, 326),
+        ["ÇOK KARANLIK NET3"] = new(293, 300), // Aşama 26: çok karanlık karede yüz var; yerel model buluyor (önceki etiket yüzsüzdü)
         ["ÇOK PARLAK NET1"] = new(326, 331),
         ["ÇOK PARLAK NET2"] = new(281, 316),
         ["ÇOK PARLAK NET3"] = new(331, 321),
@@ -293,7 +294,7 @@ public static partial class LabeledShoot
             .ToList();
         var extractor = new JpegFilePreviewExtractor();
         var reader = new MetadataReader();
-        var analyzer = FrameAnalyzer.CreateDefault();
+        var analyzer = ProductAnalyzer.Create();
         var results = new Analyzed[files.Count];
         Parallel.For(0, files.Count, i =>
         {
