@@ -173,6 +173,15 @@ public sealed class FrameAnalyzer(
     }
 
     /// <summary>
+    /// Model yüzüne örttüğü kural yüzünün göz ölçüsünü ekler: mesh gözü ölçebildiyse ikinci kanıt (<see cref="FaceAnalysis.RuleOpenness"/>),
+    /// ölçemediyse (el yüzü kapatıyor, baş çok dönük) kural ölçüsü yüzün göz sonucu olur; kural tabanlı kapalı göz kaybolmaz.
+    /// </summary>
+    internal static FaceAnalysis WithRuleEyes(FaceAnalysis modelFace, EyeResult? ruleEyes) =>
+        modelFace.Eyes is null && ruleEyes is not null
+            ? modelFace with { Eyes = ruleEyes, ByModel = false, RuleOpenness = null }
+            : modelFace with { RuleOpenness = ruleEyes?.Openness };
+
+    /// <summary>
     /// Göz çifti yüzü (<see cref="FaceCandidate.ByEyePair"/>) yüz keskinliğine girmez, yalnız göz analizi için kullanılır: gözü
     /// tam çözünürlükte bulunamazsa ya da göz analizi için küçükse düşürülür (Aşama 10). Açık sette sahte yüz 17 → 11; kaybedilen
     /// 3 gerçek yüz göz analizine giremeyecek kadar küçüktü ve karara katkı vermiyordu. Küçük göz çifti adaylarının çoğu
@@ -252,7 +261,7 @@ public sealed class FrameAnalyzer(
             // Model yüzünün örttüğü kural yüzü büyükse onun göz ölçüsü de alınır: tekil göz kuralında ikinci, bağımsız kanıt.
             foreach (var (index, rule) in covered.Where(c => c.Value.Bounds.Width >= _options.MinEyeAnalysisWidth))
             {
-                result[index] = result[index] with { RuleOpenness = eyes.Analyze(full, rule.Scale(scale))?.Openness };
+                result[index] = WithRuleEyes(result[index], eyes.Analyze(full, rule.Scale(scale)));
             }
 
             return (Confirmed(result, candidates), largest is null ? null : sharpness.FaceSharpness(full, largest.Scale(scale).Bounds));

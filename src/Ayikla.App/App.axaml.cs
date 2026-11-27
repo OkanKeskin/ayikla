@@ -76,6 +76,7 @@ public partial class App : Application
             {
                 viewModel.FlushSettings();
                 cache.Dispose();
+                models?.Dispose();
             };
 
             // "Birlikte aç" ve geliştirme için: komut satırında verilen klasör/dosyalar açılışta taranır.

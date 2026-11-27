@@ -31,12 +31,40 @@ public sealed class LocalFaceModelsTests
     }
 
     [Fact]
+    public void Model_copies_are_bounded_whatever_threads_run_the_analysis()
+    {
+        // Son inceleme: iş parçacığı başına kopya (ThreadLocal) havuz iş parçacığı sayısı kadar büyüyor ve bırakılmıyordu;
+        // her kopya ~37 MB (15 kopya ~560 MB, tekrar eden analizlerde 1 GB üstü). Kopya sayısı analiz işçisiyle sınırlı.
+        using var models = LocalFaceModels.TryLoad(LocalFaceModels.DefaultDirectory, maxWorkers: 2)!;
+        using var texture = TestImages.Texture(640, 480);
+
+        Parallel.For(0, 32, new ParallelOptions { MaxDegreeOfParallelism = 8 }, _ => models.Detect(texture));
+
+        Assert.InRange(models.CreatedWorkers, 1, 2);
+    }
+
+    [Fact]
     public void Faceless_image_has_no_model_faces()
     {
         using var models = Models();
         using var texture = TestImages.Texture(1024, 683);
 
         Assert.Empty(models.Detect(texture));
+    }
+
+    [Fact]
+    public void Rule_measure_stands_in_when_the_mesh_cannot_measure_the_eyes()
+    {
+        // Son inceleme: el yüzün yarısını kapatınca / baş çok dönükken mesh ölçemiyor; örtülen kural yüzünün kapalı göz
+        // ölçüsü kayboluyordu (ana dalda yakalanan durum). Kural ölçüsü yüzün göz sonucu olur.
+        var bounds = new OpenCvSharp.Rect(10, 10, 80, 100);
+        var rule = new EyeResult(0.05, []);
+
+        var noMesh = FrameAnalyzer.WithRuleEyes(new FaceAnalysis(bounds, null, ByModel: true), rule);
+        var withMesh = FrameAnalyzer.WithRuleEyes(new FaceAnalysis(bounds, new EyeResult(0.02, []), ByModel: true), rule);
+
+        Assert.Equal((rule, false, (double?)null), (noMesh.Eyes, noMesh.ByModel, noMesh.RuleOpenness));
+        Assert.Equal((0.02, true, (double?)0.05), (withMesh.Eyes!.Openness, withMesh.ByModel, withMesh.RuleOpenness));
     }
 
     [Theory]
@@ -68,12 +96,11 @@ public sealed class LocalFaceModelsTests
             using var full = FrameDecoder.Decode(preview, meta.Orientation, int.MaxValue);
             using var frame = FrameDecoder.Resize(full, FrameAnalyzer.AnalysisLongEdge);
             var faces = models.Detect(frame);
-            var scale = full.Width / (double)frame.Width;
             foreach (var mark in marks.Where(m => m.Eyes != EyeMark.Unsure))
             {
                 var face = faces.FirstOrDefault(f => f.Bounds.Contains(new OpenCvSharp.Point((int)(mark.LeftEye.X * frame.Width), (int)(mark.LeftEye.Y * frame.Height)))
                     && f.Bounds.Contains(new OpenCvSharp.Point((int)(mark.RightEye.X * frame.Width), (int)(mark.RightEye.Y * frame.Height))));
-                if (face is not null && models.Eyes(full, face.Scale(scale)) is { } eyes)
+                if (face is not null && models.Eyes(frame, face) is { } eyes) // uygulamadaki gibi analiz karesinde (son inceleme)
                 {
                     (mark.Eyes == EyeMark.Closed ? closed : open).Add(eyes.Openness);
                 }

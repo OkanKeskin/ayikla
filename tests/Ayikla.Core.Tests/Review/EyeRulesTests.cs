@@ -320,4 +320,49 @@ public class EyeRulesTests
 
         Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
     }
+
+    [Fact]
+    public void Burst_with_model_and_rule_faces_compares_on_the_rule_scale()
+    {
+        // Son inceleme (Aşama 26): YuNet seride kapalı gözlü kareyi kaçırınca o kare kural yüzü, ötekiler model yüzü kalıyordu;
+        // eşleşmedikleri için ana dalda yakalanan 0,30 / 0,70 kapalı göz kaçıyordu. Model yüzünün kural ölçüsüyle karşılaştırılır.
+        var burst = new[]
+        {
+            Frame(0, 500, true, ModelFace(0.80, rule: 0.70)),
+            Frame(1, 500, true, ModelFace(0.82, rule: 0.72)),
+            Frame(2, 500, true, Face(0.30)),
+        };
+
+        var finding = EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 2);
+
+        Assert.NotNull(finding);
+        Assert.Equal(Confidence.Medium, finding.Confidence);
+    }
+
+    [Fact]
+    public void Model_burst_of_near_zero_openness_is_not_flagged()
+    {
+        // Son inceleme: gülümseyen / dar gözlü kişide açık gözde de açıklık ~0; {0,05; 0; 0} izinde her 0 "en açığın yarısının
+        // altında" sayılıp Orta güvenle işaretleniyordu. Model izinde en açık kare gerçekten açık olmalı ve fark belirgin olmalı.
+        var burst = new[]
+        {
+            Frame(0, 500, true, ModelFace(0.05)),
+            Frame(1, 500, true, ModelFace(0.0)),
+            Frame(2, 500, true, ModelFace(0.0)),
+        };
+
+        var result = _engine.Run(burst, Eyes(Sensitivity.Medium));
+
+        Assert.All(new[] { 0, 1, 2 }, i => Assert.Null(EyeFinding(result, i)));
+    }
+
+    [Fact]
+    public void Model_burst_needs_a_clear_gap_to_the_open_frame()
+    {
+        var small = new[] { Frame(0, 500, true, ModelFace(0.32)), Frame(1, 500, true, ModelFace(0.20)) };
+        var clear = new[] { Frame(0, 500, true, ModelFace(0.60)), Frame(1, 500, true, ModelFace(0.05)) };
+
+        Assert.Null(EyeFinding(_engine.Run(small, Eyes(Sensitivity.High)), 1)); // 0,20 < 0,6 × 0,32 değil; fark 0,12 da az
+        Assert.NotNull(EyeFinding(_engine.Run(clear, Eyes(Sensitivity.Medium)), 1));
+    }
 }

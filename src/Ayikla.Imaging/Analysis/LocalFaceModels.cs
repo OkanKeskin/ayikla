@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Ayikla.Core.Analysis;
 using OpenCvSharp;
@@ -10,7 +11,8 @@ namespace Ayikla.Imaging.Analysis;
 /// MediaPipe Face Mesh V2. Yalnız <c>models/</c> altındaki iki dosya, OpenCV DNN ile, çevrimdışı çalışır; fotoğraflar
 /// bilgisayardan çıkmaz. Kural tabanlı bulucu bu ışıklarda (sıcak, ten rengi fon) düğün setindeki 29 işaretli yüzden 9'unu
 /// buluyordu; YuNet 24'ünü. Göz açıklığı göz kapağı noktalarından ölçülür (göz açıklık oranı, EAR); sonuç yine "olası"dır.
-/// OpenCV DNN nesneleri iş parçacığı güvenli olmadığından her iş parçacığının kendi örneği vardır. Modeller dosya yolundan
+/// OpenCV DNN nesneleri iş parçacığı güvenli olmadığından kopyalar sınırlı bir havuzdan kiralanır (en çok analiz işçisi
+/// sayısı kadar; her kopya ~37 MB). Uygulama kapanırken bırakılır. Modeller dosya yolundan
 /// değil baytlarından yüklenir: OpenCV'nin YuNet yükleyicisi yolu ANSI açıyor, Türkçe karakterli klasörde ("ayıkla",
 /// "Gökhan") yüklenemiyordu; YuNet çıktısı OpenCV'nin face_detect.cpp çözümlemesiyle birebir çözülür.
 /// </summary>
@@ -57,17 +59,56 @@ public sealed class LocalFaceModels : IDisposable
 
     private readonly byte[] _detectorModel;
     private readonly byte[] _meshModel;
-    private readonly ThreadLocal<Workers> _workers;
+    private readonly ConcurrentBag<Workers> _idle = [];
+    private readonly ConcurrentQueue<Workers> _all = new();
+    private readonly SemaphoreSlim _slots;
+    private int _created;
 
-    private LocalFaceModels(byte[] detector, byte[] mesh)
+    /// <summary>Oluşturulmuş model kopyası sayısı (her biri ~37 MB; testler için).</summary>
+    internal int CreatedWorkers => Volatile.Read(ref _created);
+
+    /// <summary>Aynı anda en çok bu kadar model kopyası.</summary>
+    public int MaxWorkers { get; }
+
+    private LocalFaceModels(byte[] detector, byte[] mesh, int maxWorkers)
     {
         _detectorModel = detector;
         _meshModel = mesh;
-        _workers = new ThreadLocal<Workers>(() => new Workers(_detectorModel, _meshModel), trackAllValues: true);
+        MaxWorkers = maxWorkers;
+        _slots = new SemaphoreSlim(maxWorkers, maxWorkers);
+    }
+
+    /// <summary>Boştaki kopyayı kiralar (yoksa ve sınır izin veriyorsa oluşturur), işi yapar, geri koyar.</summary>
+    private T Use<T>(Func<Workers, T> work)
+    {
+        _slots.Wait();
+        try
+        {
+            if (!_idle.TryTake(out var workers))
+            {
+                workers = new Workers(_detectorModel, _meshModel);
+                Interlocked.Increment(ref _created);
+                _all.Enqueue(workers);
+            }
+
+            try
+            {
+                return work(workers);
+            }
+            finally
+            {
+                _idle.Add(workers);
+            }
+        }
+        finally
+        {
+            _slots.Release();
+        }
     }
 
     /// <summary>İki model dosyası da varsa ve OpenCV yükleyebiliyorsa modeller; yoksa null (kural tabanlı çalışılır).</summary>
-    public static LocalFaceModels? TryLoad(string directory)
+    /// <param name="maxWorkers">Aynı anda en çok model kopyası; varsayılan analiz işçisi sayısı (çekirdek − 1).</param>
+    public static LocalFaceModels? TryLoad(string directory, int? maxWorkers = null)
     {
         if (!File.Exists(Path.Combine(directory, DetectorFile)) || !File.Exists(Path.Combine(directory, MeshFile)))
         {
@@ -78,7 +119,9 @@ public sealed class LocalFaceModels : IDisposable
         try
         {
             models = new LocalFaceModels(
-                File.ReadAllBytes(Path.Combine(directory, DetectorFile)), File.ReadAllBytes(Path.Combine(directory, MeshFile)));
+                File.ReadAllBytes(Path.Combine(directory, DetectorFile)),
+                File.ReadAllBytes(Path.Combine(directory, MeshFile)),
+                Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -87,7 +130,7 @@ public sealed class LocalFaceModels : IDisposable
 
         try
         {
-            _ = models._workers.Value; // bozuk dosya şimdi anlaşılsın, analiz sırasında değil
+            _ = models.Use(_ => 0); // bozuk dosya şimdi anlaşılsın, analiz sırasında değil
             return models;
         }
         catch (Exception ex) when (ex is OpenCVException or OpenCvSharpException or InvalidOperationException)
@@ -111,7 +154,7 @@ public sealed class LocalFaceModels : IDisposable
         using var padded = new Mat();
         Cv2.CopyMakeBorder(resized, padded, 0, padH - resized.Height, 0, padW - resized.Width, BorderTypes.Constant, Scalar.All(0));
 
-        var raw = _workers.Value!.DetectRaw(padded, padW, padH);
+        var raw = Use(w => w.DetectRaw(padded, padW, padH));
         var frame = new Rect(0, 0, bgr.Width, bgr.Height);
         var result = new List<FaceCandidate>(raw.Count);
         foreach (var f in raw)
@@ -160,7 +203,7 @@ public sealed class LocalFaceModels : IDisposable
         using var crop = new Mat();
         Cv2.WarpAffine(bgr, crop, rotation, new Size(MeshSize, MeshSize), InterpolationFlags.Linear, BorderTypes.Constant);
 
-        var points = _workers.Value!.Landmarks(crop);
+        var points = Use(w => w.Landmarks(crop));
         if (points is null)
         {
             return null;
@@ -178,12 +221,12 @@ public sealed class LocalFaceModels : IDisposable
 
     public void Dispose()
     {
-        foreach (var workers in _workers.Values)
+        while (_all.TryDequeue(out var workers))
         {
             workers.Dispose();
         }
 
-        _workers.Dispose();
+        _slots.Dispose();
     }
 
     private sealed class Workers : IDisposable
