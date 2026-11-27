@@ -120,4 +120,17 @@ public class SensitivitySuggestionTests
         Assert.Null(review.SuggestionText);
         Assert.Equal(1, review.BlurSensitivity);
     }
+
+    [Fact]
+    public void Accepted_offer_is_not_repeated_when_the_slider_is_moved_back_by_hand()
+    {
+        // Aşama 25 küçük bulgusu: Uygula'dan sonra kaydırıcı elle eski yerine alınınca aynı öneri hemen yeniden çıkıyordu.
+        var (review, blurry) = Evaluated();
+        Decide(review, blurry.Take(9), ReviewDecision.Keep);
+        review.AcceptSuggestionCommand.Execute(null);
+
+        review.BlurSensitivity = 1;
+
+        Assert.Null(review.SuggestionText);
+    }
 }

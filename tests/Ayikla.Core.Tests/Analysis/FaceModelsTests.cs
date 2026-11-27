@@ -31,7 +31,7 @@ public class FaceModelsTests
     [Fact]
     public void Analysis_version_is_bumped_for_real_shoot_faces()
     {
-        Assert.Equal(13, AnalysisVersion.Current); // Aşama 26: yerel yüz / göz modelleri
+        Assert.Equal(14, AnalysisVersion.Current); // Aşama 27: Nikon bayt sırası, kalabalıkta kural yüzü eşleşmesi
     }
 
     [Fact]

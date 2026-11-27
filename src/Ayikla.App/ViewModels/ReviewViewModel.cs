@@ -791,6 +791,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             return;
         }
 
+        _dismissedSuggestions.Add(suggestion.Category); // bu çekimde kategori başına bir öneri: elle geri alınca yeniden sorulmaz
         var slider = ToSlider(suggestion.To);
         switch (suggestion.Category)
         {

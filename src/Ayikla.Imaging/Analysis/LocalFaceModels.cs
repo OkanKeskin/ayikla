@@ -21,6 +21,14 @@ public sealed class LocalFaceModels : IDisposable
     public const string DetectorFile = "face_detection_yunet_2023mar.onnx";
     public const string MeshFile = "face_landmarks_v2.onnx";
 
+    /// <summary>
+    /// İzin verilen model dosyalarının SHA-256'sı (Kural 1 istisnası; kaynak ve lisans: models/README.md). Yüklerken
+    /// denetlenir: aynı adla başka bir model konursa yüklenmez, kural tabanlı analiz kullanılır (Aşama 27).
+    /// </summary>
+    public const string DetectorSha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4";
+
+    public const string MeshSha256 = "d16e5a55e6a480284d468ee32469692464049518c311662ab3956681de31e3e9";
+
     /// <summary>YuNet güven eşiği: düğün setinde gerçek yüzler 0,92–0,95.</summary>
     public const float MinScore = 0.7f;
 
@@ -108,37 +116,50 @@ public sealed class LocalFaceModels : IDisposable
 
     /// <summary>İki model dosyası da varsa ve OpenCV yükleyebiliyorsa modeller; yoksa null (kural tabanlı çalışılır).</summary>
     /// <param name="maxWorkers">Aynı anda en çok model kopyası; varsayılan analiz işçisi sayısı (çekirdek − 1).</param>
-    public static LocalFaceModels? TryLoad(string directory, int? maxWorkers = null)
+    public static LocalFaceModels? TryLoad(string directory, int? maxWorkers = null) => Load(directory, maxWorkers).Models;
+
+    /// <summary>
+    /// Modeller ya da neden yüklenemedikleri (günlük için, Aşama 27): dosya yok, SHA-256 uyuşmuyor, okunamadı ya da OpenCV
+    /// yükleyemedi. Hiçbirinde uygulama kural tabanlı analizle sürer.
+    /// </summary>
+    public static (LocalFaceModels? Models, string? Problem) Load(string directory, int? maxWorkers = null)
     {
         if (!File.Exists(Path.Combine(directory, DetectorFile)) || !File.Exists(Path.Combine(directory, MeshFile)))
         {
-            return null;
+            return (null, $"Yerel yüz / göz modelleri bulunamadı ({directory}).");
         }
 
         LocalFaceModels models;
         try
         {
-            models = new LocalFaceModels(
-                File.ReadAllBytes(Path.Combine(directory, DetectorFile)),
-                File.ReadAllBytes(Path.Combine(directory, MeshFile)),
-                Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
+            var detector = File.ReadAllBytes(Path.Combine(directory, DetectorFile));
+            var mesh = File.ReadAllBytes(Path.Combine(directory, MeshFile));
+            if (Sha256(detector) != DetectorSha256 || Sha256(mesh) != MeshSha256)
+            {
+                return (null, $"Yerel yüz / göz model dosyaları listelenenlerle aynı değil (SHA-256 uyuşmuyor, {directory}); kullanılmıyor.");
+            }
+
+            models = new LocalFaceModels(detector, mesh, Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return (null, $"Yerel yüz / göz modelleri okunamadı: {ex.Message}");
         }
 
         try
         {
             _ = models.Use(_ => 0); // bozuk dosya şimdi anlaşılsın, analiz sırasında değil
-            return models;
+            return (models, null);
         }
         catch (Exception ex) when (ex is OpenCVException or OpenCvSharpException or InvalidOperationException)
         {
             models.Dispose();
-            return null;
+            return (null, $"Yerel yüz / göz modelleri yüklenemedi: {ex.Message}");
         }
     }
+
+    private static string Sha256(byte[] bytes) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
 
     /// <summary>
     /// Karedeki yüzler (koordinatlar <paramref name="bgr"/> pikselinde). Göz kutuları YuNet'in göz noktalarında ortalıdır;
@@ -336,7 +357,9 @@ public sealed class LocalFaceModels : IDisposable
             {
                 _mesh.Forward(outputs, names);
                 var landmarks = outputs.FirstOrDefault(o => o.Total() == Landmarks478 * 3);
-                var presence = outputs.FirstOrDefault(o => o.Total() == 1);
+                // Varlık logiti adıyla (Identity_1); öbür tek değerli çıktı (Identity_2) başka bir skor (Aşama 26 incelemesi).
+                var presenceIndex = Array.IndexOf(names, "Identity_1");
+                var presence = presenceIndex >= 0 ? outputs[presenceIndex] : outputs.FirstOrDefault(o => o.Total() == 1);
                 if (landmarks is null || (presence is not null && presence.At<float>(0) <= 0))
                 {
                     return null;

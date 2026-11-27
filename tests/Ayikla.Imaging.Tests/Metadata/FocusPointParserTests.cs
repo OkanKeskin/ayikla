@@ -62,6 +62,32 @@ public sealed class FocusPointParserTests
     }
 
     [Fact]
+    public void Nikon_big_endian_record_is_read_in_its_own_byte_order()
+    {
+        // Aşama 23 incelemesi: DX kırpmalı Z7 (5408×3600, büyük-endian) küçük-endian okununca da aralığa sığıyordu
+        // (8213×4110, y = 7): nokta kenara düşerdi. Bayt sırası, AF görüntüsünün bilinen bir sensör oranına uyanı seçilir.
+        var raw = new byte[60];
+        "0300"u8.CopyTo(raw);
+        raw[7] = 1;
+        PutBig(raw, 0x2a, 5408);
+        PutBig(raw, 0x2c, 3600);
+        PutBig(raw, 0x2e, 2832);
+        PutBig(raw, 0x30, 1792);
+
+        var focus = FocusPointParser.Nikon(raw);
+
+        Assert.NotNull(focus);
+        Assert.Equal(2832 / 5408.0, focus.X, 6);
+        Assert.Equal(1792 / 3600.0, focus.Y, 6);
+    }
+
+    private static void PutBig(byte[] raw, int offset, int value)
+    {
+        raw[offset] = (byte)(value >> 8);
+        raw[offset + 1] = (byte)value;
+    }
+
+    [Fact]
     public void Nikon_mirrorless_without_coordinates_has_no_point()
     {
         var raw = new byte[60];

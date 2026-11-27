@@ -299,6 +299,30 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Corrupt_face_or_focus_json_is_a_cache_miss_not_a_failure()
+    {
+        // Aşama 23 incelemesi: bozuk JSON TryGetAnalysisAsync içinde fırlıyor, hat korumasıyla tüm analiz duruyordu. Aşama 27
+        // incelemesi: "yüzsüz" saymak göz / kişi sonuçlarını sessizce kaybettiriyordu; satır yok sayılır, kare yeniden analiz edilir.
+        using (var cache = new SqlitePhotoCache(DatabasePath))
+        {
+            await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
+        {
+            connection.Open();
+            using var corrupt = connection.CreateCommand();
+            corrupt.CommandText = "UPDATE analysis SET faces = '[{bozuk', focus = '{\"X\":';";
+            corrupt.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        using var reopened = new SqlitePhotoCache(DatabasePath);
+        Assert.Null(await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Roundtrips_model_faces_and_rule_corroboration()
     {
         // Aşama 26: model yüzü ve kural tabanlı ikinci ölçü göz kurallarında kullanılır; önbellekten aynen dönmeli.

@@ -121,7 +121,14 @@ public static class FocusPointParser
         return FocusPoint.Create(0.5 + ((column - 6) * Nikon51ColumnStep), 0.5 + ((row - 2) * Nikon51RowStep), approximate: true);
     }
 
-    /// <summary>AF görüntü boyu, alan merkezi x / y, alan boyu (int16u, makernote bayt sırası; boy hangisinde akla yatkınsa).</summary>
+    /// <summary>Kameraların sensör / kırpma oranları (3:2, 4:3, 16:9, 1:1, 5:4).</summary>
+    private static readonly double[] SensorAspects = [1.5, 4 / 3.0, 16 / 9.0, 1.0, 1.25];
+
+    /// <summary>
+    /// AF görüntü boyu, alan merkezi x / y, alan boyu (int16u). Makernote bayt sırası dizide yok: iki okumadan aralığa sığanlar
+    /// arasında AF görüntüsünün oranı bilinen bir sensör oranına uyan seçilir (Aşama 27: büyük-endian DX kırpma küçük-endian
+    /// okununca da aralığa sığıyor, nokta kenara düşüyordu); ikisi de uyarsa küçük-endian (NEF'lerde görülen).
+    /// </summary>
     private static FocusPoint? NikonArea(byte[] raw, int offset)
     {
         const int coordinatesAvailable = 7;
@@ -130,6 +137,7 @@ public static class FocusPointParser
             return null;
         }
 
+        FocusPoint? fallback = null;
         foreach (var littleEndian in new[] { true, false })
         {
             int Value(int index) => littleEndian
@@ -142,11 +150,18 @@ public static class FocusPointParser
                 continue;
             }
 
-            return FocusPoint.Create(
+            var point = FocusPoint.Create(
                 x / (double)width, y / (double)height, Math.Max(w, h) / (double)Math.Max(width, height), aspect: width / (double)height);
+            var aspect = Math.Max(width, height) / (double)Math.Min(width, height);
+            if (SensorAspects.Any(a => Math.Abs(aspect - a) < 0.03))
+            {
+                return point;
+            }
+
+            fallback ??= point;
         }
 
-        return null;
+        return fallback;
     }
 
     /// <summary>

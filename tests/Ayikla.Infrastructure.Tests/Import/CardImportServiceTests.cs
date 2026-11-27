@@ -55,6 +55,27 @@ public class CardImportServiceTests : ActionTestBase
         }
     }
 
+    /// <summary>Yavaş kart, ilk kopya bozuk: her denemede önce %90'ı (ikincide %10'u) bildirir, sonra kopyalar.</summary>
+    private sealed class SlowRetryCopier : IFileCopier
+    {
+        private int _calls;
+
+        public async Task CopyAsync(string source, string destination, CancellationToken ct, Action<long>? copied = null)
+        {
+            var length = new FileInfo(source).Length;
+            await Task.Delay(150, ct);
+            copied?.Invoke(++_calls == 1 ? length * 9 / 10 : length / 10);
+            await Task.Delay(150, ct);
+            await new FileCopier().CopyAsync(source, destination, ct, copied);
+            if (_calls == 1)
+            {
+                var bytes = await File.ReadAllBytesAsync(destination, ct);
+                bytes[^1] ^= 0xFF;
+                await File.WriteAllBytesAsync(destination, bytes, ct);
+            }
+        }
+    }
+
     /// <summary>Keşiften hemen sonra bir dosyayı karttan kaldırır (kart aktarma sırasında çıkarıldı).</summary>
     private sealed class VanishingDiscovery(string file, string elsewhere) : IFileDiscoveryService
     {
@@ -293,6 +314,21 @@ public class CardImportServiceTests : ActionTestBase
         Assert.Contains(progress.Reports, r => r.Copied == 0 && r.Fraction is > 0 and < 1);
         Assert.Contains(progress.Reports, r => r.Copied == 0 && r.MegabytesPerSecond > 0);
         Assert.Equal(1, progress.Reports[^1].Fraction);
+    }
+
+    [Fact]
+    public async Task Progress_never_steps_back_when_a_copy_is_retried()
+    {
+        // Aşama 19 küçük bulgusu: doğrulanamayan kopya yeniden denenince dosya içi ilerleme sıfırdan başlıyor, çubuk geri
+        // gidiyordu. İlerleme tekrar denemede de geri gitmez.
+        OnCard("IMG_0001.CR3", Day1, size: 2 * 1024 * 1024);
+        var progress = new ListProgress();
+
+        var result = await Importer(new SlowRetryCopier()).ImportAsync([_card], _archive, progress, CancellationToken.None);
+
+        Assert.Equal(1, result.Copied);
+        var fractions = progress.Reports.Select(r => r.Fraction).ToList();
+        Assert.All(fractions.Zip(fractions.Skip(1)), p => Assert.True(p.Second >= p.First, $"{p.First:F2} → {p.Second:F2}"));
     }
 
     [Fact]

@@ -100,8 +100,9 @@ public static class AnalysisVersion
     /// 11: kameranın odak noktasındaki keskinlik (Aşama 23).
     /// 12: odak noktasında kontrasttan bağımsız ayrıntı oranı (Aşama 24).
     /// 13: yerel yüz / göz modelleri (Aşama 26, YuNet + Face Mesh V2).
+    /// 14: Nikon AFInfo2 bayt sırası, kalabalıkta kural yüzünün en yakın model yüzüne verilmesi (Aşama 27).
     /// </remarks>
-    public const int Current = 13;
+    public const int Current = 14;
 
     /// <summary>
     /// Önbellek anahtarı: algoritma sürümü ve yüz bulma eşiklerinin parmak izi. Ten maskesi ayardan değişince eski yüz /

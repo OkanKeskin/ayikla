@@ -39,7 +39,7 @@ public partial class App : Application
             var settings = new SettingsStore(paths.SettingsFile, log);
             // Aşama 26: yerel yüz / göz modelleri (Kural 1 istisnası); dosyalar yoksa kural tabanlı analiz. Model durumu önbellek
             // anahtarına girer: modelle ve modelsiz yapılan analizler karışmaz.
-            var models = LocalFaceModels.TryLoad(LocalFaceModels.DefaultDirectory);
+            var (models, modelProblem) = LocalFaceModels.Load(LocalFaceModels.DefaultDirectory);
             var face = settings.Load().Face with { LocalModels = models is not null };
             var cache = new SqlitePhotoCache(paths.CacheDatabase, face);
             if (cache.SetAsidePath is { } setAside)
@@ -57,9 +57,9 @@ public partial class App : Application
             var extractor = CreatePreviewExtractor(log);
             var metadata = new MetadataReader();
             var thumbnails = new ThumbnailService(extractor, metadata, new ThumbnailRenderer(), cache, store, log);
-            if (models is null)
+            if (modelProblem is not null)
             {
-                log.Warn($"Yerel yüz / göz modelleri bulunamadı ({LocalFaceModels.DefaultDirectory}); kural tabanlı yüz ve göz bulma kullanılıyor.");
+                log.Warn($"{modelProblem} Kural tabanlı yüz ve göz bulma kullanılıyor.");
             }
 
             var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face, models), cache, cache, store, log);

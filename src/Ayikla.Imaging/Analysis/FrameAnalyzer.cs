@@ -80,7 +80,13 @@ public sealed class FrameAnalyzer(
         foreach (var rule in ruleFaces)
         {
             var center = new Point(rule.Bounds.X + (rule.Bounds.Width / 2), rule.Bounds.Y + (rule.Bounds.Height / 2));
-            var owner = areas.FindIndex(a => a.Contains(center));
+            // Yan yana başlarda kutular örtüşür: merkezi içeren kutulardan merkezi en yakın olana (Aşama 27).
+            var owner = Enumerable.Range(0, areas.Count)
+                .Where(i => areas[i].Contains(center))
+                .OrderBy(i => Math.Pow(modelFaces[i].Bounds.X + (modelFaces[i].Bounds.Width / 2.0) - center.X, 2)
+                    + Math.Pow(modelFaces[i].Bounds.Y + (modelFaces[i].Bounds.Height / 2.0) - center.Y, 2))
+                .DefaultIfEmpty(-1)
+                .First();
             if (owner < 0)
             {
                 extra.Add(rule);

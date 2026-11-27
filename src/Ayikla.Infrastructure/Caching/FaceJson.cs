@@ -13,6 +13,7 @@ internal static class FaceJson
     public static string? Write(IReadOnlyList<FaceAnalysis> faces) =>
         faces.Count == 0 ? null : JsonSerializer.Serialize(faces.Select(ToDto).ToList());
 
+    /// <exception cref="JsonException">Bozuk JSON: önbellek okuyucusu satırı yok sayar (yeniden analiz).</exception>
     public static IReadOnlyList<FaceAnalysis> Read(string? json) =>
         string.IsNullOrEmpty(json)
             ? []
@@ -20,6 +21,7 @@ internal static class FaceJson
 
     public static string? WriteFocus(FocusAnalysis? focus) => focus is null ? null : JsonSerializer.Serialize(focus);
 
+    /// <exception cref="JsonException">Bozuk JSON: önbellek okuyucusu satırı yok sayar (yeniden analiz).</exception>
     public static FocusAnalysis? ReadFocus(string? json) =>
         string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<FocusAnalysis>(json);
 
