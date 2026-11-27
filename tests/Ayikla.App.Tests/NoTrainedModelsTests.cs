@@ -9,8 +9,17 @@ namespace Ayikla.App.Tests;
 /// </summary>
 public class NoTrainedModelsTests
 {
-    private static readonly string[] ModelExtensions = [".onnx", ".pb", ".caffemodel", ".tflite", ".dat", ".prototxt", ".weights", ".pt", ".pth", ".task", ".gguf"];
-    private static readonly string[] ExcludedDirectories = ["bin", "obj", ".git", ".superpowers", "samples", "exiftool"];
+    private static readonly string[] ModelExtensions =
+    [
+        ".onnx", ".pb", ".caffemodel", ".tflite", ".dat", ".prototxt", ".weights", ".pt", ".pth", ".task", ".gguf",
+        ".param", ".ort", ".safetensors", ".mlmodel", ".h5", ".pkl", ".joblib", ".engine", ".trt", ".tnn", ".mnn",
+    ];
+
+    private static readonly string[] ExcludedDirectories = ["bin", "obj", ".git", ".vs", ".superpowers", "samples", "exiftool"];
+
+    /// <summary>Makine öğrenmesi çatıları / model paketleri (Aşama 27, inceleme M5): hiçbir projede paket olarak yok.</summary>
+    private static readonly string[] ForbiddenPackages =
+        ["TensorFlow", "TorchSharp", "Emgu", "Dlib", "FaceAi", "OpenVINO", "OnnxRuntime", "Microsoft.ML", "MediaPipe", "Keras", "Caffe"];
 
     /// <summary>İzin verilen model dosyaları (depo köküne göre yol → SHA-256). Kaynak ve lisans: models/README.md.</summary>
     private static readonly Dictionary<string, string> AllowedModels = new(StringComparer.OrdinalIgnoreCase)
@@ -61,6 +70,20 @@ public class NoTrainedModelsTests
             .ToList();
 
         Assert.Empty(hits);
+    }
+
+    [Fact]
+    public void Projects_reference_no_machine_learning_packages()
+    {
+        var root = RepositoryRoot();
+        var references = Files(root)
+            .Where(f => f.EndsWith(".csproj", StringComparison.Ordinal) || f.EndsWith(".props", StringComparison.Ordinal))
+            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"(?:PackageReference|PackageVersion)\s+Include=""([^""]+)""")
+                .Select(m => $"{Path.GetRelativePath(root, f)}: {m.Groups[1].Value}"))
+            .ToList();
+
+        Assert.NotEmpty(references);
+        Assert.DoesNotContain(references, r => ForbiddenPackages.Any(p => r.Split(": ")[1].Contains(p, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string Sha256(string path)

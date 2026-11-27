@@ -23,6 +23,24 @@ public sealed class LocalFaceModelsTests
     }
 
     [Fact]
+    public void Files_with_the_right_names_but_other_content_are_not_loaded()
+    {
+        // Aşama 26 incelemesi: "yalnız listelenen modeller" kuralı yayında da geçerli olsun: SHA-256 yüklerken denetlenir.
+        var dir = Directory.CreateTempSubdirectory("ayikla-model").FullName;
+        try
+        {
+            File.Copy(Path.Combine(LocalFaceModels.DefaultDirectory, LocalFaceModels.DetectorFile), Path.Combine(dir, LocalFaceModels.DetectorFile));
+            File.Copy(Path.Combine(LocalFaceModels.DefaultDirectory, LocalFaceModels.DetectorFile), Path.Combine(dir, LocalFaceModels.MeshFile));
+
+            Assert.Null(LocalFaceModels.TryLoad(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true); // yalnızca testin geçici klasörü
+        }
+    }
+
+    [Fact]
     public void Model_files_ship_next_to_the_application()
     {
         using var models = LocalFaceModels.TryLoad(LocalFaceModels.DefaultDirectory);
@@ -65,6 +83,21 @@ public sealed class LocalFaceModelsTests
 
         Assert.Equal((rule, false, (double?)null), (noMesh.Eyes, noMesh.ByModel, noMesh.RuleOpenness));
         Assert.Equal((0.02, true, (double?)0.05), (withMesh.Eyes!.Openness, withMesh.ByModel, withMesh.RuleOpenness));
+    }
+
+    [Fact]
+    public void Rule_face_joins_the_nearest_model_face_in_a_crowd()
+    {
+        // Aşama 26 incelemesi: yan yana başlarda genişletilmiş model kutuları örtüşüyor; kural yüzü ilk kutuya veriliyor,
+        // B kişisinin kural ölçüsü A'nın ikinci kanıtı oluyordu. En yakın merkezli model yüzüne verilir.
+        FaceCandidate Model(int x) => new(new OpenCvSharp.Rect(x, 0, 100, 100), default, default, 0.9, ByModel: true);
+        var rule = new FaceCandidate(new OpenCvSharp.Rect(60, 10, 80, 80), default, default, 0.7); // merkez 100: iki kutunun da içinde
+
+        var (faces, covered) = FrameAnalyzer.Merge([Model(0), Model(60)], [rule]);
+
+        Assert.Equal(2, faces.Count);
+        Assert.Equal(rule, Assert.Single(covered).Value);
+        Assert.Equal(1, covered.Keys.Single());
     }
 
     [Theory]

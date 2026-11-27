@@ -96,7 +96,7 @@ public sealed class LabeledShootReport(CullSettings settings, IReadOnlyList<Labe
         {
             var expected = string.Join(",", r.Label.MediumExpected) + (r.Label.HighOnly.Count > 0 ? $" (Y: {string.Join(",", r.Label.HighOnly)})" : string.Empty);
             var found = string.Join(", ", r.Findings.Select(f => string.Create(inv, $"{f.Reason} z={f.ZScore:F1}")));
-            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {(r.TrueFaceFound ? "✓" : "–")} {r.FaceCount} (sahte {r.FalseFaceCount}) | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.FocusSharpness:F0} | {r.MeanLuma:F0} |");
+            sb.AppendLine(inv, $"| {r.Label.File} | {expected} | {found} | {(r.TrueFaceFound ? "✓" : "–")} {r.FaceCount} (sahte {r.FalseFaceCount}) | {r.LargestFaceWidth:P0} | {r.EyeOpenness:F2} | {r.FaceSharpness:F0} | {r.Sharpness:F0} | {r.FocusSharpness:F2} | {r.MeanLuma:F0} |");
         }
 
         return sb.ToString();

@@ -29,4 +29,11 @@ public class FocusFrameTests
         Assert.Equal(20, FocusFrame.StrokeFor(new Size(6000, 4000)), 6);
         Assert.Equal(2, FocusFrame.StrokeFor(new Size(300, 200)), 6);
     }
+
+    [Fact]
+    public void Zoomed_view_uses_a_thin_fixed_stroke()
+    {
+        // Aşama 23 incelemesi: %100'de 6000 px karede çizgi ~20 px'ti, denetlenen pencerenin kenarını örtüyordu.
+        Assert.Equal(3, FocusFrame.StrokeFor(new Size(6000, 4000), fixedStroke: 3), 6);
+    }
 }

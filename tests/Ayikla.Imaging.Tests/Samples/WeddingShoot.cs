@@ -88,11 +88,11 @@ public static class WeddingShoot
         return new ThresholdEngine().Run(metrics, settings).Verdicts.SingleOrDefault(v => v.Path == frame.Path)?.Findings ?? [];
     }
 
-    /// <summary>Klasör tek başına değerlendirildiğinde her karenin bulgu sebepleri (dosya adına göre).</summary>
     /// <summary>Kameranın odak noktasındaki skor (Aşama 23–24), dosya adına göre; kesin nokta yoksa null.</summary>
     public static IReadOnlyDictionary<string, double?> FocusScores() =>
         Analyses.Value.ToDictionary(a => Path.GetFileName(a.Path), a => a.Metrics.FocusSharpness);
 
+    /// <summary>Klasör tek başına değerlendirildiğinde her karenin bulgu sebepleri (dosya adına göre).</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<CullReason>> Findings(CullSettings settings)
     {
         var analyses = Analyses.Value;

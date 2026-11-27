@@ -354,7 +354,7 @@ public sealed class CardImportService(
         public void InFlight(long copied)
         {
             Bytes = _written + copied;
-            _inFlight = copied;
+            _inFlight = Math.Max(_inFlight, copied); // yeniden denemede çubuk geri gitmesin (Aşama 27); hız Bytes'tan
             var now = watch.Elapsed;
             if (progress is not null && now - _lastInFlightReport >= InFlightInterval)
             {

@@ -203,9 +203,18 @@ public sealed partial class LoupeViewModel : ObservableObject
 
     private void OnWatchedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PhotoTileViewModel.Analysis) && ReferenceEquals(sender, Tile) && sender is PhotoTileViewModel tile)
+        if (!ReferenceEquals(sender, Tile) || sender is not PhotoTileViewModel tile)
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(PhotoTileViewModel.Analysis))
         {
             ShowAnalysis(tile);
+        }
+        else if (e.PropertyName == nameof(PhotoTileViewModel.Metadata))
+        {
+            ExifText = FormatExif(tile.Metadata); // yalnız meta veri geldi (analiz sürüyor)
         }
     }
 

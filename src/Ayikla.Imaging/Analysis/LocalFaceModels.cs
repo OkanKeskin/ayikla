@@ -21,6 +21,14 @@ public sealed class LocalFaceModels : IDisposable
     public const string DetectorFile = "face_detection_yunet_2023mar.onnx";
     public const string MeshFile = "face_landmarks_v2.onnx";
 
+    /// <summary>
+    /// İzin verilen model dosyalarının SHA-256'sı (Kural 1 istisnası; kaynak ve lisans: models/README.md). Yüklerken
+    /// denetlenir: aynı adla başka bir model konursa yüklenmez, kural tabanlı analiz kullanılır (Aşama 27).
+    /// </summary>
+    public const string DetectorSha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4";
+
+    public const string MeshSha256 = "d16e5a55e6a480284d468ee32469692464049518c311662ab3956681de31e3e9";
+
     /// <summary>YuNet güven eşiği: düğün setinde gerçek yüzler 0,92–0,95.</summary>
     public const float MinScore = 0.7f;
 
@@ -118,10 +126,14 @@ public sealed class LocalFaceModels : IDisposable
         LocalFaceModels models;
         try
         {
-            models = new LocalFaceModels(
-                File.ReadAllBytes(Path.Combine(directory, DetectorFile)),
-                File.ReadAllBytes(Path.Combine(directory, MeshFile)),
-                Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
+            var detector = File.ReadAllBytes(Path.Combine(directory, DetectorFile));
+            var mesh = File.ReadAllBytes(Path.Combine(directory, MeshFile));
+            if (Sha256(detector) != DetectorSha256 || Sha256(mesh) != MeshSha256)
+            {
+                return null;
+            }
+
+            models = new LocalFaceModels(detector, mesh, Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -139,6 +151,9 @@ public sealed class LocalFaceModels : IDisposable
             return null;
         }
     }
+
+    private static string Sha256(byte[] bytes) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
 
     /// <summary>
     /// Karedeki yüzler (koordinatlar <paramref name="bgr"/> pikselinde). Göz kutuları YuNet'in göz noktalarında ortalıdır;
@@ -336,7 +351,9 @@ public sealed class LocalFaceModels : IDisposable
             {
                 _mesh.Forward(outputs, names);
                 var landmarks = outputs.FirstOrDefault(o => o.Total() == Landmarks478 * 3);
-                var presence = outputs.FirstOrDefault(o => o.Total() == 1);
+                // Varlık logiti adıyla (Identity_1); öbür tek değerli çıktı (Identity_2) başka bir skor (Aşama 26 incelemesi).
+                var presenceIndex = Array.IndexOf(names, "Identity_1");
+                var presence = presenceIndex >= 0 ? outputs[presenceIndex] : outputs.FirstOrDefault(o => o.Total() == 1);
                 if (landmarks is null || (presence is not null && presence.At<float>(0) <= 0))
                 {
                     return null;

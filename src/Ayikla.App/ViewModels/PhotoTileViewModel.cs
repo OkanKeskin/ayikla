@@ -66,7 +66,14 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     public PhotoItem Item { get; }
 
-    public PhotoMetadata? Metadata { get; private set; }
+    /// <summary>EXIF özeti; değişince bildirilir (Aşama 27: büyük önizleme analiz beklemeden EXIF'i gösterir).</summary>
+    public PhotoMetadata? Metadata
+    {
+        get => _metadata;
+        private set => SetProperty(ref _metadata, value);
+    }
+
+    private PhotoMetadata? _metadata;
 
     public bool HasError => Error is not null;
 

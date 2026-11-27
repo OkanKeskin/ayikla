@@ -14,11 +14,21 @@ public sealed class FocusFrame : Control
     public static readonly StyledProperty<FocusAnalysis?> CameraFocusProperty =
         AvaloniaProperty.Register<FocusFrame, FocusAnalysis?>(nameof(CameraFocus));
 
+    /// <summary>Sabit çizgi kalınlığı (görüntü pikselinde): %100 görünümünde ince çizgi için; null = uzun kenara göre.</summary>
+    public static readonly StyledProperty<double?> FixedStrokeProperty =
+        AvaloniaProperty.Register<FocusFrame, double?>(nameof(FixedStroke));
+
     private static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#4C8DFF"));
 
-    static FocusFrame() => AffectsRender<FocusFrame>(CameraFocusProperty);
+    static FocusFrame() => AffectsRender<FocusFrame>(CameraFocusProperty, FixedStrokeProperty);
 
     public FocusFrame() => IsHitTestVisible = false;
+
+    public double? FixedStroke
+    {
+        get => GetValue(FixedStrokeProperty);
+        set => SetValue(FixedStrokeProperty, value);
+    }
 
     public FocusAnalysis? CameraFocus
     {
@@ -37,7 +47,8 @@ public sealed class FocusFrame : Control
     }
 
     /// <summary>Çizgi kalınlığı görüntü pikselinde: sığdır görünümünde küçültülen büyük karede de seçilsin (uzun kenarın 1/300'ü).</summary>
-    public static double StrokeFor(Size image) => Math.Max(2, Math.Max(image.Width, image.Height) / 300);
+    public static double StrokeFor(Size image, double? fixedStroke = null) =>
+        fixedStroke ?? Math.Max(2, Math.Max(image.Width, image.Height) / 300);
 
     public override void Render(DrawingContext context)
     {
@@ -47,7 +58,7 @@ public sealed class FocusFrame : Control
         }
 
         var size = Bounds.Size;
-        var stroke = StrokeFor(size);
+        var stroke = StrokeFor(size, FixedStroke);
         var pen = new Pen(Accent, stroke, focus.Approximate ? new DashStyle([3, 2], 0) : null);
         context.DrawRectangle(null, pen, Area(size, focus).Deflate(stroke / 2));
     }

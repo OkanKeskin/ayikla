@@ -228,6 +228,29 @@ public class LoupeViewModelTests
         Assert.Single(loader.Pending);
     }
 
+    /// <summary>Küçük resmi olmayan ama meta veriyi döndüren küçük resim servisi (karo yüklenince EXIF gelir).</summary>
+    private sealed class MetadataOnlyThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) =>
+            Task.FromResult(new ThumbnailResult(null, new PhotoMetadata(Shot, ExifOrientation.Normal, "Sony", 800, 1.0 / 125, 1.8, 85), null));
+    }
+
+    [Fact]
+    public async Task Exif_follows_metadata_that_arrives_without_analysis()
+    {
+        // Aşama 19 küçük bulgusu: büyük önizleme yalnız analiz değişince EXIF'i yeniliyordu; küçük resimle gelen meta veri
+        // (analiz sürerken) görünmüyordu.
+        var (loupe, _, _) = Create();
+        var tile = new PhotoTileViewModel(new PhotoItem(null, @"C:\cekim\m.JPG"), new MetadataOnlyThumbnails());
+        loupe.Open(tile);
+        Assert.Equal(string.Empty, loupe.ExifText);
+
+        tile.Realize();
+        await Task.Delay(200); // küçük resim isteği arka planda
+
+        Assert.Contains("ISO 800", loupe.ExifText, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Analysis_of_a_tile_that_is_no_longer_shown_does_not_change_the_loupe()
     {
