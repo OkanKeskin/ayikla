@@ -168,7 +168,11 @@ public sealed partial class PhotoTileViewModel : ObservableObject
             Thumbnail = bitmap;
             _missingRetried = false;
             Error = result.Error;
-            Metadata = result.Metadata;
+            if (Metadata is null || result.Metadata != PhotoMetadata.Empty)
+            {
+                Metadata = result.Metadata; // geçici hatanın boş meta verisi bilinen EXIF'i silmesin (Aşama 27)
+            }
+
             ToolTip = BuildToolTip();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)

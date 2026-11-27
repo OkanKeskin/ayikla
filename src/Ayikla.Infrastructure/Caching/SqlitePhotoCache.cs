@@ -263,14 +263,28 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Histogram: MemoryMarshal.Cast<byte, int>((byte[])r.GetValue(14)).ToArray(),
             Flag: (ExposureFlag)r.GetInt32(15));
 
+        IReadOnlyList<FaceAnalysis> faces;
+        FocusAnalysis? focus;
+        try
+        {
+            faces = FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17));
+            focus = FaceJson.ReadFocus(r.IsDBNull(18) ? null : r.GetString(18));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Bozuk yüz / odak JSON'u (Aşama 27): satır yok sayılır, kare yeniden analiz edilip üzerine yazılır. "Yüzsüz" saymak
+            // göz ve kişi sonuçlarını sessizce kaybettirirdi; fırlatmak tüm analizi durduruyordu.
+            return null;
+        }
+
         return new PhotoAnalysis(stamp, new FrameAnalysis(
             sharpness,
             exposure,
             unchecked((ulong)r.GetInt64(16)),
             r.GetInt32(0),
             r.GetInt32(1),
-            FaceJson.Read(r.IsDBNull(17) ? null : r.GetString(17)),
-            FaceJson.ReadFocus(r.IsDBNull(18) ? null : r.GetString(18))));
+            faces,
+            focus));
     }
 
     public Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct) =>

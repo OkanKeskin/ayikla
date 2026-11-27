@@ -251,6 +251,31 @@ public class LoupeViewModelTests
         Assert.Contains("ISO 800", loupe.ExifText, StringComparison.Ordinal);
     }
 
+    /// <summary>Küçük resim işi geçici olarak başarısız: boş meta veri döner.</summary>
+    private sealed class FailingThumbnails : IThumbnailService
+    {
+        public Task<ThumbnailResult> GetAsync(PhotoItem item, CancellationToken ct) =>
+            Task.FromResult(new ThumbnailResult(null, PhotoMetadata.Empty, "geçici hata"));
+    }
+
+    [Fact]
+    public async Task Failed_thumbnail_load_does_not_blank_known_exif()
+    {
+        // Aşama 27 incelemesi: Metadata artık bildirildiği için geçici küçük resim hatasının boş meta verisi açık büyük
+        // önizlemedeki doğru EXIF'i siliyordu.
+        var (loupe, _, _) = Create();
+        var tile = new PhotoTileViewModel(new PhotoItem(null, @"C:\cekim\f.JPG"), new FailingThumbnails());
+        var analyzed = Tile("f");
+        tile.ApplyAnalysis(analyzed.Analysis, analyzed.Metadata!, null);
+        loupe.Open(tile);
+        Assert.Contains("ISO 400", loupe.ExifText, StringComparison.Ordinal);
+
+        tile.Realize();
+        await Task.Delay(200);
+
+        Assert.Contains("ISO 400", loupe.ExifText, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Analysis_of_a_tile_that_is_no_longer_shown_does_not_change_the_loupe()
     {

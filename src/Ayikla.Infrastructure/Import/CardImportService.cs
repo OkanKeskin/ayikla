@@ -350,7 +350,7 @@ public sealed class CardImportService(
             return index;
         }
 
-        /// <summary>Kopya sürüyor: bu denemede yazılan bayt. Yeniden denemede sıfırdan başlar.</summary>
+        /// <summary>Kopya sürüyor: bu denemede yazılan bayt (hız için yeniden denemede sıfırdan; çubuk için dosyada en yükseği).</summary>
         public void InFlight(long copied)
         {
             Bytes = _written + copied;

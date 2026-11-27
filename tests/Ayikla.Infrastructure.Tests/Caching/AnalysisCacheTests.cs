@@ -299,9 +299,10 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
-    public async Task Corrupt_face_or_focus_json_reads_as_missing_not_as_a_failure()
+    public async Task Corrupt_face_or_focus_json_is_a_cache_miss_not_a_failure()
     {
-        // Aşama 23 incelemesi: bozuk JSON TryGetAnalysisAsync içinde fırlıyor, hat korumasıyla tüm analiz duruyordu.
+        // Aşama 23 incelemesi: bozuk JSON TryGetAnalysisAsync içinde fırlıyor, hat korumasıyla tüm analiz duruyordu. Aşama 27
+        // incelemesi: "yüzsüz" saymak göz / kişi sonuçlarını sessizce kaybettiriyordu; satır yok sayılır, kare yeniden analiz edilir.
         using (var cache = new SqlitePhotoCache(DatabasePath))
         {
             await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
@@ -318,11 +319,7 @@ public sealed class AnalysisCacheTests : CacheTestBase
 
         SqliteConnection.ClearAllPools();
         using var reopened = new SqlitePhotoCache(DatabasePath);
-        var read = await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None);
-
-        Assert.NotNull(read);
-        Assert.Empty(read.Frame.Faces);
-        Assert.Null(read.Frame.Focus);
+        Assert.Null(await reopened.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
     }
 
     [Fact]

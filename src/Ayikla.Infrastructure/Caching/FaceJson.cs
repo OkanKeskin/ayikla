@@ -13,42 +13,17 @@ internal static class FaceJson
     public static string? Write(IReadOnlyList<FaceAnalysis> faces) =>
         faces.Count == 0 ? null : JsonSerializer.Serialize(faces.Select(ToDto).ToList());
 
-    /// <summary>Bozuk JSON yüzsüz sayılır (Aşama 27): tek bozuk satır analizin tamamını durdurmasın.</summary>
-    public static IReadOnlyList<FaceAnalysis> Read(string? json)
-    {
-        if (string.IsNullOrEmpty(json))
-        {
-            return [];
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<FaceDto>>(json)?.Select(FromDto).ToList() ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-    }
+    /// <exception cref="JsonException">Bozuk JSON: önbellek okuyucusu satırı yok sayar (yeniden analiz).</exception>
+    public static IReadOnlyList<FaceAnalysis> Read(string? json) =>
+        string.IsNullOrEmpty(json)
+            ? []
+            : JsonSerializer.Deserialize<List<FaceDto>>(json)?.Select(FromDto).ToList() ?? [];
 
     public static string? WriteFocus(FocusAnalysis? focus) => focus is null ? null : JsonSerializer.Serialize(focus);
 
-    public static FocusAnalysis? ReadFocus(string? json)
-    {
-        if (string.IsNullOrEmpty(json))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<FocusAnalysis>(json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    /// <exception cref="JsonException">Bozuk JSON: önbellek okuyucusu satırı yok sayar (yeniden analiz).</exception>
+    public static FocusAnalysis? ReadFocus(string? json) =>
+        string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<FocusAnalysis>(json);
 
     private static FaceDto ToDto(FaceAnalysis face) => new(
         face.Bounds.X,

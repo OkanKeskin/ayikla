@@ -19,7 +19,10 @@ public sealed class LocalFaceModelsTests
     [Fact]
     public void Missing_model_files_mean_rule_based_analysis()
     {
-        Assert.Null(LocalFaceModels.TryLoad(Path.Combine(Path.GetTempPath(), "ayikla-model-yok-" + Guid.NewGuid().ToString("N"))));
+        var missing = Path.Combine(Path.GetTempPath(), "ayikla-model-yok-" + Guid.NewGuid().ToString("N"));
+
+        Assert.Null(LocalFaceModels.TryLoad(missing));
+        Assert.Contains("bulunamadı", LocalFaceModels.Load(missing).Problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -33,6 +36,9 @@ public sealed class LocalFaceModelsTests
             File.Copy(Path.Combine(LocalFaceModels.DefaultDirectory, LocalFaceModels.DetectorFile), Path.Combine(dir, LocalFaceModels.MeshFile));
 
             Assert.Null(LocalFaceModels.TryLoad(dir));
+            var (models, problem) = LocalFaceModels.Load(dir);
+            Assert.Null(models);
+            Assert.Contains("SHA-256", problem, StringComparison.Ordinal); // "bulunamadı" değil (Aşama 27 incelemesi)
         }
         finally
         {

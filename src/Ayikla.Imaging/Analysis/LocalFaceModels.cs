@@ -116,11 +116,17 @@ public sealed class LocalFaceModels : IDisposable
 
     /// <summary>İki model dosyası da varsa ve OpenCV yükleyebiliyorsa modeller; yoksa null (kural tabanlı çalışılır).</summary>
     /// <param name="maxWorkers">Aynı anda en çok model kopyası; varsayılan analiz işçisi sayısı (çekirdek − 1).</param>
-    public static LocalFaceModels? TryLoad(string directory, int? maxWorkers = null)
+    public static LocalFaceModels? TryLoad(string directory, int? maxWorkers = null) => Load(directory, maxWorkers).Models;
+
+    /// <summary>
+    /// Modeller ya da neden yüklenemedikleri (günlük için, Aşama 27): dosya yok, SHA-256 uyuşmuyor, okunamadı ya da OpenCV
+    /// yükleyemedi. Hiçbirinde uygulama kural tabanlı analizle sürer.
+    /// </summary>
+    public static (LocalFaceModels? Models, string? Problem) Load(string directory, int? maxWorkers = null)
     {
         if (!File.Exists(Path.Combine(directory, DetectorFile)) || !File.Exists(Path.Combine(directory, MeshFile)))
         {
-            return null;
+            return (null, $"Yerel yüz / göz modelleri bulunamadı ({directory}).");
         }
 
         LocalFaceModels models;
@@ -130,25 +136,25 @@ public sealed class LocalFaceModels : IDisposable
             var mesh = File.ReadAllBytes(Path.Combine(directory, MeshFile));
             if (Sha256(detector) != DetectorSha256 || Sha256(mesh) != MeshSha256)
             {
-                return null;
+                return (null, $"Yerel yüz / göz model dosyaları listelenenlerle aynı değil (SHA-256 uyuşmuyor, {directory}); kullanılmıyor.");
             }
 
             models = new LocalFaceModels(detector, mesh, Math.Max(1, maxWorkers ?? (Environment.ProcessorCount - 1)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return (null, $"Yerel yüz / göz modelleri okunamadı: {ex.Message}");
         }
 
         try
         {
             _ = models.Use(_ => 0); // bozuk dosya şimdi anlaşılsın, analiz sırasında değil
-            return models;
+            return (models, null);
         }
         catch (Exception ex) when (ex is OpenCVException or OpenCvSharpException or InvalidOperationException)
         {
             models.Dispose();
-            return null;
+            return (null, $"Yerel yüz / göz modelleri yüklenemedi: {ex.Message}");
         }
     }
 
