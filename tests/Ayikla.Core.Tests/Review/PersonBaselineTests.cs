@@ -132,4 +132,62 @@ public class PersonBaselineTests
         Assert.NotNull(finding);
         Assert.EndsWith("(olası) · Gelin", finding.Explanation, StringComparison.Ordinal);
     }
+
+    private static FaceMetrics Worn(float[] clothing, double openness, int hairBin = 0)
+    {
+        var hair = new float[54];
+        hair[hairBin] = 1;
+        return new FaceMetrics(0.3, 0.4, 0.2, openness, new FaceAppearance(clothing, hair, []), ByModel: true);
+    }
+
+    private static float[] Clothing(params (int Bin, float Share)[] bins)
+    {
+        var clothing = new float[54];
+        foreach (var (bin, share) in bins)
+        {
+            clothing[bin] = share;
+        }
+
+        return clothing;
+    }
+
+    [Fact]
+    public void Close_up_without_clothing_does_not_merge_people()
+    {
+        // Aşama 28 incelemesi: kıyafeti kadraj dışı yakın plan bir kümenin ilk üyesi olunca sonraki yüzler ona yalnız saç / tenle
+        // karşılaştırılıyordu; beyaz gelinlikli A (0,87) ve koyu takımlı, dar gözlü B (0,30) tek kişi oldu, B'nin açık gözleri
+        // "kapalı" işaretlendi.
+        var shoot = new List<PhotoMetrics> { Shot(0, Worn([], 0.87)) };
+        shoot.AddRange(Enumerable.Range(1, 3).Select(i => Shot(i, Worn(Clothing((0, 1)), 0.87))));
+        shoot.AddRange(Enumerable.Range(4, 4).Select(i => Shot(i, Worn(Clothing((1, 1)), 0.30))));
+
+        var result = _engine.Run(shoot, Eyes(Sensitivity.Medium));
+
+        Assert.All(Enumerable.Range(4, 4), i => Assert.Null(EyeFinding(result, i)));
+    }
+
+    [Fact]
+    public void Face_as_close_to_two_people_is_not_judged()
+    {
+        // Kıyafeti iki kişinin arasında kalan yüz hangisine ait olduğu belli değil: ilk bulunan kişiye verilmez, kişi kuralı
+        // uygulanmaz.
+        var shoot = new List<PhotoMetrics>();
+        shoot.AddRange(Enumerable.Range(0, 4).Select(i => Shot(i, Worn(Clothing((0, 1)), 0.85))));
+        shoot.AddRange(Enumerable.Range(4, 4).Select(i => Shot(i, Worn(Clothing((1, 1)), 0.85))));
+        shoot.Add(Shot(8, Worn(Clothing((0, 0.5f), (1, 0.5f)), 0.0)));
+
+        Assert.Null(EyeFinding(_engine.Run(shoot, Eyes(Sensitivity.High)), 8));
+    }
+
+    [Fact]
+    public void Face_joins_the_nearest_person_not_the_first()
+    {
+        // A (bin 0) ilk kişi, B (bin 0 %20 + bin 1 %80) ikinci; yüz B'ye daha yakın, A'ya da eşik içinde. B'nin tabanı dar göz.
+        var shoot = new List<PhotoMetrics>();
+        shoot.AddRange(Enumerable.Range(0, 4).Select(i => Shot(i, Worn(Clothing((0, 1)), 0.85))));
+        shoot.AddRange(Enumerable.Range(4, 4).Select(i => Shot(i, Worn(Clothing((0, 0.2f), (1, 0.8f)), 0.30))));
+        shoot.Add(Shot(8, Worn(Clothing((0, 0.55f), (1, 0.45f)), 0.25))); // A’ya 0,32, B’ye 0,16
+
+        Assert.Null(EyeFinding(_engine.Run(shoot, Eyes(Sensitivity.High)), 8));
+    }
 }

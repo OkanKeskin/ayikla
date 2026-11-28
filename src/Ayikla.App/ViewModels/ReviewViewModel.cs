@@ -126,6 +126,9 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private int _metricsCount;
 
+    /// <summary>Değerlendirme sürümü: yeni klasör ya da yeni değerlendirme, arka planda süren eskisini geçersiz kılar.</summary>
+    private int _evaluation;
+
     private readonly HashSet<ReviewGroupKind> _collapsed = [];
 
     /// <summary>Bu çekimde kapatılan hassasiyet önerileri (Aşama 25): yeniden sorulmaz; yeni klasörde sıfırlanır.</summary>
@@ -326,7 +329,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     public const string EyeLimitationsText =
         "Gözler bilgisayarda çalışan küçük bir yüz modeli ve kurallarla ölçülür (fotoğraflar dışarı gönderilmez); sonuçlar " +
         "\"olası\"dır ve tek başına eleme sebebi sayılmaz. En güvenilir sonuç seri çekimde aynı kişinin karelerini " +
-        "karşılaştırmaktır; tek karede kişinin çekimdeki olağan göz açıklığıyla karşılaştırılır (kişi kıyafetinden tanınır, " +
+        "karşılaştırmaktır; tek karede kişinin çekimdeki olağan göz açıklığıyla karşılaştırılır (kişi görünümünden tanınır, " +
         "benzer giyinenler karışabilir; kahkahada kısılan gözler de işaretlenebilir). Güneş gözlüğü, profil yüz, aşağı bakma " +
         "ve çok küçük yüz sonucu bozabilir.";
 
@@ -398,6 +401,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         _session = NewSession();
         _dismissedSuggestions.Clear();
         _metricsCount = 0;
+        _evaluation++;
         _selected = null;
         OnPropertyChanged(nameof(SelectedTile));
         IsEvaluated = false;
@@ -407,15 +411,37 @@ public sealed partial class ReviewViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>Analiz bitti ya da durduruldu: analizi olan karolardan metrik toplanır, eşik motoru çalışır.</summary>
+    /// <summary>Analizi olan karolardan metrik toplanır, eşik motoru çalışır (aynı iş parçacığında).</summary>
     public void Evaluate()
     {
-        var watch = Stopwatch.StartNew();
-        var metrics = _tiles
-            .Where(t => t.Analysis is not null)
-            .Select(t => PhotoMetrics.From(t.Item.PrimaryPath, t.Analysis!.Frame, t.Metadata?.CaptureTime))
-            .ToList();
+        _evaluation++;
+        Apply(CollectMetrics(), Stopwatch.StartNew());
+    }
 
+    /// <summary>
+    /// Analiz bitti ya da durduruldu (Aşama 28): yüz × kişi sayısıyla büyüyen kişi tabanı arka planda hesaplanır, eşik motoru
+    /// sonra arayüz iş parçacığında aynı listeyle (taban saklı) çalışır. Bu arada yeni klasör ya da değerlendirme gelirse
+    /// sonuç bırakılır.
+    /// </summary>
+    public async Task EvaluateInBackgroundAsync()
+    {
+        var watch = Stopwatch.StartNew();
+        var version = ++_evaluation;
+        var metrics = CollectMetrics();
+        await Task.Run(() => PersonBaselines.For(metrics)).ConfigureAwait(true);
+        if (version == _evaluation)
+        {
+            Apply(metrics, watch);
+        }
+    }
+
+    private List<PhotoMetrics> CollectMetrics() => _tiles
+        .Where(t => t.Analysis is not null)
+        .Select(t => PhotoMetrics.From(t.Item.PrimaryPath, t.Analysis!.Frame, t.Metadata?.CaptureTime))
+        .ToList();
+
+    private void Apply(List<PhotoMetrics> metrics, Stopwatch watch)
+    {
         _session.SetMetrics(metrics);
         _metricsCount = metrics.Count;
         IsEvaluated = true;

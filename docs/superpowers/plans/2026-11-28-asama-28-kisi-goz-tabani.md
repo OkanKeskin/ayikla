@@ -34,3 +34,18 @@ Kişi = görünüm imzası (kıyafet / saç / ten, Aşama 15) ile açgözlü kü
    0,85 (olası)".
 3. `ThresholdEngine`: tabanı geçirir; 5000 karelik, yüzlü oturumda kaydırıcı < 100 ms.
 4. Arayüz bilgi metni (sınırlamalar) ve örnek set testleri: etiketli set "GÖZ KAPALI" 3/3, "GÖZ AÇIK" 0.
+
+## İnceleme düzeltmeleri
+
+- Kişi karışması: kıyafeti görünmeyen yakın plan yüz kümenin ilk üyesi olunca farklı kişiler (gelinlik / koyu takım) tek kişi
+  oluyor, dar gözlü kişinin açık gözleri işaretleniyordu. Artık yalnız kıyafeti görünen yüzler, en yakın kişiye; iki kişiye
+  neredeyse eşit yakın (fark < 0,05) yüz kimseye verilmez. Liste uzarsa taban yeniden hesaplanır.
+- Hız: ilk değerlendirme (20 bin yüz, binlerce kişi: saniyeler) arayüz iş parçacığındaydı. Analiz bitince / durunca taban
+  arka planda hesaplanır, eşik motoru sonra çalışır; arada yeni klasör açılırsa sonuç bırakılır.
+
+## Ertelenenler (inceleme küçükleri)
+
+- Karışık izde (model + kural) kural ölçüsü olmayan model yüzleri ne seri ne kişi kuralına girer (önceden de vardı).
+- Seride hiç açık kare yoksa (herkes kırpmış) kişi tabanına düşülmez.
+- Kahkahada kısılan göz, kural ölçüsü açık dese de işaretlenir (bilgi metninde yazılı).
+- Aynı kıyafetli farklı kişiler (nedimeler, sağdıçlar) farklı karelerde yine karışabilir; yüz tanıma yok (Kural 1).

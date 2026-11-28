@@ -252,6 +252,7 @@ public class ReviewSessionTests
 
         timings.Sort();
         Assert.True(timings[2] < 100, $"medyan {timings[2]:F1} ms (ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms)");
-        Assert.True(first.Elapsed.TotalMilliseconds < 2000, $"ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms");
+        // İlk değerlendirme arayüzde arka planda (ReviewViewModel.EvaluateInBackgroundAsync); kaba üst sınır, paralel test yükünde de.
+        Assert.True(first.Elapsed.TotalMilliseconds < 5000, $"ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms");
     }
 }

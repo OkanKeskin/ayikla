@@ -20,7 +20,12 @@ public static class PersonBaselines
     /// <summary>Bu tabanın altında kişi kuralı uygulanmaz (dar gözlü / hep gülümseyen kişi: model ölçüsü açık gözde de düşük).</summary>
     public const double MinBaseline = 0.5;
 
-    private static readonly ConditionalWeakTable<IReadOnlyList<PhotoMetrics>, IReadOnlyDictionary<FaceAppearance, double>> Memo = new();
+    /// <summary>İki kişiye uzaklıkları bu kadar yakın yüz hangisine ait olduğu belli olmadığından kimseye verilmez.</summary>
+    public const double AmbiguityMargin = 0.05;
+
+    private sealed record Memoized(int Count, IReadOnlyDictionary<FaceAppearance, double> Baselines);
+
+    private static readonly ConditionalWeakTable<IReadOnlyList<PhotoMetrics>, Memoized> Memo = new();
 
     /// <summary>
     /// Model yüzünün görünüm imzası → kişinin tabanı; tabanı olmayan (az kare, düşük taban, model dışı) yüz sözlükte yoktur.
@@ -29,7 +34,14 @@ public static class PersonBaselines
     public static IReadOnlyDictionary<FaceAppearance, double> For(IReadOnlyList<PhotoMetrics> batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        return Memo.GetValue(batch, Compute);
+        if (Memo.TryGetValue(batch, out var memo) && memo.Count == batch.Count)
+        {
+            return memo.Baselines;
+        }
+
+        var baselines = Compute(batch);
+        Memo.AddOrUpdate(batch, new Memoized(batch.Count, baselines)); // liste uzadıysa (yerinde değişti) yeniden hesaplanır
+        return baselines;
     }
 
     private static IReadOnlyDictionary<FaceAppearance, double> Compute(IReadOnlyList<PhotoMetrics> batch)
@@ -39,20 +51,28 @@ public static class PersonBaselines
         {
             foreach (var face in batch[frame].Faces ?? [])
             {
-                if (!face.ByModel || face.Openness is null || face.Appearance is not { } look)
+                // Kıyafeti görünmeyen (yakın plan) yüz yalnız saç / tenle eşleşir ve farklı kişileri birleştirir (inceleme): dışarıda.
+                if (!face.ByModel || face.Openness is null || face.Appearance is not { Clothing.Length: > 0 } look)
                 {
                     continue;
                 }
 
-                // Karede kişi başına bir yüz: üniformalı / benzer giyinmiş kalabalık tek kişi sayılmasın.
-                var home = people.FirstOrDefault(p => p[^1].Frame != frame && People.Distance(p[0].Face.Appearance!, look) < People.MatchDistance);
-                if (home is null)
+                // En yakın kişi (ilk eşleşen değil); karede kişi başına bir yüz: üniformalı / benzer giyinmiş kalabalık tek
+                // kişi sayılmasın. İki kişiye neredeyse eşit yakın yüz kimseye verilmez.
+                var candidates = people
+                    .Where(p => p[^1].Frame != frame)
+                    .Select(p => (Person: p, Distance: People.Distance(p[0].Face.Appearance!, look)))
+                    .Where(c => c.Distance < People.MatchDistance)
+                    .OrderBy(c => c.Distance)
+                    .Take(2)
+                    .ToList();
+                if (candidates.Count == 0)
                 {
                     people.Add([(frame, face)]);
                 }
-                else
+                else if (candidates.Count == 1 || candidates[1].Distance - candidates[0].Distance >= AmbiguityMargin)
                 {
-                    home.Add((frame, face));
+                    candidates[0].Person.Add((frame, face));
                 }
             }
         }
