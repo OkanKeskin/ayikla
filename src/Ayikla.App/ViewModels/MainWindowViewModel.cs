@@ -411,6 +411,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _peopleOffered;
 
     /// <summary>"Kişiler" akışında, bu klasör için daha önce önerilmediyse analiz bitince seçim ekranı açılır.</summary>
+    /// <summary>Son arka plan değerlendirmesi (Aşama 28; testler bekler).</summary>
+    public Task EvaluationTask { get; private set; } = Task.CompletedTask;
+
     public void OfferPeople()
     {
         if (Workflow == Workflows.People && HasItems && !People.IsOpen && !_peopleOffered && Review.Focus.Count == 0)
@@ -426,7 +429,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     public void OnAnalysisStopped()
     {
-        Review.Evaluate();
+        EvaluationTask = Review.EvaluateInBackgroundAsync();
         if (Tiles.Any(t => t.Analysis is not null))
         {
             OfferPeople();
@@ -850,7 +853,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (batch.IsFinal)
         {
             // Analiz sürerken değerlendirme yapılmaz: sonuçlar her bildirimde oynamasın.
-            Review.Evaluate();
+            EvaluationTask = Review.EvaluateInBackgroundAsync();
             OfferPeople();
         }
     }

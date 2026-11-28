@@ -47,4 +47,30 @@ public class ReviewViewModelTests
         Assert.Contains("çekimin tamamını birlikte açın", ReviewViewModel.RelativeLimitationsText, StringComparison.Ordinal);
         Assert.Null(new ReviewHeaderRow(review, ReviewGroupKind.Dark, 3, true).InfoText);
     }
+
+    [Fact]
+    public async Task Background_evaluation_applies_when_it_finishes()
+    {
+        // Aşama 28 incelemesi: kişi tabanı yüz × kişi sayısıyla büyür (20 bin yüz, 5000 kişi ~12 sn); analiz bitince arayüz
+        // iş parçacığında çalışıyordu. Taban arka planda hesaplanır, sonuç sonra uygulanır.
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+        review.Load(Tiles("a", 5));
+
+        await review.EvaluateInBackgroundAsync();
+
+        Assert.True(review.IsEvaluated);
+    }
+
+    [Fact]
+    public async Task Background_evaluation_of_a_folder_that_was_replaced_is_dropped()
+    {
+        var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
+        review.Load(Tiles("a", 5));
+
+        var pending = review.EvaluateInBackgroundAsync();
+        review.Load(Tiles("b", 7));
+        await pending;
+
+        Assert.False(review.IsEvaluated);
+    }
 }

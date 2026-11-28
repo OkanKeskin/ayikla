@@ -1,3 +1,4 @@
+using Ayikla.Core.Analysis;
 using System.Globalization;
 
 namespace Ayikla.Core.Review;
@@ -37,11 +38,23 @@ internal static class EyeRules
         _ => 0.20,
     };
 
+    /// <summary>
+    /// Kişi tabanına göre oran (Aşama 28): seri oranından 0,1 sıkı (Düşük 0,30 · Orta 0,40 · Yüksek 0,50). Başka sahneyle ve
+    /// görünümle eşleşme seriden zayıf kanıt; düğün setinde açık göz 0,38 / taban 0,67 seri oranıyla (0,6) işaretleniyordu.
+    /// </summary>
+    public static double PersonRatio(Sensitivity sensitivity) => Ratio(sensitivity) - 0.1;
+
     /// <summary>Gözü kapalı (olası) karelerin girdi dizini → bulgu. Karede birden çok yüz varsa en kötüsü.</summary>
-    public static Dictionary<int, Finding> Find(IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<BurstGroup> bursts, Sensitivity sensitivity)
+    /// <param name="baselines">Kişiye özel açıklık tabanları (<see cref="PersonBaselines.For"/>); yoksa kişi kuralı yok.</param>
+    public static Dictionary<int, Finding> Find(
+        IReadOnlyList<PhotoMetrics> batch,
+        IReadOnlyList<BurstGroup> bursts,
+        Sensitivity sensitivity,
+        IReadOnlyDictionary<FaceAppearance, double>? baselines = null)
     {
         var ratio = Ratio(sensitivity);
         var absolute = Absolute(sensitivity);
+        var single = new SingleRule(absolute, PersonRatio(sensitivity), baselines);
         var result = new Dictionary<int, Finding>();
         var grouped = new HashSet<int>();
 
@@ -55,7 +68,7 @@ internal static class EyeRules
                 {
                     foreach (var entry in track)
                     {
-                        Single(result, entry.Member, entry.Face, absolute, Person(batch[entry.Member], entry.Face));
+                        Single(result, entry.Member, entry.Face, single, Person(batch[entry.Member], entry.Face));
                     }
 
                     continue;
@@ -92,7 +105,7 @@ internal static class EyeRules
 
             foreach (var face in batch[i].Faces ?? [])
             {
-                Single(result, i, face, absolute, Person(batch[i], face));
+                Single(result, i, face, single, Person(batch[i], face));
             }
         }
 
@@ -182,13 +195,37 @@ internal static class EyeRules
         return $" · soldan {rank}. kişi";
     }
 
+    private sealed record SingleRule(double Absolute, double PersonRatio, IReadOnlyDictionary<FaceAppearance, double>? Baselines);
+
     /// <summary>
-    /// Tekil (grupsuz) mutlak kural. Model yüzünde (Aşama 26) yalnız kural tabanlı ölçü de düşükse: göz kapağı oranı gülümseyen,
-    /// gözü doğal olarak dar ya da gözlüklü kişide açık gözde de çok düşük çıkıyor; mutlak eşik kişiden kişiye genellenmiyor.
+    /// Tekil (grupsuz) kurallar. Mutlak eşik; model yüzünde (Aşama 26) yalnız kural tabanlı ölçü de düşükse: göz kapağı oranı
+    /// gülümseyen, gözü doğal olarak dar ya da gözlüklü kişide açık gözde de çok düşük çıkıyor, mutlak eşik kişiden kişiye
+    /// genellenmiyor. Model yüzünde ayrıca kişinin kendi olağan açıklığıyla karşılaştırma (Aşama 28).
     /// </summary>
-    private static void Single(Dictionary<int, Finding> result, int index, FaceMetrics face, double absolute, string person)
+    private static void Single(Dictionary<int, Finding> result, int index, FaceMetrics face, SingleRule rule, string person)
     {
-        if (face.Openness is not { } openness || (face.ByModel && !(face.RuleOpenness < absolute)))
+        if (face.Openness is not { } openness)
+        {
+            return;
+        }
+
+        if (face.ByModel && face.Appearance is { } look && rule.Baselines?.TryGetValue(look, out var baseline) == true
+            && openness < rule.PersonRatio * baseline && baseline - openness >= ModelMinGap)
+        {
+            Keep(result, index, new Finding(
+                CullReason.ClosedEyes,
+                openness,
+                0,
+                Math.Clamp(1 - (openness / baseline), 0, 1),
+                Confidence.Low,
+                false,
+                null,
+                $"Göz açıklığı {Format(openness)}; bu kişinin çekimdeki olağan açıklığı {Format(baseline)} (olası){person}"));
+            return;
+        }
+
+        var absolute = rule.Absolute;
+        if (face.ByModel && !(face.RuleOpenness < absolute))
         {
             return;
         }
