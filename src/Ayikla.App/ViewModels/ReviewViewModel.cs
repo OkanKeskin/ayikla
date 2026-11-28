@@ -326,7 +326,9 @@ public sealed partial class ReviewViewModel : ObservableObject
     public const string EyeLimitationsText =
         "Gözler bilgisayarda çalışan küçük bir yüz modeli ve kurallarla ölçülür (fotoğraflar dışarı gönderilmez); sonuçlar " +
         "\"olası\"dır ve tek başına eleme sebebi sayılmaz. En güvenilir sonuç seri çekimde aynı kişinin karelerini " +
-        "karşılaştırmaktır. Güneş gözlüğü, profil yüz, aşağı bakma ve çok küçük yüz sonucu bozabilir.";
+        "karşılaştırmaktır; tek karede kişinin çekimdeki olağan göz açıklığıyla karşılaştırılır (kişi kıyafetinden tanınır, " +
+        "benzer giyinenler karışabilir; kahkahada kısılan gözler de işaretlenebilir). Güneş gözlüğü, profil yüz, aşağı bakma " +
+        "ve çok küçük yüz sonucu bozabilir.";
 
     /// <summary>Liste boşken gösterilen metin.</summary>
     public string EmptyText => !IsEvaluated

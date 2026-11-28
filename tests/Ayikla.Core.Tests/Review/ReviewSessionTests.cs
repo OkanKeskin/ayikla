@@ -222,4 +222,36 @@ public class ReviewSessionTests
         timings.Sort();
         Assert.True(timings[2] < 100, $"medyan {timings[2]:F1} ms");
     }
+
+    [Fact]
+    public void Settings_change_with_5000_frames_of_people_is_under_100ms()
+    {
+        // Aşama 28: kişi tabanı yüz sayısıyla büyüyen kümeleme; metrik listesi başına bir kez hesaplanır.
+        var metrics = Enumerable.Range(0, 5000)
+            .Select(i => new PhotoMetrics(
+                $"f{i:D5}.NEF", Start.AddSeconds(i * 2), 500, BlurKind.Defocus, 120, 0, 0, ExposureFlag.None, (ulong)i * 0x9E3779B97F4A7C15UL,
+                [
+                    new FaceMetrics(0.3, 0.4, 0.2, (i % 17) / 16.0, PersonBaselineTests.Look(i % 200), ByModel: true),
+                    new FaceMetrics(0.7, 0.4, 0.2, (i % 13) / 12.0, PersonBaselineTests.Look(200 + (i % 150)), ByModel: true),
+                ]))
+            .ToList();
+
+        var first = Stopwatch.StartNew();
+        var session = Session(metrics);
+        _ = session.Groups;
+        first.Stop();
+
+        var timings = new List<double>();
+        foreach (var sensitivity in new[] { Sensitivity.Low, Sensitivity.High, Sensitivity.Medium, Sensitivity.Low, Sensitivity.High })
+        {
+            var watch = Stopwatch.StartNew();
+            session.UpdateSettings(At(sensitivity) with { ClosedEyes = new CategorySettings(true, sensitivity) });
+            _ = session.Groups.Sum(g => g.Entries.Count);
+            timings.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        timings.Sort();
+        Assert.True(timings[2] < 100, $"medyan {timings[2]:F1} ms (ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms)");
+        Assert.True(first.Elapsed.TotalMilliseconds < 2000, $"ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms");
+    }
 }

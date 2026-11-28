@@ -83,7 +83,8 @@ public sealed class ThresholdEngine : IThresholdEngine
 
         // Grup üyeliği gözden bağımsızdır; önerilen kare göz sonucuyla yeniden seçilir.
         // Önemli kişiler seçiliyse (Aşama 15) göz kuralları yalnız onlarla eşleşen yüzlere bakar.
-        var eyes = EyeRules.Find(People.Focused(batch, s.Focus), BurstGrouper.Group(batch, new HashSet<int>()), s.ClosedEyes.Sensitivity);
+        // Kişi tabanı (Aşama 28) odaktan önce, tüm çekimden: önemli kişi seçimi tabanı değiştirmez.
+        var eyes = EyeRules.Find(People.Focused(batch, s.Focus), BurstGrouper.Group(batch, new HashSet<int>()), s.ClosedEyes.Sensitivity, PersonBaselines.For(batch));
         var bursts = BurstGrouper.Group(batch, eyes.Keys.ToHashSet());
 
         if (s.ClosedEyes.Enabled)

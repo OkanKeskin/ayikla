@@ -95,16 +95,16 @@ public class LabeledShootTests
     }
 
     /// <summary>
-    /// Aşama 9: göz yeniden bulunuyor ve kapalı kareler açık karelerden belirgin düşük ölçülüyor (kapalı 0,48 / 0,33, açık
-    /// 0,94–0,97; bkz. <see cref="Closed_eye_frame_scores_below_open_frames"/>). Ama "GÖZ KAPALI" kareleri açık karelerle aynı
-    /// seride değil (seri kuralı uygulanmıyor) ve tekil kare eşiğinin (Orta 0,20, Aşama 14) altına inmiyor.
+    /// "GÖZ KAPALI" kareleri açık karelerle aynı seride değil (seri kuralı uygulanmıyor), tekil kurallar da kaçırıyordu: kural
+    /// ölçüsü 0,48 / 0,33 mutlak eşiğin üstünde, model ölçüsü tek başına kişiden kişiye genellenmiyor. Aşama 28: aynı kişinin
+    /// çekimdeki olağan açıklığıyla (taban ~0,87) karşılaştırılır; üçü de yakalanır.
     /// </summary>
-    [LabeledShootFact(Skip = "Kapalı göz kareleri açık karelerle aynı seride değil; tekil açıklıklar (0,48 / 0,33) mutlak eşiğin (0,20) üstünde.")]
+    [LabeledShootFact]
     public void Closed_eyes_are_flagged()
     {
         var closed = LabeledShoot.Evaluate(CullSettings.Default).FlaggedFiles(CullReason.ClosedEyes);
 
-        Assert.True(closed.Count(f => f.StartsWith("GÖZ KAPALI", StringComparison.Ordinal)) >= 2, $"göz kapalı: {string.Join(", ", closed)}");
+        Assert.Equal(3, closed.Count(f => f.StartsWith("GÖZ KAPALI", StringComparison.Ordinal)));
     }
 
     [LabeledShootFact]
