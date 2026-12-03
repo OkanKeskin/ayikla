@@ -210,13 +210,13 @@ public sealed class FileActionService(
             if (File.Exists(path))
             {
                 var (previous, encoding) = ReadSidecar(path);
-                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark);
+                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons);
                 WriteAtomic(path, merged, encoding);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
             }
             else
             {
-                var created = XmpSidecar.Create(request.Kind, request.Mark);
+                var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons);
                 WriteAtomic(path, created);
                 steps.Add(new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow));
             }

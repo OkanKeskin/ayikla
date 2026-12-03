@@ -65,7 +65,7 @@ public class XmpSidecarTests
         Assert.Equal("Red", (string?)description.Attribute(Xmp + "Label"));
         Assert.Equal("+0.35", (string?)description.Attribute(Crs + "Exposure2012"));
         Assert.Equal("As Shot", (string?)description.Attribute(Crs + "WhiteBalance"));
-        Assert.Equal(["düğün", "nikah"], description.Element(Dc + "subject")!.Descendants(Rdf + "li").Select(li => li.Value));
+        Assert.Equal(["düğün", "nikah", "Ayıkla: Elendi"], description.Element(Dc + "subject")!.Descendants(Rdf + "li").Select(li => li.Value)); // Aşama 33
         Assert.Contains("x:xmptk=\"Adobe XMP Core 7.0-c000 1.000000\"", merged);
     }
 
