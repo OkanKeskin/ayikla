@@ -142,6 +142,67 @@ public class HorizonAnalyzerTests
         Assert.True(angle is null || Math.Abs(angle.Value) < 1, $"{angle}");
     }
 
+    /// <summary>Kareyi baştan başa geçen, <paramref name="degrees"/> eğik dolu bant (iki kenarı da bölge sınırı).</summary>
+    private static Point[] Band(double degrees, double top, double bottom)
+    {
+        var slope = Math.Tan(degrees * Math.PI / 180);
+        int Y(double y0, int x) => (int)Math.Round(y0 + ((x - (Width / 2.0)) * slope));
+        return [new(-10, Y(top, -10)), new(Width + 10, Y(top, Width + 10)), new(Width + 10, Y(bottom, Width + 10)), new(-10, Y(bottom, -10))];
+    }
+
+    [Fact]
+    public void Converging_room_edges_are_not_a_horizon()
+    {
+        // Aşama 32 incelemesi: kamera düz, oda yandan çekilmiş; tavan / duvar kenarı +5°, duvar / zemin kenarı −5°.
+        using var image = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(225));
+        var ceiling = Math.Tan(5 * Math.PI / 180);
+        var floor = Math.Tan(-5 * Math.PI / 180);
+        Point Wall(double y0, double slope, int x) => new(x, (int)Math.Round(y0 + ((x - (Width / 2.0)) * slope)));
+        Cv2.FillPoly(image, [[Wall(160, ceiling, -10), Wall(160, ceiling, Width + 10), Wall(520, floor, Width + 10), Wall(520, floor, -10)]], Scalar.All(150));
+        Cv2.FillPoly(image, [[Wall(520, floor, -10), Wall(520, floor, Width + 10), new Point(Width + 10, Height + 10), new Point(-10, Height + 10)]], Scalar.All(70));
+        AddNoise(image, 8, 5);
+
+        Assert.Null(Analyzer.Measure(image));
+    }
+
+    [Fact]
+    public void Upright_posts_overrule_a_slanted_edge()
+    {
+        // Masa örtüsü / sahne kenarı perspektifle 4° eğik görünüyor ama kapı kasaları ve direkler dik: kamera düz.
+        using var image = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(60));
+        Cv2.FillPoly(image, [Band(4, 380, Height + 40)], Scalar.All(220));
+        foreach (var x in new[] { 150, 480, 820 })
+        {
+            Cv2.Rectangle(image, new Rect(x, 20, 26, 330), Scalar.All(170), -1);
+        }
+
+        AddNoise(image, 9, 5);
+
+        Assert.Null(Analyzer.Measure(image));
+    }
+
+    [Fact]
+    public void Tilted_posts_confirm_a_tilted_horizon()
+    {
+        // Gerçek eğik çekim: ufuk da direkler de aynı açıyla dönmüş.
+        using var image = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(205));
+        Cv2.FillPoly(image, [Band(4, 380, Height + 40)], Scalar.All(70));
+        var tilt = 4 * Math.PI / 180;
+        foreach (var x in new[] { 150, 480, 820 })
+        {
+            // Dik direğin 4° saat yönünde dönmüş hali: üst uç sağa kayar (y aşağı).
+            Point At(double px, double py) => new((int)Math.Round(x + ((px - x) * Math.Cos(tilt)) - ((py - 360) * Math.Sin(tilt))), (int)Math.Round(360 + ((px - x) * Math.Sin(tilt)) + ((py - 360) * Math.Cos(tilt))));
+            Cv2.FillPoly(image, [[At(x, 40), At(x + 26, 40), At(x + 26, 360), At(x, 360)]], Scalar.All(120));
+        }
+
+        AddNoise(image, 10, 5);
+
+        var angle = Analyzer.Measure(image);
+
+        Assert.NotNull(angle);
+        Assert.InRange(angle.Value, 3.6, 4.4);
+    }
+
     [Fact]
     public void Short_line_is_not_enough()
     {
@@ -150,5 +211,40 @@ public class HorizonAnalyzerTests
         Cv2.Line(image, new Point(400, 340), new Point(600, 352), Scalar.All(30), 6);
 
         Assert.Null(Analyzer.Measure(image));
+    }
+}
+
+/// <summary>Süre ölçümü: diğer testlerle aynı anda koşmaz (tam takım yükünde ölçüm şişer).</summary>
+[CollectionDefinition(nameof(TimingCollection), DisableParallelization = true)]
+public sealed class TimingCollection;
+
+[Collection(nameof(TimingCollection))]
+public class HorizonAnalyzerTimingTests
+{
+    private const int Width = 1024;
+    private const int Height = 683;
+    private static readonly HorizonAnalyzer Analyzer = new();
+
+    [Fact]
+    public void Textured_frame_is_measured_quickly()
+    {
+        // Aşama 32 incelemesi: yaprak / kalabalık / çakıl gibi yoğun kenarlı karede Hough 200–300 ms sürüyordu.
+        using var image = new Mat(Height, Width, MatType.CV_8UC1);
+        image.GetArray(out byte[] data);
+        var random = new Random(11);
+        random.NextBytes(data);
+        image.SetArray(data);
+        Cv2.GaussianBlur(image, image, new Size(0, 0), 1.6);
+        Cv2.Normalize(image, image, 0, 255, NormTypes.MinMax);
+        Analyzer.Measure(image); // ısınma
+
+        var times = Enumerable.Range(0, 5).Select(_ =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Analyzer.Measure(image);
+            return watch.Elapsed.TotalMilliseconds;
+        }).Order().ToList();
+
+        Assert.True(times[2] < 40, $"ortanca {times[2]:0} ms");
     }
 }

@@ -34,6 +34,12 @@ public sealed class HorizonAnalyzer
     /// <summary>Üstteki çizgi ufuktan bu kadar farklı açıdaysa ufuk belirsiz (derece).</summary>
     public const double ConflictAngle = 1.5;
 
+    /// <summary>Kenar pikselinin yataya / düşeye yakın sayılması için gradyan yönü toleransı (derece).</summary>
+    private const double EdgeSlack = 15;
+
+    /// <summary>Dik çizgilerin kanıt sayılması için toplam uzunluğu (kare yüksekliğine oranla).</summary>
+    private const double MinUprightFraction = 0.5;
+
     /// <summary>Parçaların aynı doğruda sayılması için iki kenardaki (x = 0 ve x = genişlik) en büyük düşey fark (px).</summary>
     private const double MergeTolerance = 8;
 
@@ -67,7 +73,19 @@ public sealed class HorizonAnalyzer
         Cv2.GaussianBlur(gray, blurred, new Size(5, 5), 0);
         using var edges = new Mat();
         Cv2.Canny(blurred, edges, 50, 150);
-        var segments = Cv2.HoughLinesP(edges, 1, Math.PI / 360, 60, width * 0.15, width * 0.03)
+
+        // Hough'a yalnız yataya yakın kenar pikselleri girer (gradyan düşeye yakın): yaprak, kalabalık, çakıl gibi dokulu
+        // karelerde kenarların çoğu elenir, süre kenar yoğunluğuyla patlamaz (Aşama 32 incelemesi).
+        using var gx = new Mat();
+        using var gy = new Mat();
+        Cv2.Sobel(blurred, gx, MatType.CV_32F, 1, 0);
+        Cv2.Sobel(blurred, gy, MatType.CV_32F, 0, 1);
+        using var magnitude = new Mat();
+        using var direction = new Mat();
+        Cv2.CartToPolar(gx, gy, magnitude, direction, angleInDegrees: true);
+        using var horizontalEdges = Oriented(edges, direction, [(90 - EdgeSlack, 90 + EdgeSlack), (270 - EdgeSlack, 270 + EdgeSlack)]);
+
+        var segments = Cv2.HoughLinesP(horizontalEdges, 1, Math.PI / 180, 60, width * 0.15, width * 0.03)
             .Select(s => s.P1.X <= s.P2.X ? s : new LineSegmentPoint(s.P2, s.P1))
             .Where(s => s.P2.X > s.P1.X && Math.Abs(Math.Atan2(s.P2.Y - s.P1.Y, s.P2.X - s.P1.X) * 180 / Math.PI) <= MaxAngle)
             .OrderByDescending(s => s.Length())
@@ -92,14 +110,22 @@ public sealed class HorizonAnalyzer
         double Middle((double Intercept, double Slope) f) => f.Intercept + (f.Slope * width / 2.0);
         double Degrees((double Intercept, double Slope) f) => Math.Atan(f.Slope) * 180 / Math.PI;
 
-        var horizon = lines
+        var boundaries = lines
             .Where(l => l.Coverage(width) >= MinCoverage)
             .Select(l => l.Fit())
             .Where(f => IsBoundary(blurred, f.Intercept, f.Slope))
             .OrderBy(Middle)
-            .Select(f => ((double Intercept, double Slope)?)f)
-            .FirstOrDefault();
-        if (horizon is not { } h)
+            .ToList();
+        if (boundaries.Count == 0)
+        {
+            return null;
+        }
+
+        var h = boundaries[0];
+
+        // Perspektifte birbirine yaklaşan sınırlar (tavan / duvar ve duvar / zemin kenarı ters yönlere eğik): kamera düz
+        // olabilir, ufuk belirsiz.
+        if (boundaries.Skip(1).Any(f => Math.Sign(Degrees(f)) == -Math.Sign(Degrees(h)) && Math.Abs(Degrees(f) - Degrees(h)) > ConflictAngle))
         {
             return null;
         }
@@ -110,7 +136,64 @@ public sealed class HorizonAnalyzer
             .Where(l => l.Coverage(width) >= MinPartialCoverage)
             .Select(l => l.Fit())
             .Any(f => Middle(f) < Middle(h) - MergeTolerance && Math.Abs(Degrees(f) - Degrees(h)) > ConflictAngle);
-        return conflicting ? null : Degrees(h);
+        if (conflicting)
+        {
+            return null;
+        }
+
+        // Kamera dönmüşse dik çizgiler (kapı kasası, direk, duvar köşesi) de aynı açıyla döner; perspektif ise yatay bir
+        // kenarı eğik gösterip dikleri dik bırakır. Yeterince dik çizgi varsa ve ufukla uyuşmuyorsa not verilmez.
+        var upright = UprightTilt(edges, direction, gray.Height);
+        return upright is { } u && Math.Abs(u - Degrees(h)) > ConflictAngle ? null : Degrees(h);
+    }
+
+    /// <summary>Kenar maskesinin, gradyan yönü (derece, 0–360) verilen aralıklardan birinde olan pikselleri.</summary>
+    private static Mat Oriented(Mat edges, Mat direction, (double From, double To)[] ranges)
+    {
+        using var mask = new Mat(edges.Size(), MatType.CV_8UC1, Scalar.All(0));
+        using var part = new Mat();
+        foreach (var (from, to) in ranges)
+        {
+            Cv2.InRange(direction, new Scalar(Math.Max(from, 0)), new Scalar(Math.Min(to, 360)), part);
+            Cv2.BitwiseOr(mask, part, mask);
+        }
+
+        var result = new Mat(edges.Size(), MatType.CV_8UC1, Scalar.All(0));
+        edges.CopyTo(result, mask);
+        return result;
+    }
+
+    /// <summary>
+    /// Dike yakın uzun çizgilerin uzunluk ağırlıklı ortanca eğimi (derece; ufukla aynı işaret: pozitif = saat yönünde
+    /// dönmüş). Toplam uzunluk kare yüksekliğinin yarısından azsa kanıt yok: null.
+    /// </summary>
+    private static double? UprightTilt(Mat edges, Mat direction, int height)
+    {
+        using var vertical = Oriented(edges, direction, [(0, EdgeSlack), (180 - EdgeSlack, 180 + EdgeSlack), (360 - EdgeSlack, 360)]);
+        var tilts = Cv2.HoughLinesP(vertical, 1, Math.PI / 180, 60, height * 0.2, height * 0.03)
+            .Select(s => s.P1.Y <= s.P2.Y ? s : new LineSegmentPoint(s.P2, s.P1))
+            .Where(s => s.P2.Y > s.P1.Y)
+            .Select(s => (Tilt: Math.Atan2(-(s.P2.X - s.P1.X), s.P2.Y - s.P1.Y) * 180 / Math.PI, Length: s.Length()))
+            .Where(t => Math.Abs(t.Tilt) <= MaxAngle)
+            .OrderBy(t => t.Tilt)
+            .ToList();
+        var total = tilts.Sum(t => t.Length);
+        if (total < height * MinUprightFraction)
+        {
+            return null;
+        }
+
+        var half = total / 2;
+        foreach (var (tilt, length) in tilts)
+        {
+            half -= length;
+            if (half <= 0)
+            {
+                return tilt;
+            }
+        }
+
+        return tilts[^1].Tilt;
     }
 
     /// <summary>Parçanın uzantısının x = 0 ve x = genişlik noktalarındaki y'si.</summary>

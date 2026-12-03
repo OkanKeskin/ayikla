@@ -7,7 +7,7 @@ kare düzeltilebilir (Lightroom'da düzeltme). Izgarada küçük bir simge, büy
 **Spec:** `CLAUDE.md` 12 ("Eğilmiş ufuk çizgisi tespiti (Hough doğruları ile)"; kullanıcı Aşama 29–34 listesini onayladı),
 2.1 (yalnız klasik görüntü işleme), 5.1 (1024 px analiz karesi).
 
-## Yöntem (klasik, model yok)
+## Yöntem (klasik, model yok) — ilk taslak; güncel yöntem "Uygulama kararları" ve "İnceleme" bölümlerinde
 
 - Analiz karesinin grisi (uzun kenar 1024): 5×5 Gauss, Canny (50, 150), `HoughLinesP` (1 px, 0,5°, eşik 80, en kısa çizgi
   genişliğin %25'i, boşluk %2'si).
@@ -49,3 +49,23 @@ kare düzeltilebilir (Lightroom'da düzeltme). Izgarada küçük bir simge, büy
   tekne) gerçek eğik kareler kaçabilir; not yalnız bilgi olduğu için kaçırmak yanlış uyarıdan iyidir.
 - Ruling: Not eleme sebebi değil, karoda küçük döndürme simgesi + ipucu ve büyük önizleme başlığında metin. `AnalysisVersion`
   artırılmadı; eski önbellek satırlarında not çıkmaz (klasör yeniden analiz edilene kadar).
+
+## İnceleme (Opus, 913a6fa)
+
+Kritik yok. Önemli bulgular düzeltildi:
+- Perspektifte birbirine yaklaşan iç mekân kenarları (kamera düz) not üretiyordu → ters işaretli ikinci sınır çizgisi ya
+  da ufukla > 1,5° uyuşmayan dik çizgiler (kapı kasası, direk; toplam uzunluk ≥ kare yüksekliğinin yarısı) varsa ufuk
+  belirsiz (`Converging_room_edges_are_not_a_horizon`, `Upright_posts_overrule_a_slanted_edge` RED→GREEN;
+  `Tilted_posts_confirm_a_tilted_horizon` gerçek eğikliğin kaybolmadığını tutar).
+- Dokulu karede Hough 200–340 ms → Hough'a yalnız gradyanı düşeye ±15° yakın kenar pikselleri girer, açı adımı 1°
+  (`Textured_frame_is_measured_quickly` ortanca 343 → < 40 ms). Örnek sette ortanca 11,7 ms, %95 21 ms; not sayısı aynı
+  (319 karede 2).
+
+Ertelenen küçük bulgular:
+- Yöntem bölümü ilk taslağı anlatıyor (başlıkta belirtildi).
+- `Lines_that_disagree_are_not_a_horizon` ince çizgilerle bant boşluğu kuralına takılıyor, adındaki kuralı sınamıyor;
+  yaklaşan kenarları `Converging_room_edges_are_not_a_horizon` sınıyor.
+- Ufkun üstünde kareyi baştan başa geçen düz bir bulut / iskele kenarı ufuk sanılabilir (gerçekte nadir).
+- Eski önbellekli klasörde yalnız yeni / değişen kareler not alır (AnalysisVersion bilerek artırılmadı).
+- Tek bir uzun eğik masa kenarı, dik çizgi olmayan karanlık salonda hâlâ not üretebilir.
+- Süre testi ayrı, paralel olmayan `TimingCollection` içinde (tam takım yükünde ortanca 54 ms ölçülüyordu).
