@@ -82,7 +82,7 @@
                                HorizontalAlignment="Center" />
                   </StackPanel>
                 </Panel>
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" Margin="8,0,6,0">
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="8,0,6,0">
                   <TextBlock Text="{Binding Item.BaseName}"
                              FontSize="12"
                              VerticalAlignment="Center"
@@ -102,7 +102,16 @@
                            Fill="{Binding LabelBrush}"
                            IsVisible="{Binding HasLabel}"
                            ToolTip.Tip="{Binding LabelText}" />
-                  <Border Grid.Column="3"
+                  <!-- Eğik ufuk notu (Aşama 32): eleme sebebi değil, düzeltilebilir -->
+                  <c:LucideIcon Grid.Column="3"
+                                Data="{StaticResource IconRotate}"
+                                Width="12" Height="12"
+                                Margin="5,0,0,0"
+                                Opacity="0.75"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding HasHorizonNote}"
+                                ToolTip.Tip="{Binding HorizonText}" />
+                  <Border Grid.Column="4"
                           Classes="badge"
                           Classes.pair="{Binding Item.Kind, Converter={x:Static c:PhotoKindConverters.IsPair}}"
                           VerticalAlignment="Center">

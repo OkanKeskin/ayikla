@@ -101,6 +101,22 @@ public class FrameAnalyzerTests
     }
 
     [Fact]
+    public void Tilted_horizon_is_measured_on_the_analysis_frame()
+    {
+        // Aşama 32: yön düzeltilmiş analiz karesinde; deniz ufku 4° sağa doğru alçalıyor.
+        using var canvas = new OpenCvSharp.Mat(1536, 2048, OpenCvSharp.MatType.CV_8UC3, OpenCvSharp.Scalar.All(210));
+        var slope = Math.Tan(4 * Math.PI / 180);
+        OpenCvSharp.Point At(int x) => new(x, (int)(768 + ((x - 1024) * slope)));
+        OpenCvSharp.Cv2.FillPoly(canvas, [[At(-10), At(2058), new OpenCvSharp.Point(2058, 1546), new OpenCvSharp.Point(-10, 1546)]], new OpenCvSharp.Scalar(90, 60, 30));
+        OpenCvSharp.Cv2.ImEncode(".jpg", canvas, out var jpeg, new OpenCvSharp.ImageEncodingParam(OpenCvSharp.ImwriteFlags.JpegQuality, 95));
+
+        var frame = _analyzer.Analyze(new PreviewImage(jpeg, 2048, 1536, PreviewSource.JpegFile), ExifOrientation.Normal).Analysis;
+
+        Assert.NotNull(frame.Horizon);
+        Assert.InRange(frame.Horizon.Value, 3.6, 4.4);
+    }
+
+    [Fact]
     public void White_shirt_under_a_well_exposed_face_is_not_overexposed()
     {
         // Aşama 12: yüz bulunmuş ve patlak değilse giysideki patlak tek başına "aşırı aydınlık" saymaz (göreceli kural kalır).

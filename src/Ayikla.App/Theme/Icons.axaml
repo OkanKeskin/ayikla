@@ -18,6 +18,7 @@
   <StreamGeometry x:Key="IconUsers">M16 21 V19 A4 4 0 0 0 12 15 H6 A4 4 0 0 0 2 19 V21 M13 7 A4 4 0 1 1 5 7 A4 4 0 1 1 13 7 Z M22 21 V19 A4 4 0 0 0 19 15.13 M16 3.13 A4 4 0 0 1 16 10.88</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M20 6 L9 17 L4 12</StreamGeometry>
   <StreamGeometry x:Key="IconX">M18 6 L6 18 M6 6 L18 18</StreamGeometry>
+  <StreamGeometry x:Key="IconRotate">M3 12 A9 9 0 1 0 5.64 5.64 L3 8.3 M3 3 V8.3 H8.3</StreamGeometry>
   <StreamGeometry x:Key="IconUndo">M9 14 L4 9 L9 4 M4 9 H14.5 A5.5 5.5 0 0 1 20 14.5 A5.5 5.5 0 0 1 14.5 20 H11</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M6 9 L12 15 L18 9</StreamGeometry>
   <StreamGeometry x:Key="IconChevronRight">M9 18 L15 12 L9 6</StreamGeometry>

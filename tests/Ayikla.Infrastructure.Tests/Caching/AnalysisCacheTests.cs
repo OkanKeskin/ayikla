@@ -198,7 +198,7 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(7L, version.ExecuteScalar());
+        Assert.Equal(8L, version.ExecuteScalar());
     }
 
     [Fact]
@@ -287,6 +287,22 @@ public sealed class AnalysisCacheTests : CacheTestBase
 
         Assert.Equal(focus, (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Focus);
         Assert.Equal(focus with { Score = null }, (await cache.TryGetAnalysisAsync(unmeasured.Stamp, CancellationToken.None))!.Frame.Focus);
+    }
+
+    [Fact]
+    public async Task Roundtrips_horizon_angle()
+    {
+        // Aşama 32: eğik ufuk açısı; ölçülemeyen kare null kalır.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var tilted = Analysis(Stamp());
+        tilted = tilted with { Frame = tilted.Frame with { Horizon = -2.75 } };
+        var level = Analysis(new FileStamp(@"C:\Fotoğraflar\Düğün\IMG_0002.CR2", 1000, 638000000000000000));
+
+        await cache.UpsertAnalysisAsync(tilted, CancellationToken.None);
+        await cache.UpsertAnalysisAsync(level, CancellationToken.None);
+
+        Assert.Equal(-2.75, (await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None))!.Frame.Horizon);
+        Assert.Null((await cache.TryGetAnalysisAsync(level.Stamp, CancellationToken.None))!.Frame.Horizon);
     }
 
     [Fact]
@@ -428,6 +444,6 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(7L, version.ExecuteScalar());
+        Assert.Equal(8L, version.ExecuteScalar());
     }
 }

@@ -27,6 +27,9 @@
                      FontSize="14" VerticalAlignment="Center" />
           <Ellipse Width="11" Height="11" VerticalAlignment="Center" Fill="{Binding Tile.LabelBrush, FallbackValue={x:Null}}"
                    IsVisible="{Binding Tile.HasLabel, FallbackValue=False}" ToolTip.Tip="{Binding Tile.LabelText, FallbackValue=''}" />
+          <!-- Eğik ufuk notu (Aşama 32) -->
+          <TextBlock Text="{Binding Tile.HorizonText, FallbackValue=''}" Classes="secondary" FontSize="12" VerticalAlignment="Center"
+                     IsVisible="{Binding Tile.HasHorizonNote, FallbackValue=False}" />
         </StackPanel>
         <TextBlock Grid.Column="2" Classes="secondary" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0"

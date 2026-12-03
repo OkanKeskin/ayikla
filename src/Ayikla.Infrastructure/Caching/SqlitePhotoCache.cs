@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 7;
+    private const int SchemaVersion = 8;
 
     /// <summary>Meta veri okuma sürümü (Aşama 30: 1 = gövde seri numarası okunur); daha küçükse satır "eski" sayılır.</summary>
     private const int MetadataVersion = 1;
@@ -239,7 +239,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT width, height, sharpness, cells, face_score, directionality, motion_angle, blur_kind,
-                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus
+                   mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus, horizon
             FROM analysis WHERE path = $path AND size = $size AND mtime_ticks = $mtime AND version = $version
             """;
         command.Parameters.AddWithValue("$path", stamp.Path);
@@ -292,7 +292,8 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             r.GetInt32(0),
             r.GetInt32(1),
             faces,
-            focus));
+            focus,
+            r.IsDBNull(19) ? null : r.GetDouble(19)));
     }
 
     public Task UpsertAnalysisAsync(PhotoAnalysis analysis, CancellationToken ct) =>
@@ -313,9 +314,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT OR REPLACE INTO analysis (path, size, mtime_ticks, version, width, height, sharpness, cells, face_score,
-                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus)
+                    directionality, motion_angle, blur_kind, mean_luma, clipped, dark, clip_r, clip_g, clip_b, histogram, flag, dhash, faces, focus, horizon)
                 VALUES ($path, $size, $mtime, $version, $width, $height, $sharpness, $cells, $face, $dir, $angle, $kind,
-                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash, $faces, $focus)
+                    $mean, $clipped, $dark, $r, $g, $b, $histogram, $flag, $dhash, $faces, $focus, $horizon)
                 """;
             var p = command.Parameters;
             p.AddWithValue("$path", analysis.Stamp.Path);
@@ -341,6 +342,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             p.AddWithValue("$dhash", unchecked((long)frame.DHash)); // SQLite INTEGER işaretli 64 bit
             p.AddWithValue("$faces", (object?)FaceJson.Write(frame.Faces) ?? DBNull.Value);
             p.AddWithValue("$focus", (object?)FaceJson.WriteFocus(frame.Focus) ?? DBNull.Value);
+            p.AddWithValue("$horizon", (object?)frame.Horizon ?? DBNull.Value);
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -599,5 +601,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         // meta_version 0 → "eski": hat yalnız EXIF'i yeniden okur.
         (6, "ALTER TABLE photos ADD COLUMN camera_serial TEXT NULL;"),
         (7, "ALTER TABLE photos ADD COLUMN meta_version INTEGER NOT NULL DEFAULT 0;"),
+
+        // Aşama 32: eğik ufuk açısı. AnalysisVersion artırılmaz (yalnız not için tüm önbellek yeniden analiz edilmez);
+        // eski satırlar NULL kalır.
+        (8, "ALTER TABLE analysis ADD COLUMN horizon REAL NULL;"),
     ];
 }

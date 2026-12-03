@@ -40,7 +40,13 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     private string _toolTip;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HorizonText), nameof(HasHorizonNote))]
     private PhotoAnalysis? _analysis;
+
+    /// <summary>Eğik ufuk notu (Aşama 32; eleme sebebi değil, "düzeltilebilir"); yoksa null.</summary>
+    public string? HorizonText => HorizonTilt.Describe(Analysis?.Frame.Horizon);
+
+    public bool HasHorizonNote => HorizonText is not null;
 
     /// <summary>Eşik motorunun bu kare için kararı; aday değilse null.</summary>
     [ObservableProperty]
@@ -313,6 +319,11 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         if (Analysis?.Frame is { } frame)
         {
             lines.Add($"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}");
+        }
+
+        if (HorizonText is { } horizon)
+        {
+            lines.Add(horizon);
         }
 
         // Bulanıklık türü yalnızca kare bulanık sayıldığında anlamlıdır (Bölüm 5.2.5); başlık onu taşır.
