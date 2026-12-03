@@ -122,7 +122,7 @@
       <TextBlock Classes="secondary"
                  FontSize="11"
                  TextWrapping="Wrap"
-                 Text="XMP: elenenler xmp:Rating=-1 ve kırmızı etiket, önerilenler yeşil etiket alır; var olan .xmp birleştirilir. Lightroom'un Reject (elendi) bayrağı XMP'de saklanmaz, Lightroom'da en güvenilir yol renk etiketidir. Lightroom JPEG / HEIC / PNG için yandaki .xmp dosyasını okumaz." />
+                 Text="XMP: elenenler xmp:Rating=-1 ve kırmızı etiket, önerilenler yeşil etiket alır; var olan .xmp birleştirilir. Lightroom'un Reject (elendi) bayrağı XMP'de saklanmaz, Lightroom'da en güvenilir yol renk etiketidir. Lightroom JPEG / HEIC / PNG için yandaki .xmp dosyasını okumaz. Elenenleri Lightroom'da puanı -1 olanlardan bulun: 6 tuşuyla verdiğiniz kırmızı etiket de kırmızıdır." />
       <TextBlock Classes="secondary"
                  FontSize="11"
                  TextWrapping="Wrap"

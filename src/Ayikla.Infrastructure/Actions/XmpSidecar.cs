@@ -59,11 +59,15 @@ public static class XmpSidecar
 
         // Yazılacak alanlar birden çok Description'da ya da öğe biçiminde olabilir: hepsi kaldırılır, ilkine yazılır.
         // Önerilen karede yalnız etiket yazılır; var olan puana dokunulmaz. Yıldız / renkte yalnız verilen alan değişir.
+        // Önceki "elendi" işareti (−1 puan, kırmızı) yıldız / renk verilen tutulan karede kalmaz (Aşama 29 incelemesi):
+        // yoksa kare Lightroom'da elenmiş görünür.
+        var rejected = kind == ActionKind.Mark && Values(rdf, Xmp + "Rating").Contains("-1");
+        var rejectRed = rejected && Values(rdf, Xmp + "Label").Contains("Red");
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
-            ActionKind.Mark => [.. (mark!.Rating > 0 ? [Xmp + "Rating"] : Array.Empty<XName>()),
-                .. (mark.Label != ColorLabel.None ? [Xmp + "Label"] : Array.Empty<XName>())],
+            ActionKind.Mark => [.. (mark!.Rating > 0 || rejected ? [Xmp + "Rating"] : Array.Empty<XName>()),
+                .. (mark.Label != ColorLabel.None || rejectRed ? [Xmp + "Label"] : Array.Empty<XName>())],
             _ => [Xmp + "Label"],
         };
         foreach (var node in rdf.Elements(Rdf + "Description"))
@@ -88,6 +92,14 @@ public static class XmpSidecar
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
     }
+
+    /// <summary>Alanın tüm Description'lardaki değerleri (öznitelik ya da öğe biçiminde).</summary>
+    private static List<string> Values(XElement rdf, XName name) =>
+        rdf.Elements(Rdf + "Description")
+            .SelectMany(d => new[] { (string?)d.Attribute(name), (string?)d.Element(name) })
+            .Where(v => v is not null)
+            .Select(v => v!.Trim())
+            .ToList();
 
     private static void Check(ActionKind kind, PhotoMark? mark)
     {

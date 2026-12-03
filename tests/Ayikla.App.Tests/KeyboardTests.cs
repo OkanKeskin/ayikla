@@ -295,6 +295,36 @@ public class KeyboardTests
     }
 
     [Fact]
+    public async Task Stars_survive_the_folder_reload_after_apply()
+    {
+        // Aşama 29 incelemesi: taşıma modunda Uygula / Geri al klasörü yeniden tarar; yeni oturum yıldızları siliyordu.
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.D4);
+        Press(main, Key.D8);
+        Press(main, Key.Right);
+        Press(main, Key.X);
+
+        Press(main, Key.Enter, KeyModifiers.Control);
+        await Task.Delay(100); // uygulama + yeniden tarama
+
+        var reloaded = main.Review.VisibleTiles.Single(t => t.Item.BaseName == "IMG_0000");
+        Assert.Equal(new PhotoMark(4, ColorLabel.Green), reloaded.Mark);
+    }
+
+    [Fact]
+    public async Task Another_folder_starts_without_stars()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.D4);
+
+        await main.LoadPathsAsync([@"C:\baska"]);
+
+        Assert.All(main.Review.VisibleTiles, t => Assert.Equal(PhotoMark.None, t.Mark));
+    }
+
+    [Fact]
     public async Task Rejected_photo_is_rejected_not_rated()
     {
         var (main, actions) = await OpenAsync();

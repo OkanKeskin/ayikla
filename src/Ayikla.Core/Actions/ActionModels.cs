@@ -81,7 +81,9 @@ public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode
 
 public sealed record ActionFailure(string Path, string Message);
 
-public sealed record ActionResult(ActionJournal Journal, int Processed, IReadOnlyList<ActionFailure> Failures);
+/// <param name="Processed">Taşınan / çöpe giden / XMP ile elendi ya da önerilen etiketlenen fotoğraf sayısı.</param>
+/// <param name="Marked">Yıldız / rengi yazılan fotoğraf sayısı (Aşama 29; dosyaları yerinde kalır).</param>
+public sealed record ActionResult(ActionJournal Journal, int Processed, IReadOnlyList<ActionFailure> Failures, int Marked = 0);
 
 public sealed record UndoResult(int Restored, IReadOnlyList<ActionFailure> Failures);
 

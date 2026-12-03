@@ -102,7 +102,19 @@ public sealed partial class ActionsViewModel : ObservableObject
             IsBusy = false;
         }
 
-        Message = $"{N(result.Processed)} fotoğraf {Done(mode)}{Errors(result.Failures.Count)}";
+        // Yıldız / renk yazılan kareler yerinde kalır (Aşama 29): "taşındı" sayısına girmez.
+        var parts = new List<string>();
+        if (result.Processed > 0 || result.Marked == 0)
+        {
+            parts.Add($"{N(result.Processed)} fotoğraf {Done(mode)}");
+        }
+
+        if (result.Marked > 0)
+        {
+            parts.Add($"{N(result.Marked)} fotoğrafa yıldız / renk yazıldı");
+        }
+
+        Message = $"{string.Join(" · ", parts)}{Errors(result.Failures.Count)}";
         _log.Info(Message);
         RefreshUndo();
         Applied?.Invoke(mode);

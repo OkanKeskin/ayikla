@@ -402,12 +402,22 @@ public sealed partial class ReviewViewModel : ObservableObject
     public event Action<PhotoTileViewModel>? BringIntoViewRequested;
 
     /// <summary>Yeni klasör: önceki kararlar ve sonuçlar bırakılır, ayarlar korunur.</summary>
-    public void Load(IReadOnlyList<PhotoTileViewModel> tiles)
+    /// <param name="keepMarks">
+    /// Aynı klasör yeniden yüklendi (Uygula / Geri al sonrası tarama): yıldız ve renkler yerinde kalan karelere taşınır
+    /// (Aşama 29 incelemesi; sidecar okunmadığı için yeni oturumda kaybolurdu).
+    /// </param>
+    public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool keepMarks = false)
     {
+        var marks = keepMarks ? _session.Marks.ToList() : [];
         _tiles = tiles;
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         Compare.Close();
         _session = NewSession();
+        foreach (var (path, mark) in marks.Where(m => _tilesByPath.ContainsKey(m.Key)))
+        {
+            _session.SetMark(path, mark);
+        }
+
         _dismissedSuggestions.Clear();
         _metricsCount = 0;
         _evaluation++;

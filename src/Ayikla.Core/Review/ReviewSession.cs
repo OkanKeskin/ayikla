@@ -79,8 +79,12 @@ public sealed class ReviewSession
         SetMark(path, mark with { Label = mark.Label == label ? ColorLabel.None : label });
     }
 
-    private void SetMark(string path, PhotoMark mark)
+    /// <summary>Verilen yıldız / renk kümesi (aynı klasör yeniden yüklenince önceki oturumdan taşınır).</summary>
+    public IReadOnlyDictionary<string, PhotoMark> Marks => _marks;
+
+    public void SetMark(string path, PhotoMark mark)
     {
+        ArgumentNullException.ThrowIfNull(mark);
         ArgumentNullException.ThrowIfNull(path);
         if (mark.IsEmpty)
         {

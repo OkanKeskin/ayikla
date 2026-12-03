@@ -33,3 +33,18 @@
 
 - Puana göre filtre ve çoklu seçimle toplu puan (ileride).
 - Var olan XMP'deki puanı açılışta okuyup göstermek (bugün sidecar okunmuyor).
+
+## İnceleme (Opus, 5f40dfb..be3f865)
+
+Kritik yok. Önemli bulgular düzeltildi:
+- Taşıma / çöp modunda Uygula / Geri al sonrası yeniden taramada yıldız ve renkler kayboluyordu → aynı klasörde işaretler yeni oturuma taşınır (`Stars_survive_the_folder_reload_after_apply` RED→GREEN).
+- Sonuç mesajı puanlanan kareleri "taşındı" sayıyordu → `ActionResult.Marked` ayrı sayılır (`Rated_photos_are_not_reported_as_moved` RED→GREEN).
+- Önceki "elendi" işareti (−1, kırmızı) yıldız / renk verilen karede kalıyordu → Mark yazımı bu işareti temizler (`Rating_a_photo_clears_an_earlier_reject_marker`, `Labelling_a_photo_clears_an_earlier_reject_rating` RED→GREEN); ayarlarda elenenlerin −1 puanla bulunması gerektiği yazıldı.
+
+Ertelenen küçük bulgular:
+- Aynı klasörde aynı adlı iki RAW (DSC_0001.NEF + DSC_0001.ARW) tek sidecar paylaşır; taşınan diğerinin yıldızlarını götürebilir.
+- XMP modunda yalnız yıldızlı önerilen karenin otomatik yeşili onay metninde "önerilen" diye anılmaz.
+- XMP modunda geri almadan sonra ızgarada yeni yıldızlar görünmeye devam eder (kararlarla aynı davranış).
+- Karşılaştırma görünümünde yıldız verilemez; Alt+1–8 filtre kısayolu arayüzde yazmıyor.
+- Alt+rakam Windows'ta sistem sesi çıkarıyor mu, elle kontrol edilmeli.
+- Mor etiketin tuşu yok; 0 / renk kaldırma sidecar'daki eski değeri silmez; `SolidColorBrush` yerine `ImmutableSolidColorBrush`.

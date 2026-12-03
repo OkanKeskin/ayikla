@@ -51,6 +51,7 @@ public sealed class FileActionService(
         var steps = new List<JournalStep>();
         var failures = new List<ActionFailure>();
         var processed = 0;
+        var marked = 0;
         var lastSave = DateTime.MinValue;
         var savedSteps = 0;
 
@@ -90,7 +91,11 @@ public sealed class FileActionService(
                     error = $"Beklenmeyen hata: {ex.Message}";
                 }
 
-                if (error is null)
+                if (error is null && request.Kind == ActionKind.Mark)
+                {
+                    marked++;
+                }
+                else if (error is null)
                 {
                     processed++;
                 }
@@ -117,8 +122,8 @@ public sealed class FileActionService(
             }
         }
 
-        log.Info($"İşlem {record.Id:N} ({mode}): {processed} fotoğraf, {steps.Count} adım, {failures.Count} hata");
-        return new ActionResult(record, processed, failures);
+        log.Info($"İşlem {record.Id:N} ({mode}): {processed} fotoğraf, {marked} yıldız / renk, {steps.Count} adım, {failures.Count} hata");
+        return new ActionResult(record, processed, failures, marked);
     }
 
     /// <summary>Dosyaları (RAW + JPEG + XMP) "_Elenenler"e taşır. Çift bölünmez: bir dosya taşınamazsa taşınanlar geri döner.</summary>

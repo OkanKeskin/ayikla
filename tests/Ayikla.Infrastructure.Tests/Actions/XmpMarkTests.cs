@@ -57,6 +57,33 @@ public class XmpMarkTests : ActionTestBase
         Assert.Equal("Blue", (string?)description.Attribute(Xmp + "Label"));
     }
 
+    private const string EarlierReject = """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/">
+         <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+          <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="-1" xmp:Label="Red" />
+         </rdf:RDF>
+        </x:xmpmeta>
+        """;
+
+    [Fact]
+    public void Rating_a_photo_clears_an_earlier_reject_marker()
+    {
+        // Aşama 29 incelemesi: önceki "elendi" (−1, kırmızı) yerinde kalınca yeni yıldızlı kare Lightroom'da elenmiş görünüyordu.
+        var description = Description(XmpSidecar.Merge(EarlierReject, ActionKind.Mark, new PhotoMark(3, ColorLabel.None)));
+
+        Assert.Equal("3", (string?)description.Attribute(Xmp + "Rating"));
+        Assert.Null(description.Attribute(Xmp + "Label"));
+    }
+
+    [Fact]
+    public void Labelling_a_photo_clears_an_earlier_reject_rating()
+    {
+        var description = Description(XmpSidecar.Merge(EarlierReject, ActionKind.Mark, new PhotoMark(0, ColorLabel.Blue)));
+
+        Assert.Null(description.Attribute(Xmp + "Rating"));
+        Assert.Equal("Blue", (string?)description.Attribute(Xmp + "Label"));
+    }
+
     [Fact]
     public void Mark_without_a_value_is_refused()
     {
@@ -75,7 +102,8 @@ public class XmpMarkTests : ActionTestBase
         var result = await Service().ApplyAsync([Mark(item, 3, ColorLabel.Red)], mode, None);
 
         Assert.Empty(result.Failures);
-        Assert.Equal(1, result.Processed);
+        Assert.Equal(0, result.Processed); // taşınan / çöpe giden / elendi etiketlenen yok
+        Assert.Equal(1, result.Marked);
         Assert.Equal(raw, File.ReadAllBytes(In("IMG_0001.CR2")));
         Assert.Empty(Trash.Trashed);
         var description = Description(File.ReadAllText(In("IMG_0001.xmp")));
