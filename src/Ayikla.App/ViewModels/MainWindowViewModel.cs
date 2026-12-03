@@ -5,6 +5,7 @@ using Ayikla.Core.Actions;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Files;
@@ -276,6 +277,7 @@ public partial class MainWindowViewModel : ObservableObject
             TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
             Import.TargetRoot = stored.ImportTarget;
             Workflow = Workflows.Find(stored.Workflow).Id;
+            LanguageIndex = stored.Language == UiLanguage.English ? 1 : 0;
         }
     }
 
@@ -286,7 +288,8 @@ public partial class MainWindowViewModel : ObservableObject
         TileSize,
         Import.TargetRoot,
         Review.FaceOptions,
-        Workflow);
+        Workflow,
+        LanguageIndex == 1 ? UiLanguage.English : UiLanguage.Turkish);
 
     partial void OnTileSizeChanged(double value) => ScheduleSave();
 
@@ -467,6 +470,16 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Izgara hücresinin küçük resim alanı (px), kaydırıcıdan gelir.</summary>
     [ObservableProperty]
     private double _tileSize = 180;
+
+    /// <summary>Arayüz dili (Aşama 34): 0 Türkçe, 1 English; yeniden açılışta geçerli.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanguageRestartPending))]
+    private int _languageIndex;
+
+    /// <summary>Seçilen dil şu anki dilden farklı: yeniden açılınca geçerli olacak.</summary>
+    public bool LanguageRestartPending => (LanguageIndex == 1 ? UiLanguage.English : UiLanguage.Turkish) != L.Current;
+
+    partial void OnLanguageIndexChanged(int value) => ScheduleSave();
 
     [ObservableProperty]
     private bool _isScanning;

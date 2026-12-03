@@ -42,6 +42,7 @@ public sealed class SettingsStoreTests : IDisposable
             TileSize = 260,
             ImportTarget = @"D:\Arşiv",
             Face = new FaceDetectionOptions(CrMin: 138, YMin: 40),
+            Language = Ayikla.Core.Localization.UiLanguage.English,
         };
 
         store.Save(settings);
@@ -62,6 +63,22 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal((133, 173), (face.CrMin, face.CrMax));
         Assert.Equal((80, 120), (face.CbMin, face.CbMax));
+    }
+
+    [Fact]
+    public void File_from_before_the_language_setting_is_turkish()
+    {
+        // Aşama 34 öncesi dosya: "Language" alanı yok.
+        var store = new SettingsStore(File_, NullAppLog.Instance);
+        store.Save(AppSettings.Default with { TileSize = 222 });
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(File_))!.AsObject();
+        json.Remove("Language");
+        File.WriteAllText(File_, json.ToJsonString());
+
+        var loaded = store.Load();
+
+        Assert.Equal(Ayikla.Core.Localization.UiLanguage.Turkish, loaded.Language);
+        Assert.Equal(222, loaded.TileSize);
     }
 
     [Fact]

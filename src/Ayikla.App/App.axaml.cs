@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using Ayikla.App.Services;
 using Ayikla.App.ViewModels;
 using Ayikla.App.Views;
+using Ayikla.Core.Localization;
 using Ayikla.Core;
 using Ayikla.Core.Imaging;
 using Ayikla.Core.Review;
@@ -40,7 +41,9 @@ public partial class App : Application
             // Aşama 26: yerel yüz / göz modelleri (Kural 1 istisnası); dosyalar yoksa kural tabanlı analiz. Model durumu önbellek
             // anahtarına girer: modelle ve modelsiz yapılan analizler karışmaz.
             var (models, modelProblem) = LocalFaceModels.Load(LocalFaceModels.DefaultDirectory);
-            var face = settings.Load().Face with { LocalModels = models is not null };
+            var stored = settings.Load();
+            L.SetDefault(stored.Language); // Aşama 34: pencereler ve görünüm modelleri kurulmadan önce
+            var face = stored.Face with { LocalModels = models is not null };
             var cache = new SqlitePhotoCache(paths.CacheDatabase, face);
             if (cache.SetAsidePath is { } setAside)
             {

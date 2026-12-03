@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
 using Ayikla.Core.Analysis;
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 
 namespace Ayikla.Infrastructure.Settings;
@@ -10,6 +11,7 @@ namespace Ayikla.Infrastructure.Settings;
 /// <summary>Kalıcı kullanıcı ayarları (Bölüm 9.3); <c>%LocalAppData%/Ayikla/settings.json</c>.</summary>
 /// <param name="Face">Ten maskesi / yüz eşikleri (Bölüm 5.4); değişince uygulama yeniden açıldığında yeniden analiz edilir.</param>
 /// <param name="Workflow">Son seçilen iş akışının kimliği (Aşama 15); yoksa ya da bilinmiyorsa varsayılan akış.</param>
+/// <param name="Language">Arayüz dili (Aşama 34); yeniden açılışta geçerli. Eski dosyada yoksa Türkçe.</param>
 public sealed record AppSettings(
     int Version,
     CullSettings Cull,
@@ -17,7 +19,8 @@ public sealed record AppSettings(
     double TileSize,
     string? ImportTarget,
     FaceDetectionOptions Face,
-    string? Workflow = null)
+    string? Workflow = null,
+    UiLanguage Language = UiLanguage.Turkish)
 {
     public const int CurrentVersion = 1;
 

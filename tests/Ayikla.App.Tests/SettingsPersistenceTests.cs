@@ -102,6 +102,23 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
+    public async Task Language_choice_is_saved_and_applies_after_restart()
+    {
+        // Aşama 34: dil yeniden açılışta geçerli; seçim kaydedilir, not gösterilir.
+        var store = new MemoryStore(AppSettings.Default);
+        var main = Create(store);
+        Assert.Equal(0, main.LanguageIndex);
+        Assert.False(main.LanguageRestartPending);
+
+        main.LanguageIndex = 1;
+        await Task.Delay(100);
+
+        Assert.Equal(Ayikla.Core.Localization.UiLanguage.English, store.Current.Language);
+        Assert.True(main.LanguageRestartPending);
+        Assert.Equal(1, Create(new MemoryStore(store.Current)).LanguageIndex);
+    }
+
+    [Fact]
     public async Task Changes_are_saved()
     {
         var store = new MemoryStore(AppSettings.Default);

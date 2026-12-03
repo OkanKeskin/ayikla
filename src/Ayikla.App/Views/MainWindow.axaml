@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:Ayikla.App.Localization"
         xmlns:c="using:Ayikla.App.Controls"
         xmlns:vm="using:Ayikla.App.ViewModels"
         xmlns:views="using:Ayikla.App.Views"
@@ -96,6 +97,17 @@
               <Flyout Placement="BottomEdgeAlignedRight" Opened="OnSettingsOpened">
                 <ScrollViewer MaxHeight="720" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel>
+                    <!-- Arayüz dili (Aşama 34): yeniden açılışta geçerli -->
+                    <StackPanel Margin="4,4,12,14" Spacing="4">
+                      <TextBlock Text="{l:T SettingsLanguage}" FontSize="15" FontWeight="SemiBold" />
+                      <ComboBox SelectedIndex="{Binding LanguageIndex}" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="{l:T SettingsLanguage}">
+                        <ComboBoxItem Content="{l:T LanguageTurkish}" />
+                        <ComboBoxItem Content="{l:T LanguageEnglish}" />
+                      </ComboBox>
+                      <TextBlock Classes="secondary" FontSize="12" TextWrapping="Wrap"
+                                 Text="{l:T SettingsLanguageRestart}" IsVisible="{Binding LanguageRestartPending}" />
+                    </StackPanel>
                     <views:SettingsPanel DataContext="{Binding Review}" />
                     <views:CachePanel DataContext="{Binding Cache}" />
                   </StackPanel>
