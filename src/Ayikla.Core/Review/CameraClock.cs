@@ -35,8 +35,11 @@ public static class CameraClock
     /// <summary>Aranan en büyük fark (saat dilimi / yaz saati hatası dahil).</summary>
     public static readonly TimeSpan MaxOffset = TimeSpan.FromHours(4);
 
-    /// <summary>Bundan küçük fark önerilmez: seri penceresinin (3 sn) içinde, sonucu değiştirmez.</summary>
-    public static readonly TimeSpan MinOffset = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// Bundan küçük fark önerilmez (Aşama 30 incelemesi): tek fotoğrafçı ikinci gövdeyi birkaç saniye sonra eline alınca da
+    /// tek yönlü keskin bir tepe oluşur; saat farkı değildir. Bu kadar küçük fark seri ve sahne gruplamayı da pek değiştirmez.
+    /// </summary>
+    public static readonly TimeSpan MinOffset = TimeSpan.FromSeconds(20);
 
     private const double Bin = 2;
     private const double MatchWindow = 2;

@@ -75,6 +75,31 @@ public sealed class AnalysisPipelineTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Stale_metadata_is_read_again_without_reanalysis()
+    {
+        // Aşama 30 incelemesi: şema 6 öncesi satırlarda seri numarası yok; yalnız EXIF okunur, önizleme / analiz yeniden yapılmaz.
+        var items = Photos(5);
+        await Run(Pipeline(), items);
+        _extractor.Calls.Clear();
+        var analyzedBefore = _analyzer.Calls;
+        foreach (var item in items)
+        {
+            var stamp = Ayikla.Core.Caching.FileStamp.FromFile(item.PrimaryPath);
+            var row = await _cache.TryGetAsync(stamp, CancellationToken.None);
+            await _cache.UpsertAsync(row! with { Metadata = row.Metadata with { CameraModel = "Eski" }, MetadataStale = true }, CancellationToken.None);
+        }
+
+        var results = (await Run(Pipeline(), items)).SelectMany(b => b.Results).ToList();
+
+        Assert.Empty(_extractor.Calls);
+        Assert.Equal(analyzedBefore, _analyzer.Calls);
+        Assert.All(results, r => Assert.Equal("Test Kamera", r.Metadata.CameraModel));
+        var reread = await _cache.TryGetAsync(Ayikla.Core.Caching.FileStamp.FromFile(items[0].PrimaryPath), CancellationToken.None);
+        Assert.False(reread!.MetadataStale);
+        Assert.Equal("Test Kamera", reread.Metadata.CameraModel);
+    }
+
+    [Fact]
     public async Task Camera_focus_point_reaches_the_analyzer()
     {
         // Aşama 23: odak noktası meta veriden okunur ve analizöre saklanan görüntü koordinatında, yönle birlikte gider.

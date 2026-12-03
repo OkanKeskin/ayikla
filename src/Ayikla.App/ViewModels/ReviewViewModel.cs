@@ -143,15 +143,19 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Onaylanan kamera saat düzeltmeleri (Aşama 30): kamera → çekim zamanına eklenen süre. Dosyalara dokunulmaz.</summary>
     private readonly Dictionary<string, TimeSpan> _clockOffsets = new(StringComparer.Ordinal);
 
-    private readonly List<ClockSuggestion> _acceptedClocks = [];
+    /// <summary>Düzeltilen kameranın hangi kameraya göre düzeltildiği (durum metnindeki ad için).</summary>
+    private readonly Dictionary<string, string> _clockReferences = new(StringComparer.Ordinal);
 
     /// <summary>Bu klasörde kapatılan saat önerileri (kamera); yeniden sorulmaz.</summary>
     private readonly HashSet<string> _dismissedClocks = new(StringComparer.Ordinal);
 
     private ClockSuggestion? _clock;
 
-    /// <summary>Düzeltilmemiş metrikler: saat önerisi bunlardan hesaplanır (düzeltme sonrası öneri kendini bulmasın).</summary>
-    private List<PhotoMetrics> _rawMetrics = [];
+    /// <summary>
+    /// Son değerlendirmenin (düzeltilmiş) metrikleri: saat önerisi bunlardan hesaplanır, yeni fark var olana eklenir
+    /// (Aşama 30 incelemesi: referans kamera değişince aynı fark ters yönde yeniden önerilmesin).
+    /// </summary>
+    private List<PhotoMetrics> _clockMetrics = [];
 
     /// <summary>İki kameranın saat farkı önerisi (Aşama 30); yoksa null. Onaylanmadan hiçbir zaman değişmez.</summary>
     [ObservableProperty]
@@ -439,11 +443,11 @@ public sealed partial class ReviewViewModel : ObservableObject
         if (!sameFolder)
         {
             _clockOffsets.Clear();
-            _acceptedClocks.Clear();
+            _clockReferences.Clear();
             _dismissedClocks.Clear();
         }
 
-        _rawMetrics = [];
+        _clockMetrics = [];
         _clock = null;
         ClockSuggestionText = null;
         ClockStatusText = null;
@@ -485,11 +489,10 @@ public sealed partial class ReviewViewModel : ObservableObject
         var watch = Stopwatch.StartNew();
         var version = ++_evaluation;
         var metrics = CollectMetrics();
-        var raw = _rawMetrics;
         await Task.Run(() =>
         {
             PersonBaselines.For(metrics);
-            CameraClock.Suggest(raw); // liste başına saklanır; Apply arayüz iş parçacığında hazır sonucu alır
+            CameraClock.Suggest(metrics); // liste başına saklanır; Apply arayüz iş parçacığında hazır sonucu alır
         }).ConfigureAwait(true);
         if (version == _evaluation)
         {
@@ -500,11 +503,12 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Analizi olan karoların metrikleri; onaylanan saat düzeltmeleri çekim zamanına uygulanır (Aşama 30).</summary>
     private List<PhotoMetrics> CollectMetrics()
     {
-        _rawMetrics = _tiles
+        var raw = _tiles
             .Where(t => t.Analysis is not null)
             .Select(t => PhotoMetrics.From(t.Item.PrimaryPath, t.Analysis!.Frame, t.Metadata?.CaptureTime, t.Metadata?.CameraKey))
             .ToList();
-        return _clockOffsets.Count == 0 ? _rawMetrics : CameraClock.Apply(_rawMetrics, _clockOffsets);
+        _clockMetrics = _clockOffsets.Count == 0 ? raw : CameraClock.Apply(raw, _clockOffsets);
+        return _clockMetrics;
     }
 
     private void Apply(List<PhotoMetrics> metrics, Stopwatch watch)
@@ -939,15 +943,14 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private void UpdateClock()
     {
-        _clock = CameraClock.Suggest(_rawMetrics)
-            .FirstOrDefault(c => !_clockOffsets.ContainsKey(c.Camera) && !_dismissedClocks.Contains(c.Camera));
+        _clock = CameraClock.Suggest(_clockMetrics).FirstOrDefault(c => !_dismissedClocks.Contains(c.Camera));
         ClockSuggestionText = _clock is { } c
             ? $"{CameraName(c.Camera, c.Reference)} saati, {CameraName(c.Reference, c.Camera)} saatine göre {Duration(c.Offset)} {(c.Offset < TimeSpan.Zero ? "ileri" : "geri")} görünüyor. Düzeltilirse seri ve bölümler doğru kurulur (dosyalara dokunulmaz)."
             : null;
-        ClockStatusText = _acceptedClocks.Count == 0
+        ClockStatusText = _clockOffsets.Count == 0
             ? null
-            : string.Join(" ", _acceptedClocks.Select(a =>
-                $"{CameraName(a.Camera, a.Reference)} kareleri {Duration(a.Offset)} {(a.Offset < TimeSpan.Zero ? "geri" : "ileri")} alındı (yalnız uygulama içinde, dosyalara dokunulmadı)."));
+            : string.Join(" ", _clockOffsets.Select(a =>
+                $"{CameraName(a.Key, _clockReferences[a.Key])} kareleri {Duration(a.Value)} {(a.Value < TimeSpan.Zero ? "geri" : "ileri")} alındı (yalnız uygulama içinde, dosyalara dokunulmadı)."));
     }
 
     /// <summary>Kamera kimliği "model#seri": model; iki gövde aynı modelse seri numarası da yazılır.</summary>
@@ -982,17 +985,28 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Saat önerisini uygular: kameranın kareleri yalnız uygulama içinde kaydırılır, eşikler yeniden hesaplanır.</summary>
     [RelayCommand]
-    private void AcceptClock()
+    private Task AcceptClockAsync()
     {
         if (_clock is not { } clock)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _clockOffsets[clock.Camera] = clock.Offset;
-        _acceptedClocks.Add(clock);
+        // Öneri düzeltilmiş zamanlardan: kameranın önceki düzeltmesine eklenir.
+        var total = _clockOffsets.GetValueOrDefault(clock.Camera) + clock.Offset;
+        if (Math.Abs(total.TotalSeconds) < 1)
+        {
+            _clockOffsets.Remove(clock.Camera);
+            _clockReferences.Remove(clock.Camera);
+        }
+        else
+        {
+            _clockOffsets[clock.Camera] = total;
+            _clockReferences.TryAdd(clock.Camera, clock.Reference);
+        }
+
         _log.Info($"Saat farkı düzeltildi: {clock.Camera} {clock.Offset.TotalSeconds:+0;-0} sn ({clock.Reference} referans, {clock.Matches} ortak an)");
-        Evaluate();
+        return EvaluateInBackgroundAsync(); // büyük çekimde kişi tabanı ve saat önerisi arayüzü dondurmasın
     }
 
     [RelayCommand]
@@ -1007,17 +1021,17 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>Saat düzeltmelerini geri alır (öneri yeniden gösterilir).</summary>
     [RelayCommand]
-    private void ResetClock()
+    private Task ResetClockAsync()
     {
         if (_clockOffsets.Count == 0)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         _clockOffsets.Clear();
-        _acceptedClocks.Clear();
+        _clockReferences.Clear();
         _log.Info("Saat düzeltmeleri geri alındı");
-        Evaluate();
+        return EvaluateInBackgroundAsync();
     }
 
     [RelayCommand]

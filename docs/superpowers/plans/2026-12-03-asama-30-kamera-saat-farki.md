@@ -14,8 +14,8 @@ onaylarsa yalnız uygulama içinde düzeltilir (dosyalara, EXIF'e dokunulmaz).
   tepe oluşur. Tepe kutusu ve komşularındaki farkların medyanı = önerilen fark.
 - Güven: tepe en az 20 eşleşme ve diğer kameranın karelerinin %15'i; ±1–10 dakikalık kaydırmalardaki rastlantı ortalamasının
   (+1) en az 4 katı; tepeden en az 1 dakika uzaktaki en büyük rakip tepenin en az 2 katı (bağımsız zaman çizelgelerinde
-  sahte tepe çıkmasın; ruling: 30 tohumlu bağımsız çekimde öneri yok). Her kameranın en az 20 karesi olmalı. |fark| < 3 sn
-  önerilmez (seri penceresi; fark etmez).
+  sahte tepe çıkmasın; ruling: 30 tohumlu bağımsız çekimde öneri yok). Her kameranın en az 20 karesi olmalı. |fark| < 20 sn
+  önerilmez (tek fotoğrafçının ikinci gövdesi birkaç sn sonra; inceleme I2).
 - Hız: kareler zamana göre sıralanıp pencereyle taranır; 5.000 karede < 200 ms. Metrik listesi başına bir kez hesaplanır.
 
 ## Kararlar
@@ -37,6 +37,26 @@ onaylarsa yalnız uygulama içinde düzeltilir (dosyalara, EXIF'e dokunulmaz).
 
 - Ruling: plandaki "en az 12 eşleşme" bağımsız zaman çizelgelerinde sahte öneri verdi (tohum 3 ve 4'te 24 eşleşme) → 20
   eşleşme + %15 pay + rakip tepe oranı eklendi. Maliyet: az ortak anı olan (≤ 20) çekimde öneri çıkmaz.
-- Ruling: önbellek şeması 6 göçü `photos` satırlarını bir kez siler (meta veri yeniden okunur); v1 göç testi bu davranışa
-  güncellendi. Maliyet: yükseltmeden sonraki ilk açılışta EXIF bir kez daha okunur.
+- Önbellek şeması 6–7: `camera_serial` ve `meta_version`; eski satırlar kalır, hat yalnız EXIF'i yeniden okur (ilk sürüm
+  satırları silip tüm klasörü yeniden analiz ettiriyordu; inceleme I4).
 - Düzeltme aynı klasörün yeniden yüklenmesinde (Uygula / Geri al) kalır, başka klasörde sıfırlanır.
+
+## İnceleme (Opus, f8fa829 + acd538e)
+
+Kritik yok. Önemli bulgular düzeltildi:
+- I1 Referans kamera değişince (Uygula sonrası kare sayısı) aynı fark ters yönde yeniden öneriliyordu → öneri düzeltilmiş
+  zamanlardan hesaplanır, yeni fark var olana eklenir (`Accepted_offset_is_not_offered_again_when_the_reference_camera_changes` RED→GREEN).
+- I2 Tek fotoğrafçı ikinci gövdeyi 3–12 sn sonra kullanınca sahte fark → `MinOffset` 20 sn
+  (`Second_body_used_a_few_seconds_later_is_not_a_clock_offset`, 30 tohum RED→GREEN). Ruling: 20 sn altı gerçek fark önerilmez —
+  maliyet: kameralar arası seri / sahne birleşmesi o kadar küçük farkta kaçabilir.
+- I3 Düzelt / Geri al arayüz iş parçacığında kişi tabanı ve saat önerisini yeniden hesaplıyordu → eşzamansız komut,
+  arka planda değerlendirme (`Accept_and_undo_run_off_the_ui_thread`).
+- I4 Şema göçü tüm analizi yeniden yaptırıyordu → satırlar korunur, `MetadataStale` ile yalnız EXIF okunur
+  (`Rows_cached_before_serials_are_kept_but_marked_stale`, `Stale_metadata_is_read_again_without_reanalysis` RED→GREEN).
+
+Ertelenen küçük bulgular:
+- Çok dengesiz kare sayısında (2000'e 25, seriler) nadiren sahte öneri (100 tohumda 1); ayrı anları saymak daha sağlam olur.
+- `MaxOffset` 4 saat: yurt dışında ev saatinde kalan kamera (8–10 sa) bulunmaz.
+- Aynı klasör yeniden yüklenince durum satırı ve "Geri al" değerlendirme bitene kadar görünmez (düzeltme yine uygulanır).
+- Üçüncü kamera yalnız referansla karşılaştırılır; yalnız ikinci kamerayla ortak anı olan kamera önerilmez.
+- Seri numarası yazmayan aynı model iki gövde tek kamera sayılır (bilinen sınır).

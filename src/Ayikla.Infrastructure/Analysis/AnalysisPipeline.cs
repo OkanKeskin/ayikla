@@ -173,6 +173,13 @@ public sealed class AnalysisPipeline(
         // Küçük resim dosyası şart değil: eksikse görünür olunca ThumbnailService üretir; analiz yeniden yapılmaz.
         if (photo is not null && await analysisCache.TryGetAnalysisAsync(stamp, ct).ConfigureAwait(false) is { } cached)
         {
+            if (photo.MetadataStale && metadataReader.Read(stamp.Path) is { } fresh)
+            {
+                // Aşama 30: eski sürümün satırı (seri numarası yok): yalnız EXIF okunur, analiz önbellekten kalır.
+                photo = photo with { Metadata = fresh, MetadataStale = false };
+                await photoCache.UpsertAsync(photo, ct).ConfigureAwait(false);
+            }
+
             progress.Add(new PhotoAnalysisResult(item, cached, photo.Metadata, null));
             return;
         }

@@ -101,7 +101,7 @@ public class CameraClockReviewTests
     }
 
     [Fact]
-    public void Accepting_moves_the_frames_into_the_same_bursts()
+    public async Task Accepting_moves_the_frames_into_the_same_bursts()
     {
         var tiles = Shoot(TimeSpan.FromSeconds(83));
         var review = Evaluated(tiles);
@@ -109,7 +109,7 @@ public class CameraClockReviewTests
         var nikon = tiles.Single(t => t.Item.BaseName == "n02");
         Assert.False(review.IsInBurst(nikon)); // 83 sn arayla: aynı an sayılmaz
 
-        review.AcceptClockCommand.Execute(null);
+        await review.AcceptClockCommand.ExecuteAsync(null);
 
         Assert.True(review.IsInBurst(nikon));
         Assert.Equal(review.IsInBurst(canon), review.IsInBurst(nikon));
@@ -119,13 +119,13 @@ public class CameraClockReviewTests
     }
 
     [Fact]
-    public void Correction_can_be_undone()
+    public async Task Correction_can_be_undone()
     {
         var tiles = Shoot(TimeSpan.FromSeconds(83));
         var review = Evaluated(tiles);
-        review.AcceptClockCommand.Execute(null);
+        await review.AcceptClockCommand.ExecuteAsync(null);
 
-        review.ResetClockCommand.Execute(null);
+        await review.ResetClockCommand.ExecuteAsync(null);
 
         Assert.False(review.IsInBurst(tiles.Single(t => t.Item.BaseName == "n02")));
         Assert.Null(review.ClockStatusText);
@@ -149,10 +149,10 @@ public class CameraClockReviewTests
     }
 
     [Fact]
-    public void Correction_is_kept_when_the_same_folder_reloads_but_not_for_another()
+    public async Task Correction_is_kept_when_the_same_folder_reloads_but_not_for_another()
     {
         var review = Evaluated(Shoot(TimeSpan.FromSeconds(83)));
-        review.AcceptClockCommand.Execute(null);
+        await review.AcceptClockCommand.ExecuteAsync(null);
 
         var again = Shoot(TimeSpan.FromSeconds(83));
         review.Load(again, sameFolder: true);
@@ -165,6 +165,35 @@ public class CameraClockReviewTests
         review.Evaluate();
         Assert.False(review.IsInBurst(other.Single(t => t.Item.BaseName == "n02")));
         Assert.Null(review.ClockStatusText);
+    }
+
+    [Fact]
+    public async Task Accepted_offset_is_not_offered_again_when_the_reference_camera_changes()
+    {
+        // Aşama 30 incelemesi: Uygula ile Canon'un kareleri taşınınca Nikon referans oluyordu; ham metriklerden aynı fark
+        // ters yönde yeniden öneriliyor, kabul edilirse kameralar 166 sn ayrılıyordu.
+        var review = Evaluated(Shoot(TimeSpan.FromSeconds(83)));
+        await review.AcceptClockCommand.ExecuteAsync(null);
+
+        var fewer = Shoot(TimeSpan.FromSeconds(83))
+            .Where(t => !(t.Item.BaseName[0] == 'c' && int.Parse(t.Item.BaseName[1..], System.Globalization.CultureInfo.InvariantCulture) is var i && i % 2 == 1 && i < 50))
+            .ToList();
+        review.Load(fewer, sameFolder: true);
+        await review.EvaluateInBackgroundAsync();
+
+        Assert.Null(review.ClockSuggestionText);
+        Assert.NotNull(review.ClockStatusText);
+        Assert.True(review.IsInBurst(fewer.Single(t => t.Item.BaseName == "n02")));
+    }
+
+    [Fact]
+    public void Accept_and_undo_run_off_the_ui_thread()
+    {
+        // Aşama 30 incelemesi: büyük çekimde kişi tabanı + saat önerisi arayüz iş parçacığında yeniden hesaplanıyordu.
+        var review = Evaluated(Shoot(TimeSpan.FromSeconds(83)));
+
+        Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(review.AcceptClockCommand);
+        Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(review.ResetClockCommand);
     }
 
     [Fact]

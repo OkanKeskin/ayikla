@@ -168,7 +168,7 @@ public sealed class AnalysisCacheTests : CacheTestBase
     }
 
     [Fact]
-    public async Task Migrates_v1_database_up_to_the_current_schema()
+    public async Task Migrates_v1_database_keeping_photo_rows()
     {
         // Aşama 2'nin bıraktığı v1 veritabanı.
         using (var connection = new SqliteConnection($"Data Source={DatabasePath}"))
@@ -188,8 +188,9 @@ public sealed class AnalysisCacheTests : CacheTestBase
         SqliteConnection.ClearAllPools();
         using var cache = new SqlitePhotoCache(DatabasePath);
 
-        // Aşama 30: meta veri satırları seri numarası okunsun diye bir kez unutulur (dosyaya dokunulmaz).
-        Assert.Null(await cache.TryGetAsync(Stamp(), CancellationToken.None));
+        var photo = await cache.TryGetAsync(Stamp(), CancellationToken.None);
+        Assert.Equal("Canon EOS R6", photo!.Metadata.CameraModel);
+        Assert.True(photo.MetadataStale); // Aşama 30: seri numarası için EXIF yeniden okunacak
         await cache.UpsertAnalysisAsync(Analysis(Stamp()), CancellationToken.None);
         Assert.NotNull(await cache.TryGetAnalysisAsync(Stamp(), CancellationToken.None));
 
@@ -197,7 +198,7 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(6L, version.ExecuteScalar());
+        Assert.Equal(7L, version.ExecuteScalar());
     }
 
     [Fact]
@@ -427,6 +428,6 @@ public sealed class AnalysisCacheTests : CacheTestBase
         check.Open();
         using var version = check.CreateCommand();
         version.CommandText = "PRAGMA user_version";
-        Assert.Equal(6L, version.ExecuteScalar());
+        Assert.Equal(7L, version.ExecuteScalar());
     }
 }

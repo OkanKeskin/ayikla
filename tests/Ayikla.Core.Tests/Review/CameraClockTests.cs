@@ -66,6 +66,41 @@ public class CameraClockTests
 
     public static TheoryData<int> Seeds() => [.. Enumerable.Range(1, 30)];
 
+    /// <summary>
+    /// Tek fotoğrafçı, saatleri aynı iki gövde (Aşama 30 incelemesi): A ile çeker, anların bir kısmında 1–4 kareyi B ile
+    /// <paramref name="minDelay"/>–<paramref name="maxDelay"/> sn sonra çeker. Tek yönlü gecikme bir saat farkı değildir.
+    /// </summary>
+    private static List<PhotoMetrics> SecondBody(int seed, int minDelay, int maxDelay)
+    {
+        var random = new Random(seed);
+        var photos = new List<PhotoMetrics>();
+        var time = new DateTime(2026, 6, 13, 12, 0, 0);
+        for (var i = 0; i < 400; i++)
+        {
+            time = time.AddSeconds(random.Next(15, 120));
+            photos.Add(Shot("A", time, photos.Count));
+            if (random.NextDouble() < 0.35)
+            {
+                var switchAt = time.AddSeconds(random.Next(minDelay, maxDelay + 1));
+                for (var k = random.Next(1, 5); k > 0; k--)
+                {
+                    photos.Add(Shot("B", switchAt, photos.Count));
+                    switchAt = switchAt.AddSeconds(random.NextDouble() * 2);
+                }
+            }
+        }
+
+        return photos;
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Second_body_used_a_few_seconds_later_is_not_a_clock_offset(int seed)
+    {
+        Assert.Empty(CameraClock.Suggest(SecondBody(seed, 3, 12)));
+        Assert.Empty(CameraClock.Suggest(SecondBody(seed, 5, 18)));
+    }
+
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Cameras_shooting_different_moments_get_no_suggestion(int seed)
