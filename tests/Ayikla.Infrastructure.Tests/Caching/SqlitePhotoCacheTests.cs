@@ -31,6 +31,41 @@ public sealed class SqlitePhotoCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Roundtrips_camera_serial()
+    {
+        // Aşama 30: aynı model iki gövde seri numarasıyla ayrılır; önbellekten gelen meta veri de onu taşımalı.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var photo = Full(Stamp()) with { Metadata = Full(Stamp()).Metadata with { CameraSerial = "4712345" } };
+
+        await cache.UpsertAsync(photo, CancellationToken.None);
+
+        Assert.Equal("4712345", (await cache.TryGetAsync(Stamp(), CancellationToken.None))!.Metadata.CameraSerial);
+    }
+
+    [Fact]
+    public async Task Rows_cached_before_serials_are_read_again()
+    {
+        using (var old = new SqlitePhotoCache(DatabasePath))
+        {
+            await old.UpsertAsync(Full(Stamp()), CancellationToken.None);
+        }
+
+        // Şema 5'e geri: seri sütunu olmayan eski önbellek.
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE photos DROP COLUMN camera_serial; PRAGMA user_version = 5;";
+            command.ExecuteNonQuery();
+        }
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var upgraded = new SqlitePhotoCache(DatabasePath);
+
+        Assert.Null(await upgraded.TryGetAsync(Stamp(), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Roundtrips_empty_metadata()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

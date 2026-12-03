@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Caching;
 /// </summary>
 public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 {
-    private const int SchemaVersion = 5;
+    private const int SchemaVersion = 6;
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly int _analysisKey;
@@ -143,7 +143,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT capture_ticks, orientation, camera, iso, exposure, fnumber, focal,
-                   preview_width, preview_height, preview_source, error
+                   preview_width, preview_height, preview_source, error, camera_serial
             FROM photos WHERE path = $path AND size = $size AND mtime_ticks = $mtime
             """;
         command.Parameters.AddWithValue("$path", stamp.Path);
@@ -163,7 +163,8 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             Iso: reader.IsDBNull(3) ? null : reader.GetInt32(3),
             ExposureSeconds: reader.IsDBNull(4) ? null : reader.GetDouble(4),
             FNumber: reader.IsDBNull(5) ? null : reader.GetDouble(5),
-            FocalLengthMm: reader.IsDBNull(6) ? null : reader.GetDouble(6));
+            FocalLengthMm: reader.IsDBNull(6) ? null : reader.GetDouble(6),
+            CameraSerial: reader.IsDBNull(11) ? null : reader.GetString(11));
 
         return new CachedPhoto(
             stamp,
@@ -190,15 +191,15 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 INSERT INTO photos (path, size, mtime_ticks, capture_ticks, orientation, camera, iso, exposure, fnumber, focal,
-                                    preview_width, preview_height, preview_source, error)
+                                    preview_width, preview_height, preview_source, error, camera_serial)
                 VALUES ($path, $size, $mtime, $capture, $orientation, $camera, $iso, $exposure, $fnumber, $focal,
-                        $pw, $ph, $source, $error)
+                        $pw, $ph, $source, $error, $serial)
                 ON CONFLICT(path) DO UPDATE SET
                     size = excluded.size, mtime_ticks = excluded.mtime_ticks, capture_ticks = excluded.capture_ticks,
                     orientation = excluded.orientation, camera = excluded.camera, iso = excluded.iso,
                     exposure = excluded.exposure, fnumber = excluded.fnumber, focal = excluded.focal,
                     preview_width = excluded.preview_width, preview_height = excluded.preview_height,
-                    preview_source = excluded.preview_source, error = excluded.error
+                    preview_source = excluded.preview_source, error = excluded.error, camera_serial = excluded.camera_serial
                 """;
             var m = photo.Metadata;
             command.Parameters.AddWithValue("$path", photo.Stamp.Path);
@@ -215,6 +216,7 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
             command.Parameters.AddWithValue("$ph", photo.PreviewHeight);
             command.Parameters.AddWithValue("$source", photo.PreviewSource is { } s ? (int)s : DBNull.Value);
             command.Parameters.AddWithValue("$error", (object?)photo.Error ?? DBNull.Value);
+            command.Parameters.AddWithValue("$serial", (object?)m.CameraSerial ?? DBNull.Value);
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -586,5 +588,9 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
 
         // Aşama 23: kameranın odak noktası ve oradaki keskinlik (JSON). Eski satırlar AnalysisVersion farkıyla yeniden hesaplanır.
         (5, "ALTER TABLE analysis ADD COLUMN focus TEXT NULL;"),
+
+        // Aşama 30: gövde seri numarası (iki kameranın saat farkı). Eski meta veri satırları bir kez unutulur ki seri numarası
+        // okunsun (yalnız önbellek satırı; dosyaya dokunulmaz).
+        (6, "ALTER TABLE photos ADD COLUMN camera_serial TEXT NULL; DELETE FROM photos;"),
     ];
 }

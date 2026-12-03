@@ -72,7 +72,10 @@ public sealed class MetadataReader : IMetadataReader
             ExposureSeconds: Rational(shot, ExifDirectoryBase.TagExposureTime),
             FNumber: Rational(shot, ExifDirectoryBase.TagFNumber),
             FocalLengthMm: Rational(shot, ExifDirectoryBase.TagFocalLength),
-            Focus: FocusPointParser.Read(directories));
+            Focus: FocusPointParser.Read(directories),
+            CameraSerial: NullIfBlank(directories.OfType<ExifSubIfdDirectory>()
+                .Select(d => d.GetString(ExifDirectoryBase.TagBodySerialNumber))
+                .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))));
     }
 
     private static DateTime? ParseExifDate(string? value) =>
