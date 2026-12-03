@@ -112,7 +112,8 @@ public sealed class ThresholdEngine : IThresholdEngine
             }
         }
 
-        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList());
+        var closed = eyes.Keys.ToHashSet();
+        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList(), SceneGrouper.Group(batch, closed, bursts));
     }
 
     private static void AddSimilar(IReadOnlyList<PhotoMetrics> batch, BurstGroup burst, List<Finding>?[] findings)

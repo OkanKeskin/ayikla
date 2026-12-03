@@ -241,6 +241,12 @@ public class KeyboardTests
 
         Press(main, Key.NumPad1, KeyModifiers.Alt);
         Assert.Equal("Tümü", main.Review.SelectedFilter.Label);
+
+        Press(main, Key.D9, KeyModifiers.Alt); // Aşama 31
+        Assert.Equal("Her andan en iyisi", main.Review.SelectedFilter.Label);
+        Press(main, Key.NumPad1, KeyModifiers.Alt);
+        Press(main, Key.NumPad9, KeyModifiers.Alt);
+        Assert.Equal("Her andan en iyisi", main.Review.SelectedFilter.Label);
     }
 
     [Fact]

@@ -384,6 +384,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             new FilterOptionViewModel("Benzer", Icon("IconLayers"), CullReason.Similar),
             new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isRecommendedFilter: true),
             new FilterOptionViewModel("Önemli kişiler", Icon("IconUsers"), null, isPeopleFilter: true),
+            new FilterOptionViewModel("Her andan en iyisi", Icon("IconClock"), null, isSceneFilter: true),
         ];
 
         _selectedFilter = Filters[0];
@@ -395,10 +396,15 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Seri karşılaştırma görünümü.</summary>
     public CompareViewModel Compare { get; } = new();
 
-    /// <summary>Kare bir seri grubundaysa karşılaştırmayı açar (üyeler zaman sırasıyla); değilse false.</summary>
+    /// <summary>
+    /// Kare bir seri grubundaysa seriyi, değilse (Aşama 31) birden çok kareli sahnesini karşılaştırır (üyeler zaman
+    /// sırasıyla; önerilen: serinin önerileni ya da sahnenin en iyisi); ikisi de yoksa false.
+    /// </summary>
     public bool OpenCompare(PhotoTileViewModel tile)
     {
-        if (_session.BurstOf(tile.Item.PrimaryPath) is not { } paths)
+        var path = tile.Item.PrimaryPath;
+        var burst = _session.BurstOf(path);
+        if ((burst ?? _session.SceneOf(path)) is not { } paths)
         {
             return false;
         }
@@ -406,10 +412,10 @@ public sealed partial class ReviewViewModel : ObservableObject
         var items = paths
             .Select(p => _tilesByPath.GetValueOrDefault(p))
             .OfType<PhotoTileViewModel>()
-            .Select(t => new CompareItem(this, t, _session.IsRecommended(t.Item.PrimaryPath)))
+            .Select(t => new CompareItem(this, t, burst is not null ? _session.IsRecommended(t.Item.PrimaryPath) : _session.IsSceneBest(t.Item.PrimaryPath)))
             .ToList();
         Select(tile);
-        Compare.Show(items);
+        Compare.Show(items, isScene: burst is null);
         return true;
     }
 
@@ -594,7 +600,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     private PhotoTileViewModel? VisibleSelection =>
         _selected is { } tile && IndexOf(VisibleTiles, tile) >= 0 ? tile : null;
 
-    /// <summary>Alt+1–8: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler).</summary>
+    /// <summary>Alt+1–9: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler, 9 = Her andan en iyisi).</summary>
     public void SelectFilterAt(int index)
     {
         if (index >= 0 && index < Filters.Count)
@@ -809,6 +815,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             {
                 { IsAvailable: false } => null,
                 { IsRecommendedFilter: true } => IsEvaluated ? _session.RecommendedCount : null,
+                { IsSceneFilter: true } => IsEvaluated ? _session.SceneBestCount : null,
                 { IsPeopleFilter: true } => _focus.Count == 0 ? null : _tiles.Count(ShowsImportantPerson),
                 { Reason: CullReason.Similar } when !SimilarEnabled => null,
                 { Reason: null } => _tiles.Count,
@@ -1032,6 +1039,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         }
 
         var visible = SelectedFilter.IsRecommendedFilter ? _tiles.Where(t => t.IsRecommended).ToList()
+            : SelectedFilter.IsSceneFilter ? _tiles.Where(t => _session.IsSceneBest(t.Item.PrimaryPath)).ToList()
             : SelectedFilter.IsPeopleFilter ? _tiles.Where(ShowsImportantPerson).ToList()
             : _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == SelectedFilter.Reason) == true).ToList();
         if (!visible.SequenceEqual(VisibleTiles))

@@ -17,11 +17,15 @@ public sealed partial class CompareViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<CompareItem> _items = [];
 
-    public string Title => $"Seri karşılaştırma · {Items.Count} kare";
+    private bool _isScene;
 
-    internal void Show(IReadOnlyList<CompareItem> items)
+    public string Title => $"{(_isScene ? "Sahne" : "Seri")} karşılaştırma · {Items.Count} kare";
+
+    /// <param name="isScene">Seri değil, anın (sahnenin) kareleri (Aşama 31).</param>
+    internal void Show(IReadOnlyList<CompareItem> items, bool isScene = false)
     {
         Hide();
+        _isScene = isScene;
         Items = items;
         foreach (var item in items)
         {
