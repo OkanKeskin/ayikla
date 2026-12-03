@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -19,7 +19,8 @@ public sealed partial class CompareViewModel : ObservableObject
 
     private bool _isScene;
 
-    public string Title => $"{(_isScene ? "Sahne" : "Seri")} karşılaştırma · {Items.Count} kare";
+    public string Title => L.T($"{(_isScene ? "Sahne" : "Seri")} karşılaştırma · {Items.Count} kare",
+        $"{(_isScene ? "Moment" : "Burst")} comparison · {Items.Count} {(Items.Count == 1 ? "photo" : "photos")}");
 
     /// <param name="isScene">Seri değil, anın (sahnenin) kareleri (Aşama 31).</param>
     internal void Show(IReadOnlyList<CompareItem> items, bool isScene = false)
@@ -54,7 +55,6 @@ public sealed partial class CompareViewModel : ObservableObject
 /// <summary>Karşılaştırmadaki bir kare: ad, keskinlik, göz açıklığı ve Tut / Ele.</summary>
 public sealed partial class CompareItem
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private readonly ReviewViewModel _owner;
 
     public CompareItem(ReviewViewModel owner, PhotoTileViewModel tile, bool isRecommended)
@@ -64,12 +64,13 @@ public sealed partial class CompareItem
         IsRecommended = isRecommended;
 
         var frame = tile.Analysis?.Frame;
-        SharpnessText = frame is null ? string.Empty : $"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)}";
+        SharpnessText = frame is null ? string.Empty : L.T($"Keskinlik {frame.Sharpness.Score.ToString("N0", L.Culture)}", $"Sharpness {frame.Sharpness.Score.ToString("N0", L.Culture)}");
 
         var openness = frame?.Faces.Where(f => f.Eyes is not null).Select(f => f.Eyes!.Openness).DefaultIfEmpty(double.NaN).Min() ?? double.NaN;
         EyeText = double.IsNaN(openness)
             ? null
-            : $"Göz {openness.ToString("0.00", Turkish)}{(tile.IsClosedEyes ? " (olası kapalı)" : string.Empty)}";
+            : L.T($"Göz {openness.ToString("0.00", L.Culture)}{(tile.IsClosedEyes ? " (olası kapalı)" : string.Empty)}",
+                $"Eyes {openness.ToString("0.00", L.Culture)}{(tile.IsClosedEyes ? " (possibly closed)" : string.Empty)}");
     }
 
     public PhotoTileViewModel Tile { get; }

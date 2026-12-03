@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
@@ -62,7 +63,7 @@ public sealed class CacheMaintenance(
         {
             // Küçük resimler zaten çöpe gitti: temizlik "başarısız" sayılmaz, kayıt hatası uyarı olur (Aşama 22).
             log.Warn("Önbellek kayıtları temizlenemedi.", ex);
-            var recordWarning = $"Analiz kayıtları temizlenemedi: {ex.Message}";
+            var recordWarning = L.T($"Analiz kayıtları temizlenemedi: {ex.Message}", $"Could not clear analysis records: {ex.Message}");
             warning = warning is null ? recordWarning : $"{warning} {recordWarning}";
         }
 
@@ -89,7 +90,7 @@ public sealed class CacheMaintenance(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.Warn("Küçük resim önbelleğinin boyutu okunamadı.", ex);
-            return (0, $"Küçük resim önbelleğinin boyutu okunamadı ({ex.Message}); küçük resimler gönderilmedi.");
+            return (0, L.T($"Küçük resim önbelleğinin boyutu okunamadı ({ex.Message}); küçük resimler gönderilmedi.", $"Could not read the thumbnail cache size ({ex.Message}); thumbnails were not sent."));
         }
 
         if (refuseForRoom?.Invoke(_thumbnails, size) is { } refusal)
@@ -102,7 +103,7 @@ public sealed class CacheMaintenance(
             var setAside = await SetAsideAsync(ct).ConfigureAwait(false);
             if (setAside is null)
             {
-                return (0, "Küçük resimler şu an kullanımda; birazdan yeniden deneyin.");
+                return (0, L.T("Küçük resimler şu an kullanımda; birazdan yeniden deneyin.", "Thumbnails are in use right now; try again in a moment."));
             }
 
             KeepOpenFolder(setAside, keepPhotos);
@@ -122,7 +123,7 @@ public sealed class CacheMaintenance(
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 log.Warn($"{folder}: eski küçük resimler çöp kutusuna gönderilemedi.", ex);
-                warning = $"Eski küçük resimler çöp kutusuna gönderilemedi ({ex.Message}). {folder} klasörü elle kaldırılabilir; sonraki temizlikte yeniden denenir.";
+                warning = L.T($"Eski küçük resimler çöp kutusuna gönderilemedi ({ex.Message}). {folder} klasörü elle kaldırılabilir; sonraki temizlikte yeniden denenir.", $"Old thumbnails could not be sent to the Recycle Bin ({ex.Message}). The {folder} folder can be removed by hand; it will be retried on the next cleanup.");
             }
         }
 

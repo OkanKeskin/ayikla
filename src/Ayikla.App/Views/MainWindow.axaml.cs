@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -66,8 +67,8 @@ public partial class MainWindow : Window
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Cache.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
-            vm.Actions.Report = (summary, lines) => new ReportDialog("İşlem sonucu", summary, lines).ShowDialog(this);
-            vm.Import.Report = (summary, lines) => new ReportDialog("İçe aktarma sonucu", summary, lines).ShowDialog(this);
+            vm.Actions.Report = (summary, lines) => new ReportDialog(L.T("İşlem sonucu", "Operation result"), summary, lines).ShowDialog(this);
+            vm.Import.Report = (summary, lines) => new ReportDialog(L.T("İçe aktarma sonucu", "Import result"), summary, lines).ShowDialog(this);
         }
     }
 
@@ -77,7 +78,7 @@ public partial class MainWindow : Window
         if (ViewModel is { IsFileOperationRunning: true } vm)
         {
             e.Cancel = true;
-            vm.StatusText = "Dosya işlemi sürüyor; bitince kapatılabilir (içe aktarma Durdur ile kesilebilir).";
+            vm.StatusText = L.T("Dosya işlemi sürüyor; bitince kapatılabilir (içe aktarma Durdur ile kesilebilir).", "A file operation is in progress; you can close the app when it finishes (an import can be interrupted with Stop).");
         }
 
         base.OnClosing(e);
@@ -88,7 +89,7 @@ public partial class MainWindow : Window
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             AllowMultiple = true,
-            Title = "Fotoğraf klasörü seç",
+            Title = L.T("Fotoğraf klasörü seç", "Choose photo folder"),
         });
 
         return LocalPaths(folders);
@@ -99,7 +100,7 @@ public partial class MainWindow : Window
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             AllowMultiple = false,
-            Title = "İçe aktarma hedef klasörü",
+            Title = L.T("İçe aktarma hedef klasörü", "Import destination folder"),
         });
 
         return LocalPaths(folders).FirstOrDefault();

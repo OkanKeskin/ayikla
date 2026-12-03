@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Ayikla.App.Views.ReportDialog"
-        Title="İşlem sonucu"
+        Title="{l:T ReportTitle}"
         Width="560"
         SizeToContent="Height"
         MaxHeight="640"
@@ -11,7 +12,7 @@
 
   <!-- Başarısız dosyalar kullanıcıya listelenir (yalnız günlükte kalmaz) -->
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24" RowSpacing="12">
-    <TextBlock x:Name="Heading" Text="İşlem sonucu" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock x:Name="Heading" Text="{l:T ReportTitle}" FontSize="16" FontWeight="SemiBold" />
     <TextBlock x:Name="Summary" Grid.Row="1" TextWrapping="Wrap" />
     <Border Grid.Row="2"
             Background="{StaticResource SurfaceBrush}"
@@ -28,6 +29,6 @@
         </ItemsControl>
       </ScrollViewer>
     </Border>
-    <Button x:Name="Ok" Grid.Row="3" Classes="accent" Content="Tamam" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
+    <Button x:Name="Ok" Grid.Row="3" Classes="accent" Content="{l:T Ok}" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
   </Grid>
 </Window>

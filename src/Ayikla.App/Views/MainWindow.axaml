@@ -6,7 +6,7 @@
         xmlns:views="using:Ayikla.App.Views"
         x:Class="Ayikla.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Ayıkla"
+        Title="{l:T AppTitle}"
         Icon="/Assets/ayikla.ico"
         Width="1280" Height="800"
         MinWidth="960" MinHeight="600"
@@ -24,7 +24,7 @@
             BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,8,0">
         <TextBlock Grid.Column="0"
-                   Text="Ayıkla"
+                   Text="{l:T AppTitle}"
                    FontSize="15"
                    FontWeight="SemiBold"
                    VerticalAlignment="Center" />
@@ -47,12 +47,12 @@
                        Maximum="{Binding AnalysisTotal}"
                        Value="{Binding AnalysisCompleted}"
                        IsVisible="{Binding IsAnalyzing}"
-                       ToolTip.Tip="Analiz"
+                       ToolTip.Tip="{l:T MainAnalysis}"
                        VerticalAlignment="Center" />
           <Button Classes="icon"
                   Command="{Binding StopAnalysisCommand}"
                   IsVisible="{Binding IsAnalyzing}"
-                  ToolTip.Tip="Analizi durdur (Esc)">
+                  ToolTip.Tip="{l:T MainStopAnalysis}">
             <c:LucideIcon Data="{StaticResource IconStop}" Width="16" Height="16" />
           </Button>
         </StackPanel>
@@ -63,35 +63,35 @@
                   Maximum="{x:Static vm:MainWindowViewModel.MaxTileSize}"
                   Value="{Binding TileSize}"
                   IsVisible="{Binding HasItems}"
-                  ToolTip.Tip="Küçük resim boyutu"
+                  ToolTip.Tip="{l:T MainThumbnailSize}"
                   VerticalAlignment="Center"
                   Margin="0,0,12,0" />
           <Button Command="{Binding ChoosePeopleCommand}" IsVisible="{Binding HasItems}"
-                  ToolTip.Tip="Önemli kişilere odaklan: kişileri seç / değiştir" AutomationProperties.Name="Kişiler" Margin="0,0,4,0">
+                  ToolTip.Tip="{l:T MainPeopleTip}" AutomationProperties.Name="{l:T MainPeople}" Margin="0,0,4,0">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconUsers}" />
-              <TextBlock Text="Kişiler" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T MainPeople}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Classes="icon" Command="{Binding OpenLoupeForSelectionCommand}" IsVisible="{Binding HasItems}"
-                  ToolTip.Tip="Büyük önizleme (Enter, çift tık)" AutomationProperties.Name="Büyük önizleme">
+                  ToolTip.Tip="{l:T MainLoupeTip}" AutomationProperties.Name="{l:T Loupe}">
             <c:LucideIcon Data="{StaticResource IconMaximize}" Width="18" Height="18" />
           </Button>
           <Button Command="{Binding Actions.UndoCommand}"
-                  ToolTip.Tip="Son işlemi geri al (Ctrl+Z)"
-                  AutomationProperties.Name="Son işlemi geri al">
+                  ToolTip.Tip="{l:T MainUndoTip}"
+                  AutomationProperties.Name="{l:T MainUndoName}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconUndo}" />
-              <TextBlock Text="Geri al" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T Undo}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Command="{Binding ImportCommand}" ToolTip.Tip="Klasör seç (Ctrl+O)">
+          <Button Command="{Binding ImportCommand}" ToolTip.Tip="{l:T MainChooseFolderTip}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconImport}" />
-              <TextBlock Text="İçe aktar" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T Import}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button x:Name="SettingsButton" Classes="icon" ToolTip.Tip="Ayarlar (Ctrl+,)" AutomationProperties.Name="Ayarlar">
+          <Button x:Name="SettingsButton" Classes="icon" ToolTip.Tip="{l:T MainSettingsTip}" AutomationProperties.Name="{l:T Settings}">
             <c:LucideIcon Data="{StaticResource IconSettings}" Width="18" Height="18" />
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight" Opened="OnSettingsOpened">
@@ -123,7 +123,7 @@
 
       <!-- Açılış ekranı (Aşama 15): iş akışı kartları ve sürükle-bırak alanı -->
       <StackPanel IsVisible="{Binding ShowStart}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
-      <TextBlock Classes="title" Text="Ne yapmak istiyorsunuz?" HorizontalAlignment="Center" />
+      <TextBlock Classes="title" Text="{l:T MainWhatToDo}" HorizontalAlignment="Center" />
       <ItemsControl ItemsSource="{Binding WorkflowCards}" HorizontalAlignment="Center">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -167,16 +167,16 @@
                         HorizontalAlignment="Center"
                         Foreground="{StaticResource SecondaryTextBrush}" />
           <TextBlock Classes="title"
-                     Text="SD kart klasörünü veya fotoğrafları buraya sürükle"
+                     Text="{l:T MainDropHint}"
                      HorizontalAlignment="Center" />
           <TextBlock Classes="secondary"
-                     Text="RAW (CR2, CR3, NEF, ARW, RAF, ORF, RW2, DNG, PEF), JPEG, HEIC / HEIF ve PNG desteklenir"
+                     Text="{l:T MainSupportedFormats}"
                      HorizontalAlignment="Center"
                      TextAlignment="Center"
                      TextWrapping="Wrap"
                      MaxWidth="500" />
           <Button Classes="accent"
-                  Content="Klasör seç…"
+                  Content="{l:T MainChooseFolderEllipsis}"
                   Command="{Binding ImportCommand}"
                   HorizontalAlignment="Center"
                   Margin="0,8,0,0" />
@@ -212,7 +212,7 @@
                         HorizontalAlignment="Center"
                         Foreground="{StaticResource AccentBrush}" />
           <TextBlock Classes="title"
-                     Text="Yeni klasörü bırakın, mevcut liste yenilenecek"
+                     Text="{l:T MainDropReload}"
                      HorizontalAlignment="Center" />
         </StackPanel>
       </Border>

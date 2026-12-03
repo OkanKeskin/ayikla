@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Runtime.InteropServices;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
@@ -87,14 +88,14 @@ public sealed class SqlitePhotoCache : IPhotoCache, IAnalysisCache, IDisposable
                 SetAsidePath = SetAside(_databasePath);
                 _connectionString = ConnectionString(_databasePath);
                 Migrate();
-                message = $"Önbellek bozuktu, kenara ayrıldı ve yeniden oluşturuldu: {SetAsidePath}";
+                message = L.T($"Önbellek bozuktu, kenara ayrıldı ve yeniden oluşturuldu: {SetAsidePath}", $"The cache was corrupt; it was set aside and rebuilt: {SetAsidePath}");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
             {
                 TemporaryPath = Path.Combine(Path.GetTempPath(), $"ayikla-cache-{Guid.NewGuid():N}.db");
                 _connectionString = ConnectionString(TemporaryPath);
                 Migrate();
-                message = $"Önbellek bozuk ve kenara ayrılamadı ({ex.Message}); bu oturumda geçici önbellek kullanılıyor: {TemporaryPath}";
+                message = L.T($"Önbellek bozuk ve kenara ayrılamadı ({ex.Message}); bu oturumda geçici önbellek kullanılıyor: {TemporaryPath}", $"The cache is corrupt and could not be set aside ({ex.Message}); using a temporary cache for this session: {TemporaryPath}");
             }
 
             Recovered?.Invoke(message);

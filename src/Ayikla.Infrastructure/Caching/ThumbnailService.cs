@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using Ayikla.Core;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
@@ -24,8 +25,8 @@ public sealed class ThumbnailService(
     int maxParallel = 4,
     int longEdge = 320) : IThumbnailService
 {
-    public const string PreviewFailedMessage = "Önizleme alınamadı";
-    public const string FileMissingMessage = "Dosya okunamadı";
+    public static string PreviewFailedMessage => L.T("Önizleme alınamadı", "Preview could not be read");
+    public static string FileMissingMessage => L.T("Dosya okunamadı", "File could not be read");
 
     private readonly object _gate = new();
     private readonly List<Job> _pending = [];

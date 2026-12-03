@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Ayikla.App.Views.ConfirmDialog"
-        Title="Onayla"
+        Title="{l:T ConfirmTitle}"
         Width="480"
         SizeToContent="Height"
         CanResize="False"
@@ -10,11 +11,11 @@
 
   <!-- İşlem öncesi özet onay (Bölüm 8.3): varsayılan düğme "Vazgeç" -->
   <StackPanel Margin="24" Spacing="20">
-    <TextBlock Text="Onayla" FontSize="16" FontWeight="SemiBold" />
+    <TextBlock Text="{l:T ConfirmTitle}" FontSize="16" FontWeight="SemiBold" />
     <TextBlock x:Name="Body" TextWrapping="Wrap" FontSize="14" />
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-      <Button x:Name="Cancel" Content="Vazgeç" IsDefault="True" IsCancel="True" />
-      <Button x:Name="Proceed" Classes="accent" Content="Devam et" />
+      <Button x:Name="Cancel" Content="{l:T Cancel}" IsDefault="True" IsCancel="True" />
+      <Button x:Name="Proceed" Classes="accent" Content="{l:T ConfirmContinue}" />
     </StackPanel>
   </StackPanel>
 </Window>

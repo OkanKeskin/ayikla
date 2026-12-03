@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -29,7 +30,7 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
         reason = string.Empty;
         if (ReadDword(Registry.CurrentUser, Policies, "NoRecycleFiles") == 1 || ReadDword(Registry.LocalMachine, Policies, "NoRecycleFiles") == 1)
         {
-            reason = "Çöp kutusu bu bilgisayarda ilkeyle kapatılmış; dosya gönderilmedi.";
+            reason = L.T("Çöp kutusu bu bilgisayarda ilkeyle kapatılmış; dosya gönderilmedi.", "The Recycle Bin is disabled by policy on this computer; file not sent.");
             return false;
         }
 
@@ -39,7 +40,7 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
         var nuke = (key is null ? null : ReadDword(Registry.CurrentUser, key, "NukeOnDelete")) ?? ReadDword(Registry.CurrentUser, BitBucket, "NukeOnDelete");
         if (nuke == 1)
         {
-            reason = "Bu sürücüde çöp kutusu kapalı (dosyalar hemen silinir); dosya gönderilmedi.";
+            reason = L.T("Bu sürücüde çöp kutusu kapalı (dosyalar hemen silinir); dosya gönderilmedi.", "The Recycle Bin is turned off on this drive (files are deleted immediately); file not sent.");
             return false;
         }
 
@@ -48,7 +49,7 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
         var capacity = capacityMb is > 0 ? capacityMb.Value * 1048576L : DefaultCapacity(fullPath);
         if (length > capacity)
         {
-            reason = "Dosya çöp kutusu kapasitesinden büyük; Windows onu kalıcı silerdi, gönderilmedi.";
+            reason = L.T("Dosya çöp kutusu kapasitesinden büyük; Windows onu kalıcı silerdi, gönderilmedi.", "The file is larger than the Recycle Bin capacity; Windows would delete it permanently, so it was not sent.");
             return false;
         }
 
@@ -78,12 +79,12 @@ public sealed class WindowsRecycleBinPolicy : IRecycleBinPolicy
     {
         if (capacity <= 0 || used is not { } taken)
         {
-            return "Çöp kutusunda ne kadar yer olduğu okunamadı; küçük resimler gönderilmedi.";
+            return L.T("Çöp kutusunda ne kadar yer olduğu okunamadı; küçük resimler gönderilmedi.", "Could not read how much space the Recycle Bin has; thumbnails were not sent.");
         }
 
         var headroom = Math.Max(capacity / 4, 1L << 30);
         return length > capacity - taken - headroom
-            ? "Çöp kutusunda yeterli yer yok: gönderilirse çöpteki eski dosyalar kalıcı silinebilirdi. Önce çöp kutusunu gözden geçirin."
+            ? L.T("Çöp kutusunda yeterli yer yok: gönderilirse çöpteki eski dosyalar kalıcı silinebilirdi. Önce çöp kutusunu gözden geçirin.", "Not enough room in the Recycle Bin: sending would let older files in it be deleted permanently. Review the Recycle Bin first.")
             : null;
     }
 

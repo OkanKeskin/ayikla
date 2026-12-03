@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -11,7 +12,7 @@
 
       <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
         <c:LucideIcon Data="{StaticResource IconUsers}" Width="22" Height="22" Foreground="{StaticResource AccentBrush}" />
-        <TextBlock Classes="title" Text="Önemli kişileri seçin" VerticalAlignment="Center" />
+        <TextBlock Classes="title" Text="{l:T PeopleTitle}" VerticalAlignment="Center" />
       </StackPanel>
 
       <TextBlock Grid.Row="1" Classes="secondary" Text="{Binding Hint}" TextWrapping="Wrap" Margin="0,8,0,16" MaxWidth="900"
@@ -44,8 +45,8 @@
                     </Panel>
                   </ToggleButton>
                   <TextBlock Classes="secondary" FontSize="12" Text="{Binding CountText}" />
-                  <TextBox Text="{Binding Name}" Watermark="Ad (ör. Gelin)" IsEnabled="{Binding IsSelected}"
-                           AutomationProperties.Name="Kişinin adı" />
+                  <TextBox Text="{Binding Name}" Watermark="{l:T PeopleNamePlaceholder}" IsEnabled="{Binding IsSelected}"
+                           AutomationProperties.Name="{l:T PeopleNameLabel}" />
                 </StackPanel>
               </Border>
             </DataTemplate>
@@ -54,8 +55,8 @@
       </ScrollViewer>
 
       <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,12,0,0">
-        <Button Content="Kişi seçmeden devam" Command="{Binding SkipCommand}" ToolTip.Tip="Tüm kişiler değerlendirilir (Esc)" />
-        <Button Classes="accent" Content="Devam" Command="{Binding ContinueCommand}" />
+        <Button Content="{l:T PeopleSkip}" Command="{Binding SkipCommand}" ToolTip.Tip="{l:T PeopleSkipTip}" />
+        <Button Classes="accent" Content="{l:T PeopleContinue}" Command="{Binding ContinueCommand}" />
       </StackPanel>
     </Grid>
   </Border>

@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -14,13 +15,13 @@
         <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center">
           <Border Classes="chip reject" IsVisible="{Binding Tile.IsRejected, FallbackValue=False}">
-            <TextBlock Text="Elenecek" />
+            <TextBlock Text="{l:T ToReject}" />
           </Border>
           <Border Classes="chip keep" IsVisible="{Binding Tile.IsKept, FallbackValue=False}">
-            <TextBlock Text="Tutulacak" />
+            <TextBlock Text="{l:T ToKeep}" />
           </Border>
           <Border Classes="chip recommended" IsVisible="{Binding Tile.IsRecommended, FallbackValue=False}">
-            <TextBlock Text="⭐ Önerilen" />
+            <TextBlock Text="{l:T LoupeRecommendedBadge}" />
           </Border>
           <!-- Yıldız ve renk (Aşama 29) -->
           <TextBlock Text="{Binding Tile.StarsText, FallbackValue=''}" Foreground="{StaticResource WarningBrush}"
@@ -33,13 +34,13 @@
         </StackPanel>
         <TextBlock Grid.Column="2" Classes="secondary" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0"
-                   Text="P tut · X ele · U kaldır · 1–5 yıldız · 6–9 renk · ← → gezin · Space %100 · F odak haritası · Esc kapat" />
+                   Text="{l:T LoupeShortcuts}" />
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
-          <ToggleButton IsChecked="{Binding IsZoomed}" Content="%100" ToolTip.Tip="%100 yakınlaştır (Space)"
-                        AutomationProperties.Name="Yüzde yüz yakınlaştır" />
-          <ToggleButton IsChecked="{Binding ShowFocusMap}" Content="Odak haritası" ToolTip.Tip="Odak haritası (F)"
-                        AutomationProperties.Name="Odak haritası" />
-          <Button Classes="icon" Click="OnCloseClick" ToolTip.Tip="Kapat (Esc)" AutomationProperties.Name="Büyük önizlemeyi kapat">
+          <ToggleButton IsChecked="{Binding IsZoomed}" Content="{l:T LoupeZoom100}" ToolTip.Tip="{l:T LoupeZoom100Tip}"
+                        AutomationProperties.Name="{l:T LoupeZoom100Name}" />
+          <ToggleButton IsChecked="{Binding ShowFocusMap}" Content="{l:T FocusMap}" ToolTip.Tip="{l:T LoupeFocusMapTip}"
+                        AutomationProperties.Name="{l:T FocusMap}" />
+          <Button Classes="icon" Click="OnCloseClick" ToolTip.Tip="{l:T CloseEsc}" AutomationProperties.Name="{l:T LoupeClose}">
             <c:LucideIcon Data="{StaticResource IconX}" Width="18" Height="18" />
           </Button>
         </StackPanel>
@@ -124,10 +125,10 @@
                      Fill="#66EDEDED" Stroke="#B3EDEDED" StrokeThickness="1" />
             <TextBlock Text="{Binding ExifText}" FontSize="12" MaxWidth="256" TextWrapping="Wrap"
                        IsVisible="{Binding ExifText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Classes="secondary" FontSize="11" Text="Odak haritası: kırmızı en keskin, mavi en bulanık bölge"
+            <TextBlock Classes="secondary" FontSize="11" Text="{l:T LoupeFocusMapLegend}"
                        IsVisible="{Binding ShowFocusMap}" MaxWidth="256" TextWrapping="Wrap" />
             <TextBlock Classes="secondary" FontSize="11" MaxWidth="256" TextWrapping="Wrap"
-                       Text="Mavi çerçeve: kameranın odaklandığı yer (kesik çizgi: yaklaşık)"
+                       Text="{l:T LoupeAfPointLegend}"
                        IsVisible="{Binding CameraFocus, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
         </Border>

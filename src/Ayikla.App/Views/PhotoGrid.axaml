@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -31,19 +32,19 @@
                                 Margin="4"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Bottom">
-                      <Border Classes="issue" IsVisible="{Binding IsBlurry}" ToolTip.Tip="Bulanık">
+                      <Border Classes="issue" IsVisible="{Binding IsBlurry}" ToolTip.Tip="{l:T ReasonBlurry}">
                         <c:LucideIcon Data="{StaticResource IconFocus}" />
                       </Border>
-                      <Border Classes="issue" IsVisible="{Binding IsDark}" ToolTip.Tip="Karanlık">
+                      <Border Classes="issue" IsVisible="{Binding IsDark}" ToolTip.Tip="{l:T ReasonDark}">
                         <c:LucideIcon Data="{StaticResource IconMoon}" />
                       </Border>
-                      <Border Classes="issue" IsVisible="{Binding IsBright}" ToolTip.Tip="Patlak">
+                      <Border Classes="issue" IsVisible="{Binding IsBright}" ToolTip.Tip="{l:T ReasonOverexposed}">
                         <c:LucideIcon Data="{StaticResource IconSun}" />
                       </Border>
-                      <Border Classes="issue" IsVisible="{Binding IsClosedEyes}" ToolTip.Tip="Göz kapalı (olası)">
+                      <Border Classes="issue" IsVisible="{Binding IsClosedEyes}" ToolTip.Tip="{l:T ReasonEyesClosed}">
                         <c:LucideIcon Data="{StaticResource IconEye}" />
                       </Border>
-                      <Border Classes="issue similar" IsVisible="{Binding IsSimilar}" ToolTip.Tip="Benzer kare">
+                      <Border Classes="issue similar" IsVisible="{Binding IsSimilar}" ToolTip.Tip="{l:T ReasonSimilar}">
                         <c:LucideIcon Data="{StaticResource IconLayers}" />
                       </Border>
                     </StackPanel>
@@ -54,16 +55,16 @@
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
                             IsVisible="{Binding IsRecommended}"
-                            ToolTip.Tip="Önerilen (serinin en iyi karesi)">
+                            ToolTip.Tip="{l:T GridRecommendedTip}">
                       <c:LucideIcon Data="{StaticResource IconStar}" />
                     </Border>
 
                     <!-- Kullanıcı kararı: sağ alt köşe -->
                     <Panel Margin="4" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                      <Border Classes="issue reject" IsVisible="{Binding IsRejected}" ToolTip.Tip="Elenecek">
+                      <Border Classes="issue reject" IsVisible="{Binding IsRejected}" ToolTip.Tip="{l:T ToReject}">
                         <c:LucideIcon Data="{StaticResource IconX}" />
                       </Border>
-                      <Border Classes="issue keep" IsVisible="{Binding IsKept}" ToolTip.Tip="Tutulacak">
+                      <Border Classes="issue keep" IsVisible="{Binding IsKept}" ToolTip.Tip="{l:T ToKeep}">
                         <c:LucideIcon Data="{StaticResource IconCheck}" />
                       </Border>
                     </Panel>
@@ -94,7 +95,7 @@
                              Foreground="{StaticResource WarningBrush}"
                              Margin="4,0,0,0"
                              VerticalAlignment="Center"
-                             ToolTip.Tip="Yıldız (0–5 tuşları)" />
+                             ToolTip.Tip="{l:T GridStarName}" />
                   <Ellipse Grid.Column="2"
                            Width="9" Height="9"
                            Margin="5,0,0,0"

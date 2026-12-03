@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Xml;
 using System.Xml.Linq;
 using Ayikla.Core.Actions;
@@ -58,11 +59,11 @@ public static class XmpSidecar
         }
         catch (XmlException ex)
         {
-            throw new XmpFormatException($"XMP okunamadı: {ex.Message}", ex);
+            throw new XmpFormatException(L.T($"XMP okunamadı: {ex.Message}", $"Could not read XMP: {ex.Message}"), ex);
         }
 
         var rdf = document.Descendants(Rdf + "RDF").FirstOrDefault()
-            ?? throw new XmpFormatException("XMP içinde rdf:RDF yok.");
+            ?? throw new XmpFormatException(L.T("XMP içinde rdf:RDF yok.", "The XMP has no rdf:RDF element."));
 
         // Yazılacak alanlar birden çok Description'da ya da öğe biçiminde olabilir: hepsi kaldırılır, ilkine yazılır.
         // Önerilen karede yalnız etiket yazılır; var olan puana dokunulmaz. Yıldız / renkte yalnız verilen alan değişir.

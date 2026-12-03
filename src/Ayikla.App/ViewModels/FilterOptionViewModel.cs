@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Avalonia.Media;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,8 +8,6 @@ namespace Ayikla.App.ViewModels;
 /// <summary>Sol filtre panelindeki seçenek (Bölüm 9.2): Tümü, sebepler ve Önerilen.</summary>
 public sealed partial class FilterOptionViewModel : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CountText))]
     private int? _count;
@@ -39,7 +37,7 @@ public sealed partial class FilterOptionViewModel : ObservableObject
         IsAvailable = isAvailable;
         HasSeparatorBefore = hasSeparatorBefore;
         IsRecommendedFilter = isRecommendedFilter;
-        _toolTip = isAvailable ? null : "Yakında";
+        _toolTip = isAvailable ? null : L.T("Yakında", "Coming soon");
     }
 
     public string Label { get; }
@@ -64,5 +62,5 @@ public sealed partial class FilterOptionViewModel : ObservableObject
 
     public bool IsAll => Reason is null && !IsRecommendedFilter && !IsPeopleFilter && !IsSceneFilter;
 
-    public string CountText => Count?.ToString("N0", Turkish) ?? string.Empty;
+    public string CountText => Count?.ToString("N0", L.Culture) ?? string.Empty;
 }

@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Text;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
@@ -71,7 +72,7 @@ public sealed class FileActionService(
 
                 if (request.Item.Files.Any(drives.IsRemovable))
                 {
-                    failures.Add(new ActionFailure(request.Item.PrimaryPath, "Çıkarılabilir sürücüdeki dosyaya işlem yapılmaz."));
+                    failures.Add(new ActionFailure(request.Item.PrimaryPath, L.T("Çıkarılabilir sürücüdeki dosyaya işlem yapılmaz.", "Files on a removable drive are never modified.")));
                     continue;
                 }
 
@@ -88,7 +89,7 @@ public sealed class FileActionService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    error = $"Beklenmeyen hata: {ex.Message}";
+                    error = L.T($"Beklenmeyen hata: {ex.Message}", $"Unexpected error: {ex.Message}");
                 }
 
                 if (error is null && request.Kind == ActionKind.Mark)
@@ -150,7 +151,7 @@ public sealed class FileActionService(
                 File.Move(to, from); // çift bölünmesin
             }
 
-            return $"Taşınamadı: {ex.Message}";
+            return L.T($"Taşınamadı: {ex.Message}", $"Could not move: {ex.Message}");
         }
 
         var now = DateTime.UtcNow;
@@ -190,7 +191,7 @@ public sealed class FileActionService(
                 }
             }
 
-            return $"Çöpe gönderilemedi: {ex.Message}";
+            return L.T($"Çöpe gönderilemedi: {ex.Message}", $"Could not send to the Recycle Bin: {ex.Message}");
         }
 
         steps.AddRange(receipts.Select(r => new JournalStep(JournalStepKind.Trashed, r.OriginalPath, r.TrashLocation, null, null, r.TrashedAtUtc)));
@@ -202,7 +203,7 @@ public sealed class FileActionService(
         var path = XmpSidecar.SidecarPath(request.Item);
         if (!OwnsSidecar(request.Item))
         {
-            return $"{Path.GetFileName(path)} aynı adlı başka bir fotoğrafa (RAW) ait; o fotoğrafın etiketi değişmesin diye etiketlenmedi.";
+            return L.T($"{Path.GetFileName(path)} aynı adlı başka bir fotoğrafa (RAW) ait; o fotoğrafın etiketi değişmesin diye etiketlenmedi.", $"{Path.GetFileName(path)} belongs to another photo with the same name (RAW); not tagged so that photo's label stays unchanged.");
         }
 
         try
@@ -225,15 +226,15 @@ public sealed class FileActionService(
         }
         catch (XmpFormatException ex)
         {
-            return $"XMP birleştirilemedi, dosyaya dokunulmadı: {ex.Message}";
+            return L.T($"XMP birleştirilemedi, dosyaya dokunulmadı: {ex.Message}", $"Could not merge XMP, file left untouched: {ex.Message}");
         }
         catch (DecoderFallbackException)
         {
-            return "XMP UTF-8 değil (bilinmeyen kodlama), dosyaya dokunulmadı.";
+            return L.T("XMP UTF-8 değil (bilinmeyen kodlama), dosyaya dokunulmadı.", "XMP is not UTF-8 (unknown encoding), file left untouched.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"XMP yazılamadı: {ex.Message}";
+            return L.T($"XMP yazılamadı: {ex.Message}", $"Could not write XMP: {ex.Message}");
         }
     }
 
@@ -241,7 +242,7 @@ public sealed class FileActionService(
     {
         if (toUndo.Undone)
         {
-            return new UndoResult(0, [new ActionFailure(string.Empty, "Bu işlem zaten geri alındı.")]);
+            return new UndoResult(0, [new ActionFailure(string.Empty, L.T("Bu işlem zaten geri alındı.", "This action has already been undone."))]);
         }
 
         var restored = 0;
@@ -286,7 +287,7 @@ public sealed class FileActionService(
 
             if (File.Exists(steps[i].Source))
             {
-                errors[i] = "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
+                errors[i] = L.T("Özgün konumda artık başka bir dosya var; geri yüklenmedi.", "Another file now exists at the original location; not restored.");
             }
             else
             {
@@ -327,12 +328,12 @@ public sealed class FileActionService(
                 case JournalStepKind.Moved:
                     if (File.Exists(step.Source))
                     {
-                        return "Özgün konumda artık başka bir dosya var; üzerine yazılmadı.";
+                        return L.T("Özgün konumda artık başka bir dosya var; üzerine yazılmadı.", "Another file now exists at the original location; not overwritten.");
                     }
 
                     if (step.Destination is null || !File.Exists(step.Destination))
                     {
-                        return "Taşınan dosya bulunamadı.";
+                        return L.T("Taşınan dosya bulunamadı.", "The moved file was not found.");
                     }
 
                     Directory.CreateDirectory(Path.GetDirectoryName(step.Source)!);
@@ -342,13 +343,13 @@ public sealed class FileActionService(
                 case JournalStepKind.XmpUpdated:
                     if (!File.Exists(step.Source))
                     {
-                        return "XMP işlemden sonra değişmiş; üzerine yazılmadı.";
+                        return L.T("XMP işlemden sonra değişmiş; üzerine yazılmadı.", "The XMP changed after the action; not overwritten.");
                     }
 
                     var current = ReadSidecar(step.Source);
                     if (current.Text != step.WrittenContent)
                     {
-                        return "XMP işlemden sonra değişmiş; üzerine yazılmadı.";
+                        return L.T("XMP işlemden sonra değişmiş; üzerine yazılmadı.", "The XMP changed after the action; not overwritten.");
                     }
 
                     WriteAtomic(step.Source, step.PreviousContent ?? string.Empty, current.Encoding);
@@ -362,14 +363,14 @@ public sealed class FileActionService(
 
                     if (File.ReadAllText(step.Source) != step.WrittenContent)
                     {
-                        return "XMP işlemden sonra değişmiş; kaldırılmadı.";
+                        return L.T("XMP işlemden sonra değişmiş; kaldırılmadı.", "The XMP changed after the action; not removed.");
                     }
 
                     RemoveOwnSidecar(step.Source);
                     return null;
 
                 default:
-                    return "Bilinmeyen adım.";
+                    return L.T("Bilinmeyen adım.", "Unknown step.");
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

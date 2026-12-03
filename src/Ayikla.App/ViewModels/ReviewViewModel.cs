@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Media;
@@ -197,7 +198,8 @@ public sealed partial class ReviewViewModel : ObservableObject
 
             return axes.Count == 0
                 ? null
-                : $"{string.Join(" ve ", axes)}: alt sınır üst sınırdan büyük. Düzeltilene kadar açılıştaki aralık kullanılır.";
+                : L.T($"{string.Join(" ve ", axes)}: alt sınır üst sınırdan büyük. Düzeltilene kadar açılıştaki aralık kullanılır.",
+                    $"{string.Join(" and ", axes)}: the lower bound is greater than the upper bound. The startup range is used until this is fixed.");
         }
     }
 
@@ -354,23 +356,31 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// Göreceli eşiğin bilinen sınırı (Bölüm 6, Aşama 11): bulanık grubunda ve ayarlarda gösterilir. Kullanıcının düğün setinde
     /// bulanık kareler net kareler arasında Orta'da yakalanıyor, farklı çekimlerden seçilmiş karışık klasörde yakalanmıyordu.
     /// </summary>
-    public const string RelativeLimitationsText =
+    public static string RelativeLimitationsText => L.T(
         "Eşikler her bölümün kendi karelerine göre hesaplanır: bir karenin bulanık sayılması aynı bölümdeki diğer karelere " +
         "bağlıdır. Farklı çekimlerden seçilmiş ya da çoğunluğu sorunlu karelerden oluşan bir klasörde sorunlu kareler daha az " +
-        "işaretlenir; en iyi sonuç için çekimin tamamını birlikte açın.";
+        "işaretlenir; en iyi sonuç için çekimin tamamını birlikte açın.",
+        "Thresholds are calculated relative to the photos of each segment: whether a photo counts as blurry depends on the " +
+        "other photos in the same segment. In a folder of hand-picked shots from different sessions, or one where most photos " +
+        "have problems, fewer problem photos are flagged; for best results open the whole shoot together.");
 
     /// <summary>Bilinen sınırlamalar (Bölüm 5.5.5): ayarlarda ve panelde gösterilir.</summary>
-    public const string EyeLimitationsText =
+    public static string EyeLimitationsText => L.T(
         "Gözler bilgisayarda çalışan küçük bir yüz modeli ve kurallarla ölçülür (fotoğraflar dışarı gönderilmez); sonuçlar " +
         "\"olası\"dır ve tek başına eleme sebebi sayılmaz. En güvenilir sonuç seri çekimde aynı kişinin karelerini " +
         "karşılaştırmaktır; tek karede kişinin çekimdeki olağan göz açıklığıyla karşılaştırılır (kişi görünümünden tanınır, " +
         "benzer giyinenler karışabilir; kahkahada kısılan gözler de işaretlenebilir). Güneş gözlüğü, profil yüz, aşağı bakma " +
-        "ve çok küçük yüz sonucu bozabilir.";
+        "ve çok küçük yüz sonucu bozabilir.",
+        "Eyes are measured with a small face model and rules running on this computer (photos never leave it); results are " +
+        "\"possible\" only and never a reason to reject on their own. The most reliable result comes from comparing the same " +
+        "person across a burst; in a single photo the eyes are compared with the person's usual eye openness in the shoot " +
+        "(people are recognized by appearance, so similarly dressed people may get mixed up; squinting from laughter may also " +
+        "be flagged). Sunglasses, profile faces, looking down and very small faces can skew the result.");
 
     /// <summary>Liste boşken gösterilen metin.</summary>
     public string EmptyText => !IsEvaluated
-        ? "Analiz bitince sorunlu kareler burada listelenir."
-        : "Sorunlu kare bulunamadı. Hassasiyeti artırmayı deneyebilirsiniz.";
+        ? L.T("Analiz bitince sorunlu kareler burada listelenir.", "Problem photos are listed here when the analysis finishes.")
+        : L.T("Sorunlu kare bulunamadı. Hassasiyeti artırmayı deneyebilirsiniz.", "No problem photos found. You can try raising the sensitivity.");
 
     public ReviewViewModel(IThresholdEngine engine, IAppLog log)
     {
@@ -380,15 +390,15 @@ public sealed partial class ReviewViewModel : ObservableObject
 
         Filters =
         [
-            new FilterOptionViewModel("Tümü", Icon("IconLayoutGrid"), null, isAvailable: true),
-            new FilterOptionViewModel("Bulanık", Icon("IconFocus"), CullReason.Blurry, isAvailable: true),
-            new FilterOptionViewModel("Karanlık", Icon("IconMoon"), CullReason.Dark, isAvailable: true),
-            new FilterOptionViewModel("Patlak", Icon("IconSun"), CullReason.Bright, isAvailable: true),
-            new FilterOptionViewModel("Göz kapalı", Icon("IconEye"), CullReason.ClosedEyes, hasSeparatorBefore: true),
-            new FilterOptionViewModel("Benzer", Icon("IconLayers"), CullReason.Similar),
-            new FilterOptionViewModel("Önerilen", Icon("IconStar"), null, isRecommendedFilter: true),
-            new FilterOptionViewModel("Önemli kişiler", Icon("IconUsers"), null, isPeopleFilter: true),
-            new FilterOptionViewModel("Her andan en iyisi", Icon("IconClock"), null, isSceneFilter: true),
+            new FilterOptionViewModel(L.T("Tümü", "All"), Icon("IconLayoutGrid"), null, isAvailable: true),
+            new FilterOptionViewModel(L.T("Bulanık", "Blurry"), Icon("IconFocus"), CullReason.Blurry, isAvailable: true),
+            new FilterOptionViewModel(L.T("Karanlık", "Dark"), Icon("IconMoon"), CullReason.Dark, isAvailable: true),
+            new FilterOptionViewModel(L.T("Patlak", "Overexposed"), Icon("IconSun"), CullReason.Bright, isAvailable: true),
+            new FilterOptionViewModel(L.T("Göz kapalı", "Eyes closed"), Icon("IconEye"), CullReason.ClosedEyes, hasSeparatorBefore: true),
+            new FilterOptionViewModel(L.T("Benzer", "Similar"), Icon("IconLayers"), CullReason.Similar),
+            new FilterOptionViewModel(L.T("Önerilen", "Recommended"), Icon("IconStar"), null, isRecommendedFilter: true),
+            new FilterOptionViewModel(L.T("Önemli kişiler", "Key people"), Icon("IconUsers"), null, isPeopleFilter: true),
+            new FilterOptionViewModel(L.T("Her andan en iyisi", "Best of each moment"), Icon("IconClock"), null, isSceneFilter: true),
         ];
 
         _selectedFilter = Filters[0];
@@ -734,9 +744,12 @@ public sealed partial class ReviewViewModel : ObservableObject
         _focus.Count > 0 && tile.Analysis?.Frame.Faces.Any(f => People.Match(f.Appearance, _focus) is not null) == true;
 
     /// <summary>Kişi eşlemenin bilinen sınırı (Aşama 15): göz grubunda, odak varken gösterilir.</summary>
-    public const string PeopleLimitationsText =
+    public static string PeopleLimitationsText => L.T(
         "Önemli kişiler kıyafet, saç ve ten rengine göre tanınır (yüz tanıma yoktur): benzer giyinmiş kişiler (farklı ten " +
-        "tonlarında da) karışabilir; çok bulanık ya da çok farklı ışıktaki karede aynı kişi tanınmayabilir.";
+        "tonlarında da) karışabilir; çok bulanık ya da çok farklı ışıktaki karede aynı kişi tanınmayabilir.",
+        "Key people are recognized by clothing, hair and skin tone (there is no face recognition): similarly dressed people " +
+        "(including of different skin tones) may get mixed up; the same person may not be recognized in a very blurry photo " +
+        "or one with very different lighting.");
 
     /// <summary>Önemli kişiler (Aşama 15); seçim değişince yeniden analiz olmadan eşik motoru yeniden çalışır.</summary>
     public IReadOnlyList<ImportantPerson> Focus => _focus;
@@ -789,9 +802,9 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private static string LevelText(double slider) => ToSensitivity(slider) switch
     {
-        Sensitivity.Low => "Düşük",
-        Sensitivity.High => "Yüksek",
-        _ => "Orta",
+        Sensitivity.Low => L.T("Düşük", "Low"),
+        Sensitivity.High => L.T("Yüksek", "High"),
+        _ => L.T("Orta", "Medium"),
     };
 
     private ReviewSession NewSession()
@@ -828,12 +841,12 @@ public sealed partial class ReviewViewModel : ObservableObject
 
             if (filter.Reason == CullReason.Similar)
             {
-                filter.ToolTip = SimilarEnabled ? null : "Kapalı: Ayarlar'dan açılabilir";
+                filter.ToolTip = SimilarEnabled ? null : L.T("Kapalı: Ayarlar'dan açılabilir", "Off: can be enabled in Settings");
             }
 
             if (filter.IsPeopleFilter)
             {
-                filter.ToolTip = _focus.Count == 0 ? "\"Önemli kişilere odaklan\" akışında kişi seçince" : null;
+                filter.ToolTip = _focus.Count == 0 ? L.T("\"Önemli kişilere odaklan\" akışında kişi seçince", "When you pick people in the \"Focus on key people\" workflow") : null;
             }
         }
 
@@ -883,23 +896,25 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private void UpdateSummary()
     {
-        var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        var culture = L.Culture;
         var parts = new List<string>
         {
-            $"{_session.Count(CullReason.Blurry).ToString("N0", turkish)} bulanık",
-            $"{_session.Count(CullReason.Dark).ToString("N0", turkish)} karanlık",
-            $"{_session.Count(CullReason.Bright).ToString("N0", turkish)} patlak",
-            $"{_session.Count(CullReason.ClosedEyes).ToString("N0", turkish)} göz kapalı",
+            L.T($"{_session.Count(CullReason.Blurry).ToString("N0", culture)} bulanık", $"{_session.Count(CullReason.Blurry).ToString("N0", culture)} blurry"),
+            L.T($"{_session.Count(CullReason.Dark).ToString("N0", culture)} karanlık", $"{_session.Count(CullReason.Dark).ToString("N0", culture)} dark"),
+            L.T($"{_session.Count(CullReason.Bright).ToString("N0", culture)} patlak", $"{_session.Count(CullReason.Bright).ToString("N0", culture)} overexposed"),
+            L.T($"{_session.Count(CullReason.ClosedEyes).ToString("N0", culture)} göz kapalı", $"{_session.Count(CullReason.ClosedEyes).ToString("N0", culture)} eyes closed"),
         };
         if (SimilarEnabled)
         {
-            parts.Add($"{_session.Count(CullReason.Similar).ToString("N0", turkish)} benzer");
+            parts.Add(L.T($"{_session.Count(CullReason.Similar).ToString("N0", culture)} benzer", $"{_session.Count(CullReason.Similar).ToString("N0", culture)} similar"));
         }
 
         Summary = IsEvaluated ? string.Join(" · ", parts) : string.Empty;
 
         var rejected = _session.RejectedCount;
-        RejectedText = rejected > 0 ? $"{rejected.ToString("N0", turkish)} kare elenecek" : "Henüz elenen yok";
+        RejectedText = rejected > 0
+            ? L.T($"{rejected.ToString("N0", culture)} kare elenecek", $"{rejected.ToString("N0", culture)} {(rejected == 1 ? "photo" : "photos")} to reject")
+            : L.T("Henüz elenen yok", "Nothing rejected yet");
 
         // "Tümünü onayla" yalnız göz bulgusu olan kareyi elemez; bu yüzden onlar düğmeyi etkin tutmaz.
         HasUndecidedCandidates = _session.Verdicts.Any(v =>
@@ -945,12 +960,14 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         _clock = CameraClock.Suggest(_clockMetrics).FirstOrDefault(c => !_dismissedClocks.Contains(c.Camera));
         ClockSuggestionText = _clock is { } c
-            ? $"{CameraName(c.Camera, c.Reference)} saati, {CameraName(c.Reference, c.Camera)} saatine göre {Duration(c.Offset)} {(c.Offset < TimeSpan.Zero ? "ileri" : "geri")} görünüyor. Düzeltilirse seri ve bölümler doğru kurulur (dosyalara dokunulmaz)."
+            ? L.T($"{CameraName(c.Camera, c.Reference)} saati, {CameraName(c.Reference, c.Camera)} saatine göre {Duration(c.Offset)} {(c.Offset < TimeSpan.Zero ? "ileri" : "geri")} görünüyor. Düzeltilirse seri ve bölümler doğru kurulur (dosyalara dokunulmaz).",
+                $"The clock of {CameraName(c.Camera, c.Reference)} appears {Duration(c.Offset)} {(c.Offset < TimeSpan.Zero ? "ahead of" : "behind")} the clock of {CameraName(c.Reference, c.Camera)}. If corrected, bursts and segments are built correctly (files are not touched).")
             : null;
         ClockStatusText = _clockOffsets.Count == 0
             ? null
             : string.Join(" ", _clockOffsets.Select(a =>
-                $"{CameraName(a.Key, _clockReferences[a.Key])} kareleri {Duration(a.Value)} {(a.Value < TimeSpan.Zero ? "geri" : "ileri")} alındı (yalnız uygulama içinde, dosyalara dokunulmadı)."));
+                L.T($"{CameraName(a.Key, _clockReferences[a.Key])} kareleri {Duration(a.Value)} {(a.Value < TimeSpan.Zero ? "geri" : "ileri")} alındı (yalnız uygulama içinde, dosyalara dokunulmadı).",
+                    $"{CameraName(a.Key, _clockReferences[a.Key])} photos shifted {Duration(a.Value)} {(a.Value < TimeSpan.Zero ? "back" : "forward")} (in the app only, files not touched).")));
     }
 
     /// <summary>Kamera kimliği "model#seri": model; iki gövde aynı modelse seri numarası da yazılır.</summary>
@@ -967,17 +984,17 @@ public sealed partial class ReviewViewModel : ObservableObject
         var parts = new List<string>();
         if (total >= 3600)
         {
-            parts.Add($"{total / 3600} sa");
+            parts.Add(L.T($"{total / 3600} sa", $"{total / 3600} h"));
         }
 
         if (total % 3600 >= 60)
         {
-            parts.Add($"{total % 3600 / 60} dk");
+            parts.Add(L.T($"{total % 3600 / 60} dk", $"{total % 3600 / 60} min"));
         }
 
         if (total % 60 > 0 || parts.Count == 0)
         {
-            parts.Add($"{total % 60} sn");
+            parts.Add(L.T($"{total % 60} sn", $"{total % 60} s"));
         }
 
         return string.Join(" ", parts);

@@ -1,5 +1,5 @@
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
-using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -19,8 +19,6 @@ public sealed partial class LoupeViewModel : ObservableObject
 {
     public const double HistogramWidth = 256;
     public const double HistogramHeight = 72;
-
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private readonly ReviewViewModel _review;
     private readonly IPreviewLoader _loader;
@@ -253,7 +251,7 @@ public sealed partial class LoupeViewModel : ObservableObject
         }
         catch (Exception)
         {
-            error = "Önizleme alınamadı";
+            error = L.T("Önizleme alınamadı", "Preview unavailable");
         }
 
         if (version != _version)
@@ -336,7 +334,7 @@ public sealed partial class LoupeViewModel : ObservableObject
 
         if (metadata.CaptureTime is { } time)
         {
-            parts.Add(time.ToString("dd.MM.yyyy HH:mm:ss", Turkish));
+            parts.Add(time.ToString(L.IsEnglish ? "yyyy-MM-dd HH:mm:ss" : "dd.MM.yyyy HH:mm:ss", L.Culture));
         }
 
         return string.Join(" · ", parts);

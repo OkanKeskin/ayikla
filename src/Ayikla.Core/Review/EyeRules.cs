@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using Ayikla.Core.Analysis;
 using System.Globalization;
 
@@ -17,7 +18,7 @@ internal static class EyeRules
     public const double MinWidthRatio = 0.7;
     public const double MaxWidthRatio = 1.4;
 
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
     /// <summary>Göreceli oran: Düşük 0,40 · Orta 0,50 (spec) · Yüksek 0,60.</summary>
     public static double Ratio(Sensitivity sensitivity) => sensitivity switch
@@ -91,7 +92,7 @@ internal static class EyeRules
                         Confidence.Medium,
                         false,
                         null,
-                        $"Göz açıklığı {Format(entry.Openness)}; serideki en açık kare {Format(max)} (olası){Person(batch[entry.Member], entry.Face)}"));
+                        L.T($"Göz açıklığı {Format(entry.Openness)}; serideki en açık kare {Format(max)} (olası){Person(batch[entry.Member], entry.Face)}", $"Eye openness {Format(entry.Openness)}; most open frame in the burst {Format(max)} (possible){Person(batch[entry.Member], entry.Face)}")));
                 }
             }
         }
@@ -192,7 +193,7 @@ internal static class EyeRules
         }
 
         var rank = faces.Count(f => f.CenterX < face.CenterX) + 1;
-        return $" · soldan {rank}. kişi";
+        return L.T($" · soldan {rank}. kişi", $" · person {rank} from left");
     }
 
     private sealed record SingleRule(double Absolute, double PersonRatio, IReadOnlyDictionary<FaceAppearance, double>? Baselines);
@@ -220,7 +221,7 @@ internal static class EyeRules
                 Confidence.Low,
                 false,
                 null,
-                $"Göz açıklığı {Format(openness)}; bu kişinin çekimdeki olağan açıklığı {Format(baseline)} (olası){person}"));
+                L.T($"Göz açıklığı {Format(openness)}; bu kişinin çekimdeki olağan açıklığı {Format(baseline)} (olası){person}", $"Eye openness {Format(openness)}; this person's usual openness in the shoot {Format(baseline)} (possible){person}")));
             return;
         }
 
@@ -240,7 +241,7 @@ internal static class EyeRules
                 Confidence.Low,
                 false,
                 null,
-                $"Göz açıklığı çok düşük: {Format(openness)} (olası){person}"));
+                L.T($"Göz açıklığı çok düşük: {Format(openness)} (olası){person}", $"Eye openness very low: {Format(openness)} (possible){person}")));
         }
     }
 

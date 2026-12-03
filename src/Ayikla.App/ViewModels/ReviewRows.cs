@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,7 +13,6 @@ public abstract class ReviewRow : ObservableObject
 /// <summary>Grup başlığı: "Bulanık (87)", aç / kapa, "Tümünü ele" / "Tümünü tut" (Bölüm 9.3).</summary>
 public sealed partial class ReviewHeaderRow : ReviewRow
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
     private readonly ReviewViewModel _owner;
 
     public ReviewHeaderRow(ReviewViewModel owner, ReviewGroupKind kind, int count, bool isExpanded)
@@ -30,7 +29,7 @@ public sealed partial class ReviewHeaderRow : ReviewRow
 
     public bool IsExpanded { get; }
 
-    public string Title => $"{TitleOf(Kind)} ({Count.ToString("N0", Turkish)})";
+    public string Title => $"{TitleOf(Kind)} ({Count.ToString("N0", L.Culture)})";
 
     /// <summary>Grubun altında gösterilen bilgi metni (göz için bilinen sınırlamalar, Bölüm 5.5.5; bulanık için göreceli eşik).</summary>
     public string? InfoText => Kind switch
@@ -51,7 +50,7 @@ public sealed partial class ReviewHeaderRow : ReviewRow
         ReviewGroupKind.Bright => FindingText.GroupTitle(CullReason.Bright),
         ReviewGroupKind.ClosedEyes => FindingText.GroupTitle(CullReason.ClosedEyes),
         ReviewGroupKind.Similar => FindingText.GroupTitle(CullReason.Similar),
-        _ => "Elle elenen",
+        _ => L.T("Elle elenen", "Rejected manually"),
     };
 
     [RelayCommand]
@@ -85,7 +84,7 @@ public sealed partial class ReviewItemRow : ReviewRow
 
     public string Name => Tile.Item.BaseName;
 
-    public string Title => Finding is { } f ? FindingText.Title(f) : "Elle elenen";
+    public string Title => Finding is { } f ? FindingText.Title(f) : L.T("Elle elenen", "Rejected manually");
 
     public string? ConfidenceLabel => Finding is { } f ? FindingText.Confidence(f.Confidence) : null;
 
@@ -94,7 +93,7 @@ public sealed partial class ReviewItemRow : ReviewRow
 
     public bool HasFinding => Finding is not null;
 
-    public string Explanation => Finding?.Explanation ?? "Artık eşiğe takılmıyor; elle elendi.";
+    public string Explanation => Finding?.Explanation ?? L.T("Artık eşiğe takılmıyor; elle elendi.", "No longer flagged by the threshold; rejected manually.");
 
     /// <summary>Kare bir seri grubundaysa "Karşılaştır" gösterilir.</summary>
     public bool CanCompare => _owner.IsInBurst(Tile);

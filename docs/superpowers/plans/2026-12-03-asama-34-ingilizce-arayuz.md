@@ -40,3 +40,18 @@ sunulur; dil ayarlardan seçilir. Varsayılan Türkçe.
 - Çeviride yer tutucu / sayı kaybı (`{0}`, yüzde, çoğul).
 - Uzun İngilizce metinlerin dar panellere sığması.
 - Klavye kısayol harfleri (P / X / U) her iki dilde aynı.
+
+## Uygulama kararları
+
+- Çeviri üç ayrık dosya kümesinde paralel yapıldı (görünümler + `UiText`; App C#; Core + Infrastructure), her biri kendi
+  kopyasında testleri yeşil; birleşik hâlde tüm takımlar yeşil (Core 449, Infrastructure 216, Imaging 347, App 198).
+- Ruling: XMP anahtar kelimeleri arayüz diliyle yazılır ("Ayıkla: Blurry"); önek sabit ("Ayıkla: "), "Önerilen" her iki
+  dilde tanınır. Bedeli: iki dil arasında geçen kullanıcının dosyalarında iki dilli kelime olabilir (yeniden ayıklamada
+  önekten tanınıp değiştirilir).
+- Ruling: önbelleğe yazılmış hata metinleri (önizleme alınamadı, dosya yok) analiz anındaki dilde kalır; kare yeniden
+  analiz edilince güncellenir. Bedeli: dil değiştikten sonra eski hatalı karelerde Türkçe metin.
+- Ruling: kullanıcıya gösterilen ve aynı zamanda günlüğe yazılan durum metinleri İngilizce arayüzde günlüğe de İngilizce
+  düşer; yalnız günlüğe giden mesajlar Türkçe kalır.
+- `Workflows.All` ve sınırlama metinleri sabit değil hesaplanan özellik (dil testlerde kapsamla değişebilsin).
+- Ekran görüntüsüyle denetlendi (geçici veri klasörü, açık lisanslı örnek klasör): ana pencere, filtreler, inceleme
+  paneli, ayarlar. "Best of each moment" filtre satırında sayıyla çakışıyordu → etiket kırpılır, sayıya boşluk.

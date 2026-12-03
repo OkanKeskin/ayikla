@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Ayikla.Core;
 using Ayikla.Core.Caching;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -13,8 +13,6 @@ namespace Ayikla.App.ViewModels;
 /// <param name="maintenance">Yoksa (testler, eski kurulum) bölüm gizlenir.</param>
 public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppLog log) : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     private CacheUsage? _usage;
 
     [ObservableProperty]
@@ -41,8 +39,8 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
     public Func<IReadOnlyCollection<string>> KeepPhotos { get; set; } = () => [];
 
     public static string FormatSize(long bytes) => bytes >= 1L << 30
-        ? $"{(bytes / (double)(1L << 30)).ToString("N1", Turkish)} GB"
-        : $"{(bytes / 1048576.0).ToString("N0", Turkish)} MB";
+        ? $"{(bytes / (double)(1L << 30)).ToString("N1", L.Culture)} GB"
+        : $"{(bytes / 1048576.0).ToString("N0", L.Culture)} MB";
 
     [RelayCommand]
     private async Task RefreshAsync()
@@ -55,14 +53,17 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
         try
         {
             _usage = await maintenance.MeasureAsync(CancellationToken.None);
-            UsageText = $"Küçük resimler {FormatSize(_usage.ThumbnailBytes)} ({_usage.ThumbnailCount.ToString("N0", Turkish)} dosya) · "
-                + $"analiz kayıtları {FormatSize(_usage.DatabaseBytes)}";
+            UsageText = L.T(
+                $"Küçük resimler {FormatSize(_usage.ThumbnailBytes)} ({_usage.ThumbnailCount.ToString("N0", L.Culture)} dosya) · "
+                + $"analiz kayıtları {FormatSize(_usage.DatabaseBytes)}",
+                $"Thumbnails {FormatSize(_usage.ThumbnailBytes)} ({_usage.ThumbnailCount.ToString("N0", L.Culture)} files) · "
+                + $"analysis records {FormatSize(_usage.DatabaseBytes)}");
         }
         catch (Exception ex)
         {
             // Panel açılışında çalışır: hiçbir hata uygulamayı düşürmesin (Aşama 22). Eski ölçü onay metninde kullanılmaz.
             _usage = null;
-            UsageText = "Önbellek boyutu okunamadı.";
+            UsageText = L.T("Önbellek boyutu okunamadı.", "Could not read the cache size.");
             log.Warn(UsageText, ex);
         }
     }
@@ -81,9 +82,13 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
         {
             await RefreshAsync();
             var size = _usage is { } usage ? $" ({FormatSize(usage.ThumbnailBytes)})" : string.Empty;
-            var question = $"Küçük resim önbelleği{size} çöp kutusuna gönderilecek. "
+            var question = L.T(
+                $"Küçük resim önbelleği{size} çöp kutusuna gönderilecek. "
                 + "Açık klasörün küçük resimleri korunur; diğer klasörlerinkiler açılınca yeniden üretilir. "
-                + "Diskte artık bulunmayan fotoğrafların analiz kayıtları da çıkarılacak. Devam edilsin mi?";
+                + "Diskte artık bulunmayan fotoğrafların analiz kayıtları da çıkarılacak. Devam edilsin mi?",
+                $"The thumbnail cache{size} will be sent to the Recycle Bin. "
+                + "Thumbnails of the open folder are kept; those of other folders are regenerated when opened. "
+                + "Analysis records of photos no longer on disk will also be removed. Continue?");
             if (!await Confirm(question))
             {
                 return;
@@ -97,15 +102,18 @@ public sealed partial class CacheViewModel(ICacheMaintenance? maintenance, IAppL
             catch (Exception ex)
             {
                 // Uygulama çökmesin; önbellek yeniden üretilebilir, hiçbir fotoğrafa dokunulmadı.
-                Message = $"Önbellek temizlenemedi: {ex.Message}";
+                Message = L.T($"Önbellek temizlenemedi: {ex.Message}", $"Could not clear the cache: {ex.Message}");
                 log.Warn(Message, ex);
                 return;
             }
 
-            var records = $"{result.RecordsRemoved.ToString("N0", Turkish)} kayıt çıkarıldı";
+            var records = L.T(
+                $"{result.RecordsRemoved.ToString("N0", L.Culture)} kayıt çıkarıldı",
+                $"{result.RecordsRemoved.ToString("N0", L.Culture)} {(result.RecordsRemoved == 1 ? "record" : "records")} removed");
             Message = result.ThumbnailBytesTrashed == 0 && result.Warning is { } refused
-                ? $"{records}; küçük resimler çöp kutusuna gönderilmedi. {refused}"
-                : $"Önbellek temizlendi: {FormatSize(result.ThumbnailBytesTrashed)} çöp kutusuna gönderildi · {records}"
+                ? L.T($"{records}; küçük resimler çöp kutusuna gönderilmedi. {refused}", $"{records}; thumbnails were not sent to the Recycle Bin. {refused}")
+                : L.T($"Önbellek temizlendi: {FormatSize(result.ThumbnailBytesTrashed)} çöp kutusuna gönderildi · {records}",
+                        $"Cache cleared: {FormatSize(result.ThumbnailBytesTrashed)} sent to the Recycle Bin · {records}")
                     + (result.Warning is { } warning ? $". {warning}" : string.Empty);
             log.Info(Message);
             await RefreshAsync();

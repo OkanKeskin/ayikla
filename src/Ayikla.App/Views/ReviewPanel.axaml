@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -13,7 +14,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
 
       <StackPanel Grid.Row="0" Margin="16,12,16,8" Spacing="2">
-        <TextBlock Text="İnceleme" FontSize="15" FontWeight="SemiBold" />
+        <TextBlock Text="{l:T ReviewTitle}" FontSize="15" FontWeight="SemiBold" />
         <TextBlock Text="{Binding Summary}" Classes="secondary" FontSize="12" TextWrapping="Wrap" />
 
         <!-- Aşama 25: kararlardan hassasiyet önerisi; uygulanmadan ayar değişmez -->
@@ -22,8 +23,8 @@
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding SuggestionText}" FontSize="12" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-              <Button Content="Kapat" Command="{Binding DismissSuggestionCommand}" AutomationProperties.Name="Hassasiyet önerisini kapat" />
-              <Button Classes="accent" Content="Uygula" Command="{Binding AcceptSuggestionCommand}" AutomationProperties.Name="Hassasiyet önerisini uygula" />
+              <Button Content="{l:T Close}" Command="{Binding DismissSuggestionCommand}" AutomationProperties.Name="{l:T ReviewDismissSensitivity}" />
+              <Button Classes="accent" Content="{l:T Apply}" Command="{Binding AcceptSuggestionCommand}" AutomationProperties.Name="{l:T ReviewApplySensitivity}" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -34,8 +35,8 @@
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding ClockSuggestionText}" FontSize="12" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-              <Button Content="Kapat" Command="{Binding DismissClockCommand}" AutomationProperties.Name="Saat farkı önerisini kapat" />
-              <Button Classes="accent" Content="Düzelt" Command="{Binding AcceptClockCommand}" AutomationProperties.Name="Kamera saat farkını düzelt" />
+              <Button Content="{l:T Close}" Command="{Binding DismissClockCommand}" AutomationProperties.Name="{l:T ReviewDismissClock}" />
+              <Button Classes="accent" Content="{l:T ReviewFix}" Command="{Binding AcceptClockCommand}" AutomationProperties.Name="{l:T ReviewFixClock}" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -43,7 +44,7 @@
                 IsVisible="{Binding ClockStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding ClockStatusText}" Classes="secondary" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Geri al" Command="{Binding ResetClockCommand}" AutomationProperties.Name="Saat düzeltmesini geri al" />
+            <Button Grid.Column="1" Content="{l:T Undo}" Command="{Binding ResetClockCommand}" AutomationProperties.Name="{l:T ReviewUndoClock}" />
           </Grid>
         </Border>
       </StackPanel>
@@ -68,7 +69,7 @@
               <Button Classes="icon"
                       Padding="4"
                       Command="{Binding ToggleCommand}"
-                      ToolTip.Tip="Aç / kapa"
+                      ToolTip.Tip="{l:T ReviewToggle}"
                       AutomationProperties.Name="{Binding Title}">
                 <Panel>
                   <c:LucideIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" IsVisible="{Binding IsExpanded}" />
@@ -81,8 +82,8 @@
                          FontSize="13"
                          VerticalAlignment="Center"
                          Margin="4,0,0,0" />
-              <Button Grid.Column="2" Classes="small" Content="Tümünü ele" Command="{Binding RejectAllCommand}" Margin="0,0,4,0" />
-              <Button Grid.Column="3" Classes="small" Content="Tümünü tut" Command="{Binding KeepAllCommand}" />
+              <Button Grid.Column="2" Classes="small" Content="{l:T ReviewRejectAll}" Command="{Binding RejectAllCommand}" Margin="0,0,4,0" />
+              <Button Grid.Column="3" Classes="small" Content="{l:T ReviewKeepAll}" Command="{Binding KeepAllCommand}" />
             </Grid>
           </DataTemplate>
 
@@ -101,7 +102,7 @@
                 <Grid ColumnDefinitions="*,Auto,Auto">
                   <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <Border Grid.Column="1" Classes="badge recommended" IsVisible="{Binding Tile.IsRecommended}" Margin="0,0,4,0">
-                    <TextBlock Text="Önerilen" />
+                    <TextBlock Text="{l:T Recommended}" />
                   </Border>
                   <Border Grid.Column="2" Classes="badge" IsVisible="{Binding HasFinding}">
                     <TextBlock Text="{Binding ConfidenceLabel}" />
@@ -120,7 +121,7 @@
                           AutomationProperties.Name="{Binding Name, StringFormat='Tut {0}'}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
-                      <TextBlock Text="Tut" />
+                      <TextBlock Text="{l:T ReviewKeep}" />
                     </StackPanel>
                   </Button>
                   <Button Classes="decision reject"
@@ -129,17 +130,17 @@
                           AutomationProperties.Name="{Binding Name, StringFormat='Ele {0}'}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
-                      <TextBlock Text="Ele" />
+                      <TextBlock Text="{l:T ReviewReject}" />
                     </StackPanel>
                   </Button>
                   <Button Classes="decision"
                           IsVisible="{Binding CanCompare}"
                           Command="{Binding CompareCommand}"
-                          ToolTip.Tip="Serideki kareleri yan yana göster (C)"
+                          ToolTip.Tip="{l:T ReviewShowBurstTip}"
                           AutomationProperties.Name="{Binding Name, StringFormat='Karşılaştır {0}'}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconLayers}" Width="12" Height="12" />
-                      <TextBlock Text="Karşılaştır" />
+                      <TextBlock Text="{l:T Compare}" />
                     </StackPanel>
                   </Button>
                 </StackPanel>
@@ -166,15 +167,15 @@
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="{Binding RejectedText}" Classes="secondary" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="1"
-                  Content="Tümünü onayla"
+                  Content="{l:T ReviewApproveAll}"
                   Command="{Binding ApproveAllCommand}"
-                  ToolTip.Tip="Kararı verilmemiş tüm adayları elenecek olarak işaretler (dosyalara dokunmaz)" />
+                  ToolTip.Tip="{l:T ReviewApproveAllTip}" />
           <Button Grid.Column="2"
                   Classes="accent"
-                  Content="Uygula"
+                  Content="{l:T Apply}"
                   Command="{Binding ApplyCommand}"
-                  ToolTip.Tip="Elenecek kareleri seçili işlem moduyla uygula (Ctrl+Enter); önce özet onay istenir"
-                  AutomationProperties.Name="Uygula" />
+                  ToolTip.Tip="{l:T ReviewApplyTip}"
+                  AutomationProperties.Name="{l:T Apply}" />
         </Grid>
       </Border>
     </Grid>

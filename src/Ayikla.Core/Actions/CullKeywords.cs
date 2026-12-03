@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 
 namespace Ayikla.Core.Actions;
@@ -11,14 +12,14 @@ public static class CullKeywords
     /// <summary>Dosyalara yazılmış veri: arayüz diliyle değişmez, önceki sürümlerin kelimeleri bununla tanınır.</summary>
     public const string Prefix = "Ayıkla: ";
 
-    public const string Rejected = Prefix + "Elendi";
+    public static string Rejected => Prefix + L.T("Elendi", "Rejected");
 
-    public const string Recommended = Prefix + "Önerilen";
+    public static string Recommended => Prefix + L.T("Önerilen", "Recommended");
 
     public static bool IsOwn(string keyword) => keyword.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>"Önerilen" kelimesi (her dilde yazılmış hali); yıldız / renk elenmeyi kaldırırken korunur.</summary>
-    public static bool IsRecommended(string keyword) => keyword == Recommended;
+    public static bool IsRecommended(string keyword) => keyword == Prefix + "Önerilen" || keyword == Prefix + "Recommended";
 
     /// <returns>Elenen: "Elendi" + sebepler (tekrarsız, verilen sırada); önerilen: "Önerilen"; yıldız / renk: boş.</returns>
     public static IReadOnlyList<string> For(ActionKind kind, IReadOnlyList<CullReason> reasons) => kind switch
@@ -30,11 +31,11 @@ public static class CullKeywords
 
     private static string Keyword(CullReason reason) => Prefix + reason switch
     {
-        CullReason.Blurry => "Bulanık",
-        CullReason.Dark => "Karanlık",
-        CullReason.Bright => "Patlak",
-        CullReason.ClosedEyes => "Göz kapalı (olası)",
-        CullReason.Similar => "Benzer kare",
+        CullReason.Blurry => L.T("Bulanık", "Blurry"),
+        CullReason.Dark => L.T("Karanlık", "Dark"),
+        CullReason.Bright => L.T("Patlak", "Overexposed"),
+        CullReason.ClosedEyes => L.T("Göz kapalı (olası)", "Eyes closed (possible)"),
+        CullReason.Similar => L.T("Benzer kare", "Similar frame"),
         _ => reason.ToString(),
     };
 }

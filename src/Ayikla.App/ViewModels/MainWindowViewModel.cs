@@ -89,7 +89,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Import.IsBlocked = Cache.IsBusy;
                 if (Cache.IsBusy)
                 {
-                    Notice = "Önbellek temizleniyor…";
+                    Notice = L.T("Önbellek temizleniyor…", "Clearing the cache…");
                 }
             }
         };
@@ -499,7 +499,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isDragOver;
 
     [ObservableProperty]
-    private string _statusText = "Hazır";
+    private string _statusText = L.T("Hazır", "Ready");
 
     public bool HasItems => Tiles.Count > 0;
 
@@ -753,7 +753,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         if (Cache.IsBusy)
         {
-            Notice = "Önbellek temizleniyor; bitince klasörü yeniden açın.";
+            Notice = L.T("Önbellek temizleniyor; bitince klasörü yeniden açın.", "Clearing the cache; reopen the folder when it finishes.");
             return;
         }
 
@@ -771,7 +771,7 @@ public partial class MainWindowViewModel : ObservableObject
         Actions.SetFolders(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p) ?? p).ToList());
 
         IsScanning = true;
-        StatusText = "Klasörler taranıyor…";
+        StatusText = L.T("Klasörler taranıyor…", "Scanning folders…");
 
         try
         {
@@ -813,7 +813,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Tarama başarısız: {ex.Message}";
+            StatusText = L.T($"Tarama başarısız: {ex.Message}", $"Scan failed: {ex.Message}");
         }
         finally
         {
@@ -835,14 +835,16 @@ public partial class MainWindowViewModel : ObservableObject
         AnalysisCompleted = 0;
         AnalysisTotal = Math.Max(1, items.Count);
         IsAnalyzing = true;
-        StatusText = $"{_discoverySummary} · Analiz başlıyor…";
+        StatusText = L.T($"{_discoverySummary} · Analiz başlıyor…", $"{_discoverySummary} · Starting analysis…");
 
         try
         {
             var outcome = await Task.Run(() => _analysis.RunAsync(items, batch => Dispatcher.UIThread.Post(() => Apply(run, batch))));
             if (outcome == AnalysisRunOutcome.Cancelled && run == _analysisRun)
             {
-                StatusText = $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted:N0}/{items.Count:N0})";
+                StatusText = L.T(
+                    $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted.ToString("N0", L.Culture)}/{items.Count.ToString("N0", L.Culture)})",
+                    $"{_discoverySummary} · Analysis stopped ({AnalysisCompleted.ToString("N0", L.Culture)}/{items.Count.ToString("N0", L.Culture)})");
 
                 // Durdurulan çalıştırma son bildirimi göndermez; o ana kadar gelenlerle değerlendir. Aynı öncelikle
                 // kuyruğa girdiği için bekleyen bildirimlerin arkasından çalışır.
@@ -859,7 +861,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             if (run == _analysisRun)
             {
-                StatusText = $"{_discoverySummary} · Analiz başarısız: {ex.Message}";
+                StatusText = L.T($"{_discoverySummary} · Analiz başarısız: {ex.Message}", $"{_discoverySummary} · Analysis failed: {ex.Message}");
             }
         }
         finally

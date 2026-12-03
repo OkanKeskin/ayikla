@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 
 namespace Ayikla.Core.Imaging;
@@ -5,7 +6,7 @@ namespace Ayikla.Core.Imaging;
 /// <summary>Çekim bilgilerini tek satırlık Türkçe özete çevirir: "1/250 sn · f/2,8 · ISO 400 · 50 mm".</summary>
 public static class PhotoMetadataFormatter
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
     public static string Format(PhotoMetadata metadata)
     {
@@ -16,8 +17,8 @@ public static class PhotoMetadataFormatter
         if (metadata.ExposureSeconds is > 0 and var seconds)
         {
             parts.Add(seconds >= 1
-                ? $"{Number(seconds)} sn"
-                : $"1/{Math.Round(1 / seconds).ToString(Turkish)} sn");
+                ? $"{Number(seconds)} {L.T("sn", "s")}"
+                : $"1/{Math.Round(1 / seconds).ToString(Turkish)} {L.T("sn", "s")}");
         }
 
         if (metadata.FNumber is > 0 and var fNumber)

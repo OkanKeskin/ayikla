@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 using Ayikla.Core.Review;
 
@@ -9,16 +10,18 @@ namespace Ayikla.Core.Actions;
 /// </summary>
 public static class ConfirmationText
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
-    private static readonly (CullReason Reason, string Label)[] Order =
+    private static (CullReason Reason, string Label)[] Order =>
     [
-        (CullReason.Blurry, "bulanık"),
-        (CullReason.Dark, "karanlık"),
-        (CullReason.Bright, "patlak"),
-        (CullReason.ClosedEyes, "göz kapalı"),
-        (CullReason.Similar, "benzer"),
+        (CullReason.Blurry, L.T("bulanık", "blurry")),
+        (CullReason.Dark, L.T("karanlık", "dark")),
+        (CullReason.Bright, L.T("patlak", "overexposed")),
+        (CullReason.ClosedEyes, L.T("göz kapalı", "eyes closed")),
+        (CullReason.Similar, L.T("benzer", "similar")),
     ];
+
+    private static string Photos(int n) => n == 1 ? "photo" : "photos";
 
     public static string Format(IReadOnlyList<ActionRequest> requests, ActionMode mode)
     {
@@ -36,16 +39,16 @@ public static class ConfirmationText
         }
 
         // Taşıma / çöp modunda yıldız ve renk yine XMP ile yazılır (Aşama 29); yalnız puan varsa dosyalar yerinde kalır.
-        var marks = marked > 0 ? $"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak" : null;
+        var marks = marked > 0 ? L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label via XMP") : null;
         if (rejects.Count == 0)
         {
-            return $"{Capitalize(marks ?? string.Empty)}. Dosyalara dokunulmaz. Devam edilsin mi?";
+            return L.T($"{Capitalize(marks ?? string.Empty)}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{Capitalize(marks ?? string.Empty)}. Files are not touched. Continue?");
         }
 
         var head = mode == ActionMode.MoveToTrash
-            ? $"{count} fotoğraf çöp kutusuna gönderilecek ({parts})"
-            : $"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts})";
-        return $"{head}{(marks is null ? string.Empty : $"; {marks}")}. Devam edilsin mi?";
+            ? L.T($"{count} fotoğraf çöp kutusuna gönderilecek ({parts})", $"{count} {Photos(rejects.Count)} will be sent to the Recycle Bin ({parts})")
+            : L.T($"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts})", $"{count} {Photos(rejects.Count)} will be moved to the {AppConstants.RejectFolderName} folder ({parts})");
+        return L.T($"{head}{(marks is null ? string.Empty : $"; {marks}")}. Devam edilsin mi?", $"{head}{(marks is null ? string.Empty : $"; {marks}")}. Continue?");
     }
 
     private static string XmpText(int rejects, string parts, int recommended, int marked)
@@ -53,20 +56,21 @@ public static class ConfirmationText
         var sentences = new List<string>();
         if (rejects > 0)
         {
-            sentences.Add($"{N(rejects)} fotoğraf XMP ile \"elendi\" olarak etiketlenecek ({parts})");
+            sentences.Add(L.T($"{N(rejects)} fotoğraf XMP ile \"elendi\" olarak etiketlenecek ({parts})", $"{N(rejects)} {Photos(rejects)} will be tagged as \"rejected\" via XMP ({parts})"));
         }
 
         if (recommended > 0)
         {
-            sentences.Add($"{N(recommended)} önerilen kare yeşil etiket alacak");
+            sentences.Add(L.T($"{N(recommended)} önerilen kare yeşil etiket alacak", $"{N(recommended)} recommended {Photos(recommended)} will get a green label"));
         }
 
         if (marked > 0)
         {
-            sentences.Add($"{N(marked)} fotoğrafa yıldız / renk etiketi yazılacak");
+            sentences.Add(L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label"));
         }
 
-        return $"{Capitalize(string.Join("; ", sentences))}. Dosyalara dokunulmaz. Devam edilsin mi?";
+        var joined = Capitalize(string.Join("; ", sentences));
+        return L.T($"{joined}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{joined}. Files are not touched. Continue?");
     }
 
     private static string Capitalize(string text) =>
@@ -82,7 +86,7 @@ public static class ConfirmationText
         }
 
         var parts = Order.Select((o, i) => (Count: counts[i], o.Label))
-            .Append((Count: counts[Order.Length], Label: "elle"))
+            .Append((Count: counts[Order.Length], Label: L.T("elle", "manual")))
             .Where(p => p.Count > 0)
             .Select(p => $"{N(p.Count)} {p.Label}");
         return string.Join(", ", parts);

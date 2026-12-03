@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Diagnostics;
 using System.Globalization;
 using Ayikla.Core;
@@ -45,7 +46,7 @@ public sealed class CardImportService(
         var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot)) + Path.DirectorySeparatorChar;
         if (sources.Any(s => target.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("Hedef, kaynak klasörün içinde olamaz; karta yazılmaz.");
+            throw new InvalidOperationException(L.T("Hedef, kaynak klasörün içinde olamaz; karta yazılmaz.", "The destination cannot be inside the source folder; nothing is written to the card."));
         }
 
         var found = await discovery.DiscoverAsync(sources, ct).ConfigureAwait(false);
@@ -66,7 +67,7 @@ public sealed class CardImportService(
                     foreach (var file in item.Files)
                     {
                         log.Warn($"{file}: kartta bulunamadı.");
-                        state.Failures.Add(new ImportFailure(file, "Kartta bulunamadı; kart çıkarılmış olabilir."));
+                        state.Failures.Add(new ImportFailure(file, L.T("Kartta bulunamadı; kart çıkarılmış olabilir.", "Not found on the card; the card may have been removed.")));
                         state.FileDone(LengthOf(file));
                     }
 
@@ -145,13 +146,13 @@ public sealed class CardImportService(
         {
             // Eşi (JPEG) dururken RAW kayboldu: "okunamadı" değil, kart çıkarılmış ya da dosya taşınmış (Aşama 22).
             log.Warn($"{source}: kartta bulunamadı.", ex);
-            state.Failures.Add(new ImportFailure(source, "Kartta bulunamadı; kart çıkarılmış olabilir."));
+            state.Failures.Add(new ImportFailure(source, L.T("Kartta bulunamadı; kart çıkarılmış olabilir.", "Not found on the card; the card may have been removed.")));
             return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.Warn($"{source}: kartta okunamadı.", ex);
-            state.Failures.Add(new ImportFailure(source, $"Kartta okunamadı: {ex.Message}"));
+            state.Failures.Add(new ImportFailure(source, L.T($"Kartta okunamadı: {ex.Message}", $"Could not read from the card: {ex.Message}")));
             return;
         }
 
@@ -166,7 +167,7 @@ public sealed class CardImportService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.Warn($"{folder}: hedef klasör açılamadı.", ex);
-            state.Failures.Add(new ImportFailure(source, $"Hedef klasör açılamadı: {ex.Message}"));
+            state.Failures.Add(new ImportFailure(source, L.T($"Hedef klasör açılamadı: {ex.Message}", $"Could not open the destination folder: {ex.Message}")));
             return;
         }
 
@@ -198,7 +199,7 @@ public sealed class CardImportService(
             }
 
             Discard(temp);
-            state.Failures.Add(new ImportFailure(source, "Kopya iki denemede de kaynakla aynı değil (XxHash64)."));
+            state.Failures.Add(new ImportFailure(source, L.T("Kopya iki denemede de kaynakla aynı değil (XxHash64).", "The copy did not match the source after two attempts (XxHash64).")));
         }
         catch (OperationCanceledException)
         {
@@ -208,7 +209,7 @@ public sealed class CardImportService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Discard(temp);
-            state.Failures.Add(new ImportFailure(source, $"Kopyalanamadı: {ex.Message}"));
+            state.Failures.Add(new ImportFailure(source, L.T($"Kopyalanamadı: {ex.Message}", $"Could not copy: {ex.Message}")));
         }
     }
 

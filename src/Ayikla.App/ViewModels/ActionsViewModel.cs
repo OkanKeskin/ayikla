@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,8 +12,6 @@ namespace Ayikla.App.ViewModels;
 /// </summary>
 public sealed partial class ActionsViewModel : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     private readonly IFileActionService _actions;
     private readonly IAppLog _log;
 
@@ -92,7 +90,7 @@ public sealed partial class ActionsViewModel : ObservableObject
         catch (Exception ex)
         {
             // Uygulama çökmesin; yapılan adımlar günlükte, geri alınabilir.
-            Message = $"İşlem tamamlanamadı: {ex.Message}";
+            Message = L.T($"İşlem tamamlanamadı: {ex.Message}", $"The operation could not be completed: {ex.Message}");
             _log.Warn(Message, ex);
             RefreshUndo();
             return false;
@@ -106,12 +104,12 @@ public sealed partial class ActionsViewModel : ObservableObject
         var parts = new List<string>();
         if (result.Processed > 0 || result.Marked == 0)
         {
-            parts.Add($"{N(result.Processed)} fotoğraf {Done(mode)}");
+            parts.Add(L.T($"{N(result.Processed)} fotoğraf {Done(mode)}", $"{N(result.Processed)} {(result.Processed == 1 ? "photo" : "photos")} {Done(mode)}"));
         }
 
         if (result.Marked > 0)
         {
-            parts.Add($"{N(result.Marked)} fotoğrafa yıldız / renk yazıldı");
+            parts.Add(L.T($"{N(result.Marked)} fotoğrafa yıldız / renk yazıldı", $"Star / color label written to {N(result.Marked)} {(result.Marked == 1 ? "photo" : "photos")}"));
         }
 
         Message = $"{string.Join(" · ", parts)}{Errors(result.Failures.Count)}";
@@ -126,7 +124,7 @@ public sealed partial class ActionsViewModel : ObservableObject
     private Task ReportFailuresAsync(IReadOnlyList<ActionFailure> failures) =>
         failures.Count == 0 || Report is null
             ? Task.CompletedTask
-            : Report($"{Message}. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:", failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : "İşlem")}: {f.Message}").ToList());
+            : Report(L.T($"{Message}. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:", $"{Message}. The following files were not touched or could not be restored:"), failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : L.T("İşlem", "Operation"))}: {f.Message}").ToList());
 
     [RelayCommand(CanExecute = nameof(CanRunUndo))]
     private async Task UndoAsync()
@@ -145,7 +143,7 @@ public sealed partial class ActionsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Message = $"Geri alma tamamlanamadı: {ex.Message}";
+            Message = L.T($"Geri alma tamamlanamadı: {ex.Message}", $"Undo could not be completed: {ex.Message}");
             _log.Warn(Message, ex);
             RefreshUndo();
             return;
@@ -156,8 +154,9 @@ public sealed partial class ActionsViewModel : ObservableObject
         }
 
         var folder = Path.GetFileName(journal.Folder ?? string.Empty);
-        var where = folder.Length > 0 ? $"{folder} klasörü, " : string.Empty;
-        Message = $"Son işlem geri alındı ({where}{N(result.Restored)} dosya){Errors(result.Failures.Count)}";
+        var where = folder.Length > 0 ? L.T($"{folder} klasörü, ", $"folder {folder}, ") : string.Empty;
+        Message = L.T($"Son işlem geri alındı ({where}{N(result.Restored)} dosya)", $"Last operation undone ({where}{N(result.Restored)} {(result.Restored == 1 ? "file" : "files")})")
+            + Errors(result.Failures.Count);
         _log.Info(Message);
         RefreshUndo();
         Undone?.Invoke(journal.Mode);
@@ -170,12 +169,12 @@ public sealed partial class ActionsViewModel : ObservableObject
 
     private static string Done(ActionMode mode) => mode switch
     {
-        ActionMode.MoveToRejectFolder => $"{AppConstants.RejectFolderName} klasörüne taşındı",
-        ActionMode.MoveToTrash => "çöp kutusuna gönderildi",
-        _ => "XMP ile etiketlendi",
+        ActionMode.MoveToRejectFolder => L.T($"{AppConstants.RejectFolderName} klasörüne taşındı", $"moved to the {AppConstants.RejectFolderName} folder"),
+        ActionMode.MoveToTrash => L.T("çöp kutusuna gönderildi", "sent to the Recycle Bin"),
+        _ => L.T("XMP ile etiketlendi", "tagged with XMP"),
     };
 
-    private static string Errors(int count) => count > 0 ? $" · {N(count)} hata" : string.Empty;
+    private static string Errors(int count) => count > 0 ? L.T($" · {N(count)} hata", $" · {N(count)} {(count == 1 ? "error" : "errors")}") : string.Empty;
 
-    private static string N(int value) => value.ToString("N0", Turkish);
+    private static string N(int value) => value.ToString("N0", L.Culture);
 }

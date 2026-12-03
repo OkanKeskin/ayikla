@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Ayikla.Core.Analysis;
@@ -17,8 +17,6 @@ namespace Ayikla.App.ViewModels;
 /// </summary>
 public sealed partial class PhotoTileViewModel : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     private readonly IThumbnailService _thumbnails;
     private CancellationTokenSource? _request;
     private int _version;
@@ -86,11 +84,11 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     public string LabelText => Mark.Label switch
     {
-        ColorLabel.Red => "Kırmızı etiket",
-        ColorLabel.Yellow => "Sarı etiket",
-        ColorLabel.Green => "Yeşil etiket",
-        ColorLabel.Blue => "Mavi etiket",
-        ColorLabel.Purple => "Mor etiket",
+        ColorLabel.Red => L.T("Kırmızı etiket", "Red label"),
+        ColorLabel.Yellow => L.T("Sarı etiket", "Yellow label"),
+        ColorLabel.Green => L.T("Yeşil etiket", "Green label"),
+        ColorLabel.Blue => L.T("Mavi etiket", "Blue label"),
+        ColorLabel.Purple => L.T("Mor etiket", "Purple label"),
         _ => string.Empty,
     };
 
@@ -252,7 +250,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         {
             if (version == _version)
             {
-                Error = "Önizleme alınamadı";
+                Error = L.T("Önizleme alınamadı", "Preview unavailable");
             }
         }
         finally
@@ -308,7 +306,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
         if (metadata.CaptureTime is { } time)
         {
-            lines.Add(time.ToString("dd.MM.yyyy HH:mm:ss", Turkish));
+            lines.Add(time.ToString(L.IsEnglish ? "yyyy-MM-dd HH:mm:ss" : "dd.MM.yyyy HH:mm:ss", L.Culture));
         }
 
         if (metadata.CameraModel is { } camera)
@@ -318,7 +316,9 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
         if (Analysis?.Frame is { } frame)
         {
-            lines.Add($"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}");
+            lines.Add(L.T(
+                $"Keskinlik {frame.Sharpness.Score.ToString("N0", L.Culture)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", L.Culture)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", L.Culture)}",
+                $"Sharpness {frame.Sharpness.Score.ToString("N0", L.Culture)} · Brightness {frame.Exposure.MeanLuma.ToString("N0", L.Culture)} · Clipped {(frame.Exposure.ClippedRatio * 100).ToString("0.0", L.Culture)}%"));
         }
 
         if (HorizonText is { } horizon)
