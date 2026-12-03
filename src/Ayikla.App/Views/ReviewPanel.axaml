@@ -118,7 +118,7 @@
                   <Button Classes="decision keep"
                           Classes.active="{Binding Tile.IsKept}"
                           Command="{Binding KeepCommand}"
-                          AutomationProperties.Name="{Binding Name, StringFormat='Tut {0}'}">
+                          AutomationProperties.Name="{Binding KeepName}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
                       <TextBlock Text="{l:T ReviewKeep}" />
@@ -127,7 +127,7 @@
                   <Button Classes="decision reject"
                           Classes.active="{Binding Tile.IsRejected}"
                           Command="{Binding RejectCommand}"
-                          AutomationProperties.Name="{Binding Name, StringFormat='Ele {0}'}">
+                          AutomationProperties.Name="{Binding RejectName}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
                       <TextBlock Text="{l:T ReviewReject}" />
@@ -137,7 +137,7 @@
                           IsVisible="{Binding CanCompare}"
                           Command="{Binding CompareCommand}"
                           ToolTip.Tip="{l:T ReviewShowBurstTip}"
-                          AutomationProperties.Name="{Binding Name, StringFormat='Karşılaştır {0}'}">
+                          AutomationProperties.Name="{Binding CompareName}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <c:LucideIcon Data="{StaticResource IconLayers}" Width="12" Height="12" />
                       <TextBlock Text="{l:T Compare}" />

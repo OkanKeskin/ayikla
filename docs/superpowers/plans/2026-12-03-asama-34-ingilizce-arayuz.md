@@ -55,3 +55,22 @@ sunulur; dil ayarlardan seçilir. Varsayılan Türkçe.
 - `Workflows.All` ve sınırlama metinleri sabit değil hesaplanan özellik (dil testlerde kapsamla değişebilsin).
 - Ekran görüntüsüyle denetlendi (geçici veri klasörü, açık lisanslı örnek klasör): ana pencere, filtreler, inceleme
   paneli, ayarlar. "Best of each moment" filtre satırında sayıyla çakışıyordu → etiket kırpılır, sayıya boşluk.
+
+## İnceleme (Opus, 93d4e03)
+
+Kritik yok. Önemli bulgu düzeltildi:
+- İnceleme listesindeki Tut / Ele / Karşılaştır ekran okuyucu adları XAML `StringFormat` içinde Türkçe kalıyordu ve koruma
+  testi `{` ile başlayan değerleri atlıyordu → adlar satır görünüm modelinde `L.T` ile; koruma testi `StringFormat`,
+  `FallbackValue`, `TargetNullValue` içindeki metni de yakalar (`Bindings_carry_no_untranslated_text` RED→GREEN).
+
+Ertelenen küçük bulgular:
+- İngilizcede çöp kutusu her yerde "Recycle Bin"; macOS'ta "Trash" olmalı.
+- "Önizleme alınamadı" iki farklı İngilizceyle çevrilmiş ("Preview could not be read" / "Preview unavailable");
+  rapor penceresi varsayılan başlığı ile çağrılan başlık farklı ("Action result" / "Operation result").
+- Ayar dosyasında bilinmeyen dil değeri (`2`) Türkçe gösterir ama yeniden açılış notu kalır; `"German"` gibi ad tüm
+  ayarları varsayılana döndürür (diğer enum ayarlarıyla aynı davranış).
+- İşletim sistemi İngilizceyken Türkçe arayüzde analiz sayacı artık Türkçe binlik ayırıcı kullanıyor (1.200).
+- `ConfirmationText.Order` her elenen kare için yeniden kuruluyor (önemsiz maliyet).
+- İngilizce ifade: "Lower Eyes closed sensitivity…" (büyük harf), "person 2 from left".
+- Koruma testi `Setter Value`, `App.axaml`, `Theme/*.axaml` dosyalarını taramıyor; değerde `=` varsa yalnız son parçaya
+  bakıyor.

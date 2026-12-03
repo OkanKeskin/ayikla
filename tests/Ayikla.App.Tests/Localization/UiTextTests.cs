@@ -57,6 +57,20 @@ public partial class UiTextTests
         Assert.True(literals.Count == 0, string.Join(Environment.NewLine, literals));
     }
 
+    [GeneratedRegex(@"\b(StringFormat|FallbackValue|TargetNullValue)='([^']*\p{L}[^']*)'")]
+    private static partial Regex LiteralInBinding();
+
+    [Fact]
+    public void Bindings_carry_no_untranslated_text()
+    {
+        // Aşama 34 incelemesi: StringFormat='Tut {0}' koruma testinden kaçıyordu (değer "{" ile başlıyor).
+        var literals = Views()
+            .SelectMany(v => LiteralInBinding().Matches(v.Text).Select(m => $"{v.File}: {m.Groups[1].Value}='{m.Groups[2].Value}'"))
+            .ToList();
+
+        Assert.True(literals.Count == 0, string.Join(Environment.NewLine, literals));
+    }
+
     [Fact]
     public void Lookup_follows_the_language()
     {

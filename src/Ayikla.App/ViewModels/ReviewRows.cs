@@ -84,6 +84,13 @@ public sealed partial class ReviewItemRow : ReviewRow
 
     public string Name => Tile.Item.BaseName;
 
+    /// <summary>Ekran okuyucu adları (Aşama 34 incelemesi: XAML StringFormat içinde Türkçe kalıyordu).</summary>
+    public string KeepName => L.T($"Tut {Name}", $"Keep {Name}");
+
+    public string RejectName => L.T($"Ele {Name}", $"Reject {Name}");
+
+    public string CompareName => L.T($"Karşılaştır {Name}", $"Compare {Name}");
+
     public string Title => Finding is { } f ? FindingText.Title(f) : L.T("Elle elenen", "Rejected manually");
 
     public string? ConfidenceLabel => Finding is { } f ? FindingText.Confidence(f.Confidence) : null;
