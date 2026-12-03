@@ -4,9 +4,11 @@ namespace Ayikla.Core.Review;
 
 /// <summary>
 /// Sahne (an) gruplama (Aşama 31): fotoğrafçı bir anı 20–60 sn boyunca, kadrajı biraz değiştirerek çok kez çeker. Seriler
-/// (Bölüm 5.6) ve tekil kareler zaman sırasıyla birleştirilir: bir birim sahneye katılır, eğer sahnenin son karesiyle arası
-/// ≤ <see cref="MaxGap"/>, sahnenin başlangıcından ≤ <see cref="MaxSpan"/> sonra başlıyor ve sahnenin son karelerinden
-/// birine dHash Hamming mesafesi ≤ <see cref="MaxHamming"/>. Seri tek birimdir, bölünmez. Zamansız kare kendi sahnesidir.
+/// (Bölüm 5.6) ve tekil kareler zaman sırasıyla birleştirilir: bir birim, açık sahnelerden ona benzeyen en sonuncusuna
+/// katılır — sahnenin son karesiyle arası ≤ <see cref="MaxGap"/>, sahnenin başlangıcından ≤ <see cref="MaxSpan"/> sonra
+/// başlıyor ve sahnenin son karelerinden birine dHash Hamming mesafesi ≤ <see cref="MaxHamming"/>. İç içe çekilen iki kadraj
+/// (iki kamera) ayrı sahnelerde kalır. Seri tek birimdir, bölünmez. Zamansız kare kendi sahnesidir. En iyi kare serinin
+/// önerileni ve tekil kareler arasından seçilir.
 /// Sahne bir eleme sebebi değildir; yalnız "her andan en iyisi" filtresi ve karşılaştırma için kullanılır.
 /// </summary>
 public static class SceneGrouper
@@ -56,32 +58,63 @@ public static class SceneGrouper
 
         units.Sort((a, b) => Time(a[0]) != Time(b[0]) ? Time(a[0]).CompareTo(Time(b[0])) : a[0].CompareTo(b[0]));
 
-        var scenes = new List<List<int>>();
-        List<int>? current = null;
-        DateTime start = default, last = default;
+        // Açık sahneler (Aşama 31 incelemesi): iki kamera ya da geniş / dar kadraj iç içe çekince her biri kendi sahnesinde
+        // kalsın. Birim, ona benzeyen en son açık sahneye katılır; süresi dolan sahne kapanır.
+        var scenes = new List<OpenScene>();
+        var open = new List<OpenScene>();
         foreach (var unit in units)
         {
             var first = Time(unit[0]);
             var end = Time(unit[^1]);
-            if (current is not null && first - last <= MaxGap && first - start <= MaxSpan && IsNear(photos, unit, current))
+            open.RemoveAll(scene => first - scene.Last > MaxGap || first - scene.Start > MaxSpan);
+
+            OpenScene? target = null;
+            foreach (var scene in open)
             {
-                current.AddRange(unit);
-                last = end > last ? end : last;
+                if ((target is null || scene.Last > target.Last) && IsNear(photos, unit, scene.Members))
+                {
+                    target = scene;
+                }
             }
-            else
+
+            if (target is null)
             {
-                current = [.. unit];
-                scenes.Add(current);
-                start = first;
-                last = end;
+                target = new OpenScene(first);
+                scenes.Add(target);
+                open.Add(target);
+            }
+
+            target.Members.AddRange(unit);
+            target.Last = end > target.Last ? end : target.Last;
+        }
+
+        // En iyi kare yalnız serinin önerileni ve tekil kareler arasından (Aşama 31 incelemesi): sahne, serinin "benzer"
+        // dediği bir kareyi en iyi göstermesin.
+        var candidate = Enumerable.Repeat(true, photos.Count).ToArray();
+        foreach (var burst in bursts)
+        {
+            foreach (var member in burst.Members.Where(m => m != burst.Recommended))
+            {
+                candidate[member] = false;
             }
         }
 
-        scenes.AddRange(untimed.Select(i => new List<int> { i }));
         return scenes
-            .Select(scene => scene.Count == 1 ? scene : [.. scene.OrderBy(Time).ThenBy(i => i)])
-            .Select(members => new BurstGroup(members, BurstGrouper.Recommend(photos, members, closedEyes)))
+            .Select(scene => scene.Members.Count == 1 ? scene.Members : [.. scene.Members.OrderBy(Time).ThenBy(i => i)])
+            .Concat(untimed.Select(i => new List<int> { i }))
+            .Select(members => new BurstGroup(
+                members,
+                members.Count == 1 ? members[0] : BurstGrouper.Recommend(photos, members.Where(m => candidate[m]).ToList(), closedEyes)))
             .ToList();
+    }
+
+    private sealed class OpenScene(DateTime start)
+    {
+        public List<int> Members { get; } = [];
+
+        public DateTime Start { get; } = start;
+
+        public DateTime Last { get; set; } = start;
     }
 
     private static bool IsNear(IReadOnlyList<PhotoMetrics> photos, int[] unit, List<int> scene)

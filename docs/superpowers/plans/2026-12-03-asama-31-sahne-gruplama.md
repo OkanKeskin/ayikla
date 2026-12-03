@@ -38,3 +38,18 @@ gösteren bir filtre ekler. Sahne bir eleme sebebi değildir: hiçbir kare yaln�
 - Zamansız kareler filtrede kaybolmamalı.
 - Karşılaştırma görünümünde seri kareleri ve sahne kareleri karışmamalı (seri varsa seri açılır).
 - Filtre sayıları ve görünür kareler analiz sürerken tutarlı.
+
+## İnceleme (Opus, 362394d)
+
+Kritik yok. Önemli bulgular düzeltildi:
+- İç içe çekilen iki kadraj (iki kamera, geniş / dar) her karede yeni sahne açıyordu → açık sahneler listesi; birim ona
+  benzeyen en son açık sahneye katılır (`Interleaved_framings_keep_their_own_scenes` RED→GREEN).
+- Sahnenin en iyisi serinin "benzer" dediği kare olabiliyordu → aday yalnız serinin önerileni ve tekil kareler
+  (`Scene_best_is_never_a_burst_frame_the_burst_did_not_recommend` RED→GREEN).
+
+Ertelenen küçük bulgular:
+- İnceleme panelindeki "Karşılaştır" düğmesi yalnız serideki karede görünür; C kısayolu sahneyi de açar.
+- Seride olmayan karelerin göz durumu sahneye göre değil tekil kurallarla değerlendirilir; sahnenin en iyisi serininkinden
+  zayıf bir öneridir (bilgi metninde belirtilebilir).
+- 55. saniyede başlayan uzun seri sahneyi 60 sn'nin ötesine uzatır (seri bölünmez; bilinçli).
+- Karşılaştırma görünümü sanallaştırılmamış: uzun serili sahnede çok küçük resim birden açılır.

@@ -86,6 +86,43 @@ public class SceneGrouperTests
     }
 
     [Fact]
+    public void Interleaved_framings_keep_their_own_scenes()
+    {
+        // Aşama 31 incelemesi: iki kamera (ya da geniş / dar kadraj arasında gidip gelen fotoğrafçı) aynı anı iç içe çeker.
+        var photos = new[]
+        {
+            Frame(0, 0, 0), Frame(1, 2, Bits(40)), Frame(2, 4, 0), Frame(3, 6, Bits(40)),
+            Frame(4, 8, 0), Frame(5, 10, Bits(40)), Frame(6, 12, 0), Frame(7, 14, Bits(40)),
+        };
+
+        var scenes = Scenes(photos).Select(s => s.Members).ToList();
+
+        Assert.Equal(2, scenes.Count);
+        Assert.Contains(scenes, m => m.SequenceEqual([0, 2, 4, 6]));
+        Assert.Contains(scenes, m => m.SequenceEqual([1, 3, 5, 7]));
+    }
+
+    [Fact]
+    public void Scene_best_is_never_a_burst_frame_the_burst_did_not_recommend()
+    {
+        // Aşama 31 incelemesi: sahnenin ortanca parlaklığı serininkinden farklı olunca sahne, serinin "benzer" dediği kareyi
+        // en iyi seçebiliyordu. Seri karelerinden yalnız serinin önerileni aday olur.
+        static PhotoMetrics Shot(int i, double seconds, ulong hash, double sharpness, double luma) =>
+            new($"f{i:D5}.NEF", Start.AddSeconds(seconds), sharpness, BlurKind.Defocus, luma, 0, 0, ExposureFlag.None, hash);
+        var photos = new[]
+        {
+            Shot(0, 0, 0, 1000, 100), Shot(1, 0.5, 0, 950, 120), Shot(2, 1, 0, 920, 140),
+            Shot(3, 8, Bits(14), 200, 100), Shot(4, 16, Bits(14), 200, 100),
+        };
+
+        var result = new ThresholdEngine().Run(photos, CullSettings.Default with { SimilarEnabled = true });
+
+        var burst = Assert.Single(result.Bursts);
+        var scene = Assert.Single(result.Scenes);
+        Assert.Equal(burst.Recommended, scene.Recommended);
+    }
+
+    [Fact]
     public void Frames_without_time_are_their_own_scene()
     {
         var photos = new[] { Frame(0, 0), Frame(1, 5), Frame(2, 0, timed: false), Frame(3, 0, timed: false) };
