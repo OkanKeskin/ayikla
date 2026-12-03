@@ -289,20 +289,28 @@ public sealed partial class ReviewViewModel : ObservableObject
     public Func<Task>? ApplyHandler { get; set; }
 
     /// <summary>
-    /// Uygulanacak istekler: "Ele" denmiş kareler (sebepleriyle); XMP modunda ayrıca elenmemiş önerilen kareler
-    /// (yeşil etiket). Kararı olmayan aday işlenmez — kullanıcı onayı şart (Bölüm 2.5).
+    /// Uygulanacak istekler: "Ele" denmiş kareler (sebepleriyle); yıldız / renk verilmiş elenmemiş kareler (her modda XMP,
+    /// Aşama 29); XMP modunda ayrıca elenmemiş önerilen kareler (yeşil etiket; kullanıcının rengi önce gelir). Kararı olmayan
+    /// aday işlenmez — kullanıcı onayı şart (Bölüm 2.5).
     /// </summary>
     public IReadOnlyList<ActionRequest> BuildRequests()
     {
         var requests = new List<ActionRequest>();
         foreach (var tile in _tiles)
         {
+            var green = ActionMode == ActionMode.TagXmp && tile.IsRecommended;
+            var mark = _session.GetMark(tile.Item.PrimaryPath);
             if (tile.Decision == ReviewDecision.Reject)
             {
                 var reasons = tile.Verdict?.Findings.Select(f => f.Reason).Distinct().ToList() ?? [];
                 requests.Add(new ActionRequest(tile.Item, ActionKind.Reject, reasons));
             }
-            else if (ActionMode == ActionMode.TagXmp && tile.IsRecommended)
+            else if (!mark.IsEmpty)
+            {
+                var label = mark.Label == ColorLabel.None && green ? ColorLabel.Green : mark.Label;
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark with { Label = label }));
+            }
+            else if (green)
             {
                 requests.Add(new ActionRequest(tile.Item, ActionKind.Recommend, []));
             }
@@ -314,7 +322,8 @@ public sealed partial class ReviewViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanApply))]
     private Task Apply() => ApplyHandler?.Invoke() ?? Task.CompletedTask;
 
-    private bool CanApply() => _session.RejectedCount > 0 || (ActionMode == ActionMode.TagXmp && _session.RecommendedCount > 0);
+    private bool CanApply() =>
+        _session.RejectedCount > 0 || _session.MarkedCount > 0 || (ActionMode == ActionMode.TagXmp && _session.RecommendedCount > 0);
 
     /// <summary>
     /// Göreceli eşiğin bilinen sınırı (Bölüm 6, Aşama 11): bulanık grubunda ve ayarlarda gösterilir. Kullanıcının düğün setinde
@@ -502,11 +511,37 @@ public sealed partial class ReviewViewModel : ObservableObject
         }
     }
 
+    /// <summary>1–5 yıldız, 0 kaldırır (Aşama 29, Lightroom kısayolu): seçili kareye.</summary>
+    public void RateSelected(int rating)
+    {
+        if (VisibleSelection is { } tile)
+        {
+            _session.SetRating(tile.Item.PrimaryPath, rating);
+            ShowMark(tile);
+        }
+    }
+
+    /// <summary>6–9 renk etiketi (Aşama 29); aynı renk yeniden kaldırır.</summary>
+    public void ToggleSelectedLabel(ColorLabel label)
+    {
+        if (VisibleSelection is { } tile)
+        {
+            _session.ToggleLabel(tile.Item.PrimaryPath, label);
+            ShowMark(tile);
+        }
+    }
+
+    private void ShowMark(PhotoTileViewModel tile)
+    {
+        tile.Mark = _session.GetMark(tile.Item.PrimaryPath);
+        ApplyCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>Seçili kare ızgarada görünüyorsa o; filtre onu gizlediyse null (görünmeyen kareye karar verilmez).</summary>
     private PhotoTileViewModel? VisibleSelection =>
         _selected is { } tile && IndexOf(VisibleTiles, tile) >= 0 ? tile : null;
 
-    /// <summary>1–8: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler).</summary>
+    /// <summary>Alt+1–8: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler).</summary>
     public void SelectFilterAt(int index)
     {
         if (index >= 0 && index < Filters.Count)
@@ -712,6 +747,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             tile.Verdict = _session.GetVerdict(path);
             tile.Decision = _session.GetDecision(path);
             tile.IsRecommended = _session.IsRecommended(path);
+            tile.Mark = _session.GetMark(path);
         }
 
         foreach (var filter in Filters)

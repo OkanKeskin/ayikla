@@ -477,15 +477,15 @@ public class SettingsPersistenceTests
     }
 
     [Fact]
-    public void Key_8_selects_the_important_people_filter()
+    public void Alt_8_selects_the_important_people_filter()
     {
         var main = Loaded(Workflows.Cull);
 
-        Assert.True(main.HandleKey(Avalonia.Input.Key.D8, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+        Assert.True(main.HandleKey(Avalonia.Input.Key.D8, Avalonia.Input.KeyModifiers.Alt, textInputFocused: false));
         Assert.True(main.Review.SelectedFilter.IsPeopleFilter);
 
-        main.HandleKey(Avalonia.Input.Key.D1, Avalonia.Input.KeyModifiers.None, textInputFocused: false);
-        Assert.True(main.HandleKey(Avalonia.Input.Key.NumPad8, Avalonia.Input.KeyModifiers.None, textInputFocused: false));
+        main.HandleKey(Avalonia.Input.Key.D1, Avalonia.Input.KeyModifiers.Alt, textInputFocused: false);
+        Assert.True(main.HandleKey(Avalonia.Input.Key.NumPad8, Avalonia.Input.KeyModifiers.Alt, textInputFocused: false));
         Assert.True(main.Review.SelectedFilter.IsPeopleFilter);
     }
 

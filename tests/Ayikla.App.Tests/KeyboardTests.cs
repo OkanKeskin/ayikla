@@ -206,8 +206,11 @@ public class KeyboardTests
         Press(main, Key.Right);
         var tile = main.Review.SelectedTile!;
 
-        Press(main, Key.D2); // Bulanık: analiz yok, liste boş — seçili kare görünmüyor
+        Press(main, Key.D2, KeyModifiers.Alt); // Bulanık: analiz yok, liste boş — seçili kare görünmüyor
         Press(main, Key.X);
+        Press(main, Key.D3);
+
+        Assert.Equal(PhotoMark.None, tile.Mark);
 
         Assert.Equal(ReviewDecision.None, tile.Decision);
     }
@@ -228,15 +231,88 @@ public class KeyboardTests
     }
 
     [Fact]
-    public async Task Number_keys_select_filters()
+    public async Task Alt_number_keys_select_filters()
     {
+        // Aşama 29: rakamlar Lightroom gibi yıldız / renk; filtreler Alt+1–8.
         var (main, _) = await OpenAsync();
 
-        Press(main, Key.D2);
+        Press(main, Key.D2, KeyModifiers.Alt);
         Assert.Equal("Bulanık", main.Review.SelectedFilter.Label);
 
-        Press(main, Key.NumPad1);
+        Press(main, Key.NumPad1, KeyModifiers.Alt);
         Assert.Equal("Tümü", main.Review.SelectedFilter.Label);
+    }
+
+    [Fact]
+    public async Task Number_keys_rate_and_label_the_selected_photo_like_lightroom()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        var tile = main.Review.SelectedTile!;
+
+        Assert.True(Press(main, Key.D4));
+        Press(main, Key.D6);
+        Assert.Equal(new PhotoMark(4, ColorLabel.Red), tile.Mark);
+        Assert.Equal("★★★★", tile.StarsText);
+        Assert.Equal("Tümü", main.Review.SelectedFilter.Label); // filtre değişmez
+
+        Press(main, Key.NumPad9);
+        Press(main, Key.D0);
+        Assert.Equal(new PhotoMark(0, ColorLabel.Blue), tile.Mark);
+
+        Press(main, Key.D9); // aynı renk: kaldırır
+        Assert.Equal(PhotoMark.None, tile.Mark);
+        Assert.Equal(string.Empty, tile.StarsText);
+    }
+
+    [Fact]
+    public async Task Number_keys_rate_the_photo_shown_in_the_loupe()
+    {
+        var (main, _) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.Enter);
+        Press(main, Key.Right);
+
+        Press(main, Key.D2);
+
+        Assert.True(main.Loupe.IsOpen);
+        Assert.Equal(2, main.Loupe.Tile!.Mark.Rating);
+    }
+
+    [Fact]
+    public async Task Rating_alone_enables_apply()
+    {
+        var (main, actions) = await OpenAsync();
+        Assert.False(main.Review.ApplyCommand.CanExecute(null));
+        Press(main, Key.Right);
+
+        Press(main, Key.D1);
+
+        Assert.True(main.Review.ApplyCommand.CanExecute(null));
+        Assert.True(Press(main, Key.Enter, KeyModifiers.Control));
+        await Task.Delay(50);
+        Assert.Equal(ActionKind.Mark, Assert.Single(Assert.Single(actions.Applied).Requests).Kind);
+    }
+
+    [Fact]
+    public async Task Rejected_photo_is_rejected_not_rated()
+    {
+        var (main, actions) = await OpenAsync();
+        Press(main, Key.Right);
+        Press(main, Key.D5);
+        Press(main, Key.Right);
+        Press(main, Key.D7);
+        Press(main, Key.X); // elenen kare: puanı yazılmaz, elenir
+
+        Press(main, Key.Enter, KeyModifiers.Control);
+        await Task.Delay(50);
+
+        var requests = Assert.Single(actions.Applied).Requests;
+        Assert.Equal(2, requests.Count);
+        var mark = Assert.Single(requests, r => r.Kind == ActionKind.Mark);
+        Assert.Equal(new PhotoMark(5, ColorLabel.None), mark.Mark);
+        Assert.Equal(main.Review.VisibleTiles[0].Item, mark.Item);
+        Assert.Equal(main.Review.VisibleTiles[1].Item, Assert.Single(requests, r => r.Kind == ActionKind.Reject).Item);
     }
 
     [Fact]

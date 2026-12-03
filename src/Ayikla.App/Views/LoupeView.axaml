@@ -22,10 +22,15 @@
           <Border Classes="chip recommended" IsVisible="{Binding Tile.IsRecommended, FallbackValue=False}">
             <TextBlock Text="⭐ Önerilen" />
           </Border>
+          <!-- Yıldız ve renk (Aşama 29) -->
+          <TextBlock Text="{Binding Tile.StarsText, FallbackValue=''}" Foreground="{StaticResource WarningBrush}"
+                     FontSize="14" VerticalAlignment="Center" />
+          <Ellipse Width="11" Height="11" VerticalAlignment="Center" Fill="{Binding Tile.LabelBrush, FallbackValue={x:Null}}"
+                   IsVisible="{Binding Tile.HasLabel, FallbackValue=False}" ToolTip.Tip="{Binding Tile.LabelText, FallbackValue=''}" />
         </StackPanel>
         <TextBlock Grid.Column="2" Classes="secondary" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" Margin="12,0"
-                   Text="P tut · X ele · U kaldır · ← → gezin · Space %100 · F odak haritası · Esc kapat" />
+                   Text="P tut · X ele · U kaldır · 1–5 yıldız · 6–9 renk · ← → gezin · Space %100 · F odak haritası · Esc kapat" />
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
           <ToggleButton IsChecked="{Binding IsZoomed}" Content="%100" ToolTip.Tip="%100 yakınlaştır (Space)"
                         AutomationProperties.Name="Yüzde yüz yakınlaştır" />

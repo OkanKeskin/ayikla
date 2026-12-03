@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
@@ -56,6 +57,56 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isSelected;
+
+    /// <summary>Yıldız ve renk (Aşama 29); dosyaya "Uygula" ile yazılır.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StarsText), nameof(HasLabel), nameof(LabelBrush), nameof(LabelText))]
+    private PhotoMark _mark = PhotoMark.None;
+
+    /// <summary>"★★★" (puan yoksa boş).</summary>
+    public string StarsText => new('★', Mark.Rating);
+
+    public bool HasLabel => Mark.Label != ColorLabel.None;
+
+    public IBrush? LabelBrush => Mark.Label switch
+    {
+        ColorLabel.Red => Brushes.Get("#E5484D"),
+        ColorLabel.Yellow => Brushes.Get("#F5D90A"),
+        ColorLabel.Green => Brushes.Get("#30A46C"),
+        ColorLabel.Blue => Brushes.Get("#4C8DFF"),
+        ColorLabel.Purple => Brushes.Get("#8E4EC6"),
+        _ => null,
+    };
+
+    public string LabelText => Mark.Label switch
+    {
+        ColorLabel.Red => "Kırmızı etiket",
+        ColorLabel.Yellow => "Sarı etiket",
+        ColorLabel.Green => "Yeşil etiket",
+        ColorLabel.Blue => "Mavi etiket",
+        ColorLabel.Purple => "Mor etiket",
+        _ => string.Empty,
+    };
+
+    /// <summary>Renk fırçaları bir kez oluşturulur (5.000 karoda karo başına fırça olmasın).</summary>
+    private static class Brushes
+    {
+        private static readonly Dictionary<string, IBrush> Cache = [];
+
+        public static IBrush Get(string hex)
+        {
+            lock (Cache)
+            {
+                if (!Cache.TryGetValue(hex, out var brush))
+                {
+                    brush = new SolidColorBrush(Color.Parse(hex)).ToImmutable();
+                    Cache[hex] = brush;
+                }
+
+                return brush;
+            }
+        }
+    }
 
     public PhotoTileViewModel(PhotoItem item, IThumbnailService thumbnails)
     {

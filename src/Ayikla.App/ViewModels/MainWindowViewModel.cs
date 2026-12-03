@@ -619,6 +619,15 @@ public partial class MainWindowViewModel : ObservableObject
             case KeyModifiers.Control | KeyModifiers.Shift:
                 return key == Key.A && Run(Review.ApproveAllCommand);
 
+            // Alt+1–8: sol paneldeki filtre (Aşama 29: rakamlar yıldız / renk için).
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.D1 and <= Key.D8:
+                Review.SelectFilterAt(key - Key.D1);
+                return true;
+
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.NumPad1 and <= Key.NumPad8:
+                Review.SelectFilterAt(key - Key.NumPad1);
+                return true;
+
             case KeyModifiers.None:
                 break;
 
@@ -667,15 +676,34 @@ public partial class MainWindowViewModel : ObservableObject
             case Key.C:
                 Review.OpenCompareForSelection();
                 return true;
-            case >= Key.D1 and <= Key.D8:
-                Review.SelectFilterAt(key - Key.D1);
-                return true;
-            case >= Key.NumPad1 and <= Key.NumPad8:
-                Review.SelectFilterAt(key - Key.NumPad1);
-                return true;
+            case >= Key.D0 and <= Key.D9:
+                return Mark(key - Key.D0);
+            case >= Key.NumPad0 and <= Key.NumPad9:
+                return Mark(key - Key.NumPad0);
             default:
                 return false;
         }
+    }
+
+    /// <summary>Lightroom kısayolları (Aşama 29): 0–5 yıldız, 6 kırmızı, 7 sarı, 8 yeşil, 9 mavi.</summary>
+    private bool Mark(int digit)
+    {
+        if (digit <= 5)
+        {
+            Review.RateSelected(digit);
+        }
+        else
+        {
+            Review.ToggleSelectedLabel(digit switch
+            {
+                6 => ColorLabel.Red,
+                7 => ColorLabel.Yellow,
+                8 => ColorLabel.Green,
+                _ => ColorLabel.Blue,
+            });
+        }
+
+        return true;
     }
 
     /// <summary>Kısayol eşlendi: komut şu an çalışamasa da tuş yutulur (odaktaki düğmeye düşmesin).</summary>
