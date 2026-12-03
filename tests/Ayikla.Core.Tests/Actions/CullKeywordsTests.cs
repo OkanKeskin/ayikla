@@ -31,4 +31,13 @@ public class CullKeywordsTests
     [InlineData("Ayıkla", false)]
     public void Own_keywords_are_recognised_by_prefix(string keyword, bool own) =>
         Assert.Equal(own, CullKeywords.IsOwn(keyword));
+
+    [Fact]
+    public void Prefix_is_stored_data_and_never_changes()
+    {
+        // Aşama 33 incelemesi: önceki sürümlerin yazdığı kelimeler önekten tanınır; önek arayüz diliyle değişmez.
+        Assert.Equal("Ayıkla: ", CullKeywords.Prefix);
+        Assert.True(CullKeywords.IsRecommended("Ayıkla: Önerilen"));
+        Assert.False(CullKeywords.IsRecommended("Ayıkla: Elendi"));
+    }
 }

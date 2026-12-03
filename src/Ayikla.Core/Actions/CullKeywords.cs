@@ -8,6 +8,7 @@ namespace Ayikla.Core.Actions;
 /// </summary>
 public static class CullKeywords
 {
+    /// <summary>Dosyalara yazılmış veri: arayüz diliyle değişmez, önceki sürümlerin kelimeleri bununla tanınır.</summary>
     public const string Prefix = "Ayıkla: ";
 
     public const string Rejected = Prefix + "Elendi";
@@ -15,6 +16,9 @@ public static class CullKeywords
     public const string Recommended = Prefix + "Önerilen";
 
     public static bool IsOwn(string keyword) => keyword.StartsWith(Prefix, StringComparison.Ordinal);
+
+    /// <summary>"Önerilen" kelimesi (her dilde yazılmış hali); yıldız / renk elenmeyi kaldırırken korunur.</summary>
+    public static bool IsRecommended(string keyword) => keyword == Recommended;
 
     /// <returns>Elenen: "Elendi" + sebepler (tekrarsız, verilen sırada); önerilen: "Önerilen"; yıldız / renk: boş.</returns>
     public static IReadOnlyList<string> For(ActionKind kind, IReadOnlyList<CullReason> reasons) => kind switch

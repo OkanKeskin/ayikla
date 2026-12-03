@@ -20,6 +20,7 @@ public static class XmpSidecar
     private static readonly XNamespace Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private static readonly XNamespace Xmp = "http://ns.adobe.com/xap/1.0/";
     private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
+    private static readonly XNamespace Lr = "http://ns.adobe.com/lightroom/1.0/";
 
     /// <summary>Birincil dosyanın adı + .xmp (Lightroom / Bridge kuralı); RAW + JPEG çiftinde tek sidecar.</summary>
     public static string SidecarPath(PhotoItem item) => Path.ChangeExtension(item.PrimaryPath, ".xmp");
@@ -67,14 +68,15 @@ public static class XmpSidecar
         // Önerilen karede yalnız etiket yazılır; var olan puana dokunulmaz. Yıldız / renkte yalnız verilen alan değişir.
         // Önceki "elendi" işareti (−1 puan, kırmızı) yıldız / renk verilen tutulan karede kalmaz (Aşama 29 incelemesi):
         // yoksa kare Lightroom'da elenmiş görünür.
-        var rejected = kind == ActionKind.Mark && Values(rdf, Xmp + "Rating").Contains("-1");
+        // Aşama 33 incelemesi: önceki oturumda elenen kare bu kez önerilense −1 puan da kalkar (yoksa "Önerilen" ile çelişir).
+        var rejected = kind is ActionKind.Mark or ActionKind.Recommend && Values(rdf, Xmp + "Rating").Contains("-1");
         var rejectRed = rejected && Values(rdf, Xmp + "Label").Contains("Red");
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
             ActionKind.Mark => [.. (mark!.Rating > 0 || rejected ? [Xmp + "Rating"] : Array.Empty<XName>()),
                 .. (mark.Label != ColorLabel.None || rejectRed ? [Xmp + "Label"] : Array.Empty<XName>())],
-            _ => [Xmp + "Label"],
+            _ => [Xmp + "Label", .. (rejected ? [Xmp + "Rating"] : Array.Empty<XName>())],
         };
         foreach (var node in rdf.Elements(Rdf + "Description"))
         {
@@ -121,7 +123,7 @@ public static class XmpSidecar
         }
 
         bool Stale(string keyword) =>
-            CullKeywords.IsOwn(keyword) && !(kind == ActionKind.Mark && keyword == CullKeywords.Recommended);
+            CullKeywords.IsOwn(keyword) && !(kind == ActionKind.Mark && CullKeywords.IsRecommended(keyword));
 
         var descriptions = rdf.Elements(Rdf + "Description").ToList();
 
@@ -141,6 +143,14 @@ public static class XmpSidecar
         XElement? list = subject?.Elements().FirstOrDefault();
         if (subject is not null && list is null)
         {
+            // Düz metin biçimi (<dc:subject>gelin</dc:subject>): metin liste öğesi olur, karışık içerik kalmaz.
+            var text = subject.Value.Trim();
+            subject.Nodes().Remove();
+            if (text.Length > 0)
+            {
+                loose.Insert(0, text);
+            }
+
             list = new XElement(Rdf + "Bag");
             subject.Add(list);
         }
@@ -154,6 +164,16 @@ public static class XmpSidecar
         }
 
         list?.Elements(Rdf + "li").Where(li => Stale(li.Value.Trim())).Remove();
+
+        // Lightroom geri yazınca kelimeler lr:hierarchicalSubject'e de girer; bayat olanlar oradan da silinir (oraya yazılmaz).
+        foreach (var hierarchy in descriptions.SelectMany(d => d.Elements(Lr + "hierarchicalSubject")).ToList())
+        {
+            hierarchy.Descendants(Rdf + "li").Where(li => Stale(li.Value.Trim())).Remove();
+            if (!hierarchy.Descendants(Rdf + "li").Any())
+            {
+                hierarchy.Remove();
+            }
+        }
         var added = loose.Where(k => !Stale(k)).Concat(CullKeywords.For(kind, reasons)).ToList();
         if (added.Count > 0 && list is null)
         {

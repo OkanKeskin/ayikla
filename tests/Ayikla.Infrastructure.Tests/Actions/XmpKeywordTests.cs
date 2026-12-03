@@ -122,6 +122,56 @@ public class XmpKeywordTests : ActionTestBase
         Assert.Null(XDocument.Parse(merged).Descendants(Rdf + "Description").Single().Attribute(Dc + "subject"));
     }
 
+    private static readonly XNamespace Lr = "http://ns.adobe.com/lightroom/1.0/";
+    private static readonly XNamespace Xmp = "http://ns.adobe.com/xap/1.0/";
+
+    [Fact]
+    public void Plain_text_subject_becomes_a_list_item()
+    {
+        // Aşama 33 incelemesi: <dc:subject>gelin</dc:subject> karışık içeriğe dönüşüyordu (katı XMP okuyucular reddeder).
+        const string plain = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:subject>gelin</dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+            """;
+
+        var merged = XmpSidecar.Merge(plain, ActionKind.Reject, reasons: [CullReason.Blurry]);
+
+        Assert.Equal(["gelin", "Ayıkla: Elendi", "Ayıkla: Bulanık"], Keywords(merged));
+        Assert.DoesNotContain(XDocument.Parse(merged).Descendants(Dc + "subject").Single().Nodes(), n => n is XText t && t.Value.Trim().Length > 0);
+    }
+
+    [Fact]
+    public void Stale_keywords_are_removed_from_the_lightroom_hierarchy_too()
+    {
+        // Aşama 33 incelemesi: Lightroom geri yazınca kelime lr:hierarchicalSubject'e de girer; oradan bayat sebep geri gelir.
+        const string lightroom = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmp:Rating="-1" xmp:Label="Red">
+            <dc:subject><rdf:Bag><rdf:li>Ayıkla: Elendi</rdf:li><rdf:li>Ayıkla: Karanlık</rdf:li><rdf:li>Yer|İzmir</rdf:li></rdf:Bag></dc:subject>
+            <lr:hierarchicalSubject><rdf:Bag><rdf:li>Ayıkla: Elendi</rdf:li><rdf:li>Ayıkla: Karanlık</rdf:li><rdf:li>Yer|İzmir</rdf:li></rdf:Bag></lr:hierarchicalSubject>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            """;
+
+        var hierarchy = XDocument.Parse(XmpSidecar.Merge(lightroom, ActionKind.Reject, reasons: [CullReason.Blurry]))
+            .Descendants(Lr + "hierarchicalSubject").SelectMany(h => h.Descendants(Rdf + "li")).Select(li => li.Value).ToList();
+        Assert.Equal(["Yer|İzmir"], hierarchy);
+
+        var cleared = XDocument.Parse(XmpSidecar.Merge(lightroom, ActionKind.Mark, new PhotoMark(4, ColorLabel.None)));
+        Assert.Equal(["Yer|İzmir"], cleared.Descendants(Lr + "hierarchicalSubject").SelectMany(h => h.Descendants(Rdf + "li")).Select(li => li.Value));
+    }
+
+    [Fact]
+    public void Recommending_an_earlier_rejected_frame_clears_the_reject()
+    {
+        // Aşama 33 incelemesi: önceki oturumda elenen kare bu kez serinin önerileni; −1 puan ile "Önerilen" çelişiyordu.
+        var merged = XmpSidecar.Merge(WithKeywords, ActionKind.Recommend);
+        var description = XDocument.Parse(merged).Descendants(Rdf + "Description").Single();
+
+        Assert.Null(description.Attribute(Xmp + "Rating"));
+        Assert.Equal("Green", (string?)description.Attribute(Xmp + "Label"));
+        Assert.Equal(["düğün", "R&D <özel>", "Ayıkla: Önerilen"], Keywords(merged));
+    }
+
     [Fact]
     public async Task Tagging_writes_keywords_and_undo_restores_the_sidecar_byte_for_byte()
     {

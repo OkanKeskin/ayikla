@@ -50,3 +50,23 @@ Bridge, Capture One, darktable ve digiKam bu alanı okur; fotoğrafçı "Ayıkla
 - Ruling: `XmpSidecarTests.Merge_keeps_develop_settings_and_keywords` artık "Ayıkla: Elendi" kelimesini de bekliyor
   (davranış bilerek değişti; kullanıcının kelimeleri sırasıyla korunuyor).
 - Ayarlar panelindeki XMP bilgi metnine anahtar kelimeler eklendi.
+
+## İnceleme (Opus, f0a5076)
+
+Kritik yok. Önemli bulgular düzeltildi (her biri RED→GREEN):
+- Düz metin `<dc:subject>gelin</dc:subject>` karışık içeriğe dönüşüyordu → metin liste öğesi olur
+  (`Plain_text_subject_becomes_a_list_item`).
+- Lightroom'un geri yazdığı `lr:hierarchicalSubject` içinde bayat "Ayıkla: " kelimeleri kalıyordu → oradan da silinir,
+  oraya yazılmaz (`Stale_keywords_are_removed_from_the_lightroom_hierarchy_too`).
+- Önceden elenmiş kare önerilince −1 puan ile "Önerilen" çelişiyordu → önerme de −1 puanı kaldırır
+  (`Recommending_an_earlier_rejected_frame_clears_the_reject`).
+- Arayüz dili kelime tanımayı bozabilirdi → önek dosyaya yazılmış veri olarak sabit; "Önerilen" `IsRecommended` ile
+  tanınır, Aşama 34 İngilizcesini ekler (`Prefix_is_stored_data_and_never_changes`).
+
+Ertelenen küçük bulgular:
+- Öznitelik biçimli kelime kırpılmıyor (`" Ayıkla: Elendi"` iki kez kalabilir).
+- `rdf:Alt` korunuyor; yalnız x-default okuyan program kelimelerimizi görmeyebilir.
+- `dc` önekini başka ad alanına bağlayan Description'da yazma hatası (dosyaya dokunulmaz, hata raporlanır).
+- Silinen öğelerden boş girinti satırları kalır (geçerli XML).
+- Yıldız verilen önerilen kare yeşil etiket alır ama "Ayıkla: Önerilen" kelimesini almaz.
+- Yeni bir eleme sebebi eklenirse `CullKeywords` İngilizce enum adını yazar (tüm değerleri eşleyen test yok).
