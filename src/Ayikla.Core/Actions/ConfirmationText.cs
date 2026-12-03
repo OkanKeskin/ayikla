@@ -26,18 +26,29 @@ public static class ConfirmationText
 
         var rejects = requests.Where(r => r.Kind == ActionKind.Reject).ToList();
         var recommended = requests.Count(r => r.Kind == ActionKind.Recommend);
+        var marked = requests.Count(r => r.Kind == ActionKind.Mark);
         var parts = Breakdown(rejects);
         var count = N(rejects.Count);
 
-        return mode switch
+        if (mode == ActionMode.TagXmp)
         {
-            ActionMode.MoveToRejectFolder => $"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts}). Devam edilsin mi?",
-            ActionMode.MoveToTrash => $"{count} fotoğraf çöp kutusuna gönderilecek ({parts}). Devam edilsin mi?",
-            _ => XmpText(rejects.Count, parts, recommended),
-        };
+            return XmpText(rejects.Count, parts, recommended, marked);
+        }
+
+        // Taşıma / çöp modunda yıldız ve renk yine XMP ile yazılır (Aşama 29); yalnız puan varsa dosyalar yerinde kalır.
+        var marks = marked > 0 ? $"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak" : null;
+        if (rejects.Count == 0)
+        {
+            return $"{Capitalize(marks ?? string.Empty)}. Dosyalara dokunulmaz. Devam edilsin mi?";
+        }
+
+        var head = mode == ActionMode.MoveToTrash
+            ? $"{count} fotoğraf çöp kutusuna gönderilecek ({parts})"
+            : $"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts})";
+        return $"{head}{(marks is null ? string.Empty : $"; {marks}")}. Devam edilsin mi?";
     }
 
-    private static string XmpText(int rejects, string parts, int recommended)
+    private static string XmpText(int rejects, string parts, int recommended, int marked)
     {
         var sentences = new List<string>();
         if (rejects > 0)
@@ -50,9 +61,16 @@ public static class ConfirmationText
             sentences.Add($"{N(recommended)} önerilen kare yeşil etiket alacak");
         }
 
-        var head = string.Join("; ", sentences);
-        return $"{char.ToUpper(head[0], Turkish)}{head[1..]}. Dosyalara dokunulmaz. Devam edilsin mi?";
+        if (marked > 0)
+        {
+            sentences.Add($"{N(marked)} fotoğrafa yıldız / renk etiketi yazılacak");
+        }
+
+        return $"{Capitalize(string.Join("; ", sentences))}. Dosyalara dokunulmaz. Devam edilsin mi?";
     }
+
+    private static string Capitalize(string text) =>
+        text.Length == 0 ? text : $"{char.ToUpper(text[0], Turkish)}{text[1..]}";
 
     private static string Breakdown(IReadOnlyList<ActionRequest> rejects)
     {

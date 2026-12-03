@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ayikla.Core.Actions;
 using Ayikla.Core.Files;
+using Ayikla.Core.Review;
 
 namespace Ayikla.Infrastructure.Actions;
 
@@ -20,13 +21,15 @@ public static class XmpSidecar
     /// <summary>Birincil dosyanın adı + .xmp (Lightroom / Bridge kuralı); RAW + JPEG çiftinde tek sidecar.</summary>
     public static string SidecarPath(PhotoItem item) => Path.ChangeExtension(item.PrimaryPath, ".xmp");
 
-    public static string Create(ActionKind kind)
+    /// <param name="mark"><see cref="ActionKind.Mark"/> için yazılacak yıldız / renk (Aşama 29); boş olamaz.</param>
+    public static string Create(ActionKind kind, PhotoMark? mark = null)
     {
+        Check(kind, mark);
         var description = new XElement(
             Rdf + "Description",
             new XAttribute(Rdf + "about", string.Empty),
             new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
-        Apply(description, kind);
+        Apply(description, kind, mark);
 
         var document = new XDocument(
             new XElement(
@@ -38,8 +41,9 @@ public static class XmpSidecar
     }
 
     /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil; dosyaya dokunulmamalı.</exception>
-    public static string Merge(string existing, ActionKind kind)
+    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null)
     {
+        Check(kind, mark);
         XDocument document;
         try
         {
@@ -54,8 +58,14 @@ public static class XmpSidecar
             ?? throw new XmpFormatException("XMP içinde rdf:RDF yok.");
 
         // Yazılacak alanlar birden çok Description'da ya da öğe biçiminde olabilir: hepsi kaldırılır, ilkine yazılır.
-        // Önerilen karede yalnız etiket yazılır; var olan puana dokunulmaz.
-        XName[] replaced = kind == ActionKind.Reject ? [Xmp + "Rating", Xmp + "Label"] : [Xmp + "Label"];
+        // Önerilen karede yalnız etiket yazılır; var olan puana dokunulmaz. Yıldız / renkte yalnız verilen alan değişir.
+        XName[] replaced = kind switch
+        {
+            ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
+            ActionKind.Mark => [.. (mark!.Rating > 0 ? [Xmp + "Rating"] : Array.Empty<XName>()),
+                .. (mark.Label != ColorLabel.None ? [Xmp + "Label"] : Array.Empty<XName>())],
+            _ => [Xmp + "Label"],
+        };
         foreach (var node in rdf.Elements(Rdf + "Description"))
         {
             node.Attributes().Where(a => replaced.Contains(a.Name)).Remove();
@@ -74,21 +84,42 @@ public static class XmpSidecar
             description.Add(new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
         }
 
-        Apply(description, kind);
+        Apply(description, kind, mark);
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
     }
 
-    private static void Apply(XElement description, ActionKind kind)
+    private static void Check(ActionKind kind, PhotoMark? mark)
     {
-        if (kind == ActionKind.Reject)
+        if (kind == ActionKind.Mark && (mark is null || mark.IsEmpty))
         {
-            description.SetAttributeValue(Xmp + "Rating", "-1");
-            description.SetAttributeValue(Xmp + "Label", "Red");
+            throw new ArgumentException("Yıldız / renk isteğinde yazılacak değer yok.", nameof(mark));
         }
-        else
+    }
+
+    private static void Apply(XElement description, ActionKind kind, PhotoMark? mark)
+    {
+        switch (kind)
         {
-            description.SetAttributeValue(Xmp + "Label", "Green");
+            case ActionKind.Reject:
+                description.SetAttributeValue(Xmp + "Rating", "-1");
+                description.SetAttributeValue(Xmp + "Label", "Red");
+                break;
+            case ActionKind.Mark:
+                if (mark!.Rating > 0)
+                {
+                    description.SetAttributeValue(Xmp + "Rating", mark.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                if (mark.Label != ColorLabel.None)
+                {
+                    description.SetAttributeValue(Xmp + "Label", mark.Label.ToString()); // Lightroom varsayılan adları
+                }
+
+                break;
+            default:
+                description.SetAttributeValue(Xmp + "Label", "Green");
+                break;
         }
     }
 }

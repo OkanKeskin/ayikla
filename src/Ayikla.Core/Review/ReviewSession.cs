@@ -57,6 +57,41 @@ public sealed class ReviewSession
 
     public int RejectedCount => _decisions.Count(d => d.Value == ReviewDecision.Reject);
 
+    private readonly Dictionary<string, PhotoMark> _marks = new(PathComparer);
+
+    /// <summary>Yıldızı ya da rengi olan kare sayısı (Aşama 29).</summary>
+    public int MarkedCount => _marks.Count;
+
+    public PhotoMark GetMark(string path) => _marks.GetValueOrDefault(path) ?? PhotoMark.None;
+
+    /// <summary>0–5 yıldız; 0 puanı kaldırır (Lightroom kısayolu).</summary>
+    public void SetRating(string path, int rating)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rating);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rating, 5);
+        SetMark(path, GetMark(path) with { Rating = rating });
+    }
+
+    /// <summary>Renk etiketini verir; aynı renk yeniden verilirse kaldırır (Lightroom davranışı).</summary>
+    public void ToggleLabel(string path, ColorLabel label)
+    {
+        var mark = GetMark(path);
+        SetMark(path, mark with { Label = mark.Label == label ? ColorLabel.None : label });
+    }
+
+    private void SetMark(string path, PhotoMark mark)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (mark.IsEmpty)
+        {
+            _marks.Remove(path);
+        }
+        else
+        {
+            _marks[path] = mark;
+        }
+    }
+
     /// <summary>Metrikleri değiştirir ve yeniden değerlendirir; kararlar korunur.</summary>
     public void SetMetrics(IReadOnlyList<PhotoMetrics> metrics)
     {

@@ -77,7 +77,8 @@ public sealed class FileActionService(
                 string? error;
                 try
                 {
-                    error = mode switch
+                    // Yıldız / renk her modda XMP ile yazılır (Aşama 29): tutulan kare taşınmaz.
+                    error = request.Kind == ActionKind.Mark ? Tag(request, steps) : mode switch
                     {
                         ActionMode.MoveToRejectFolder => Move(request, steps),
                         ActionMode.MoveToTrash => SendToTrash(request, steps),
@@ -204,13 +205,13 @@ public sealed class FileActionService(
             if (File.Exists(path))
             {
                 var (previous, encoding) = ReadSidecar(path);
-                var merged = XmpSidecar.Merge(previous, request.Kind);
+                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark);
                 WriteAtomic(path, merged, encoding);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
             }
             else
             {
-                var created = XmpSidecar.Create(request.Kind);
+                var created = XmpSidecar.Create(request.Kind, request.Mark);
                 WriteAtomic(path, created);
                 steps.Add(new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow));
             }

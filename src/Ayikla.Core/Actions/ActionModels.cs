@@ -22,11 +22,15 @@ public enum ActionKind
 
     /// <summary>Seri grubunun önerilen karesi: yalnız XMP modunda yeşil etiket.</summary>
     Recommend,
+
+    /// <summary>Yıldız / renk (Aşama 29): her modda XMP ile yazılır; dosya taşınmaz.</summary>
+    Mark,
 }
 
 /// <summary>Kullanıcının onayladığı bir fotoğraf; RAW + eşlik eden görüntü birlikte işlenir.</summary>
 /// <param name="Reasons">Eleme sebepleri (eşik motorundan); elle elenmişte boş.</param>
-public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons);
+/// <param name="Mark"><see cref="ActionKind.Mark"/> isteğinde yazılacak yıldız ve renk.</param>
+public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null);
 
 public enum JournalStepKind
 {
