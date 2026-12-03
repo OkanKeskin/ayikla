@@ -785,7 +785,7 @@ public partial class MainWindowViewModel : ObservableObject
                     _peopleOffered = false;
                 }
 
-                Review.Load(Tiles, keepMarks: sameFolder);
+                Review.Load(Tiles, sameFolder: sameFolder);
                 foreach (var tile in previous)
                 {
                     tile.ReleaseAll(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır

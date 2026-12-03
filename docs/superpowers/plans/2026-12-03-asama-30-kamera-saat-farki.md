@@ -12,8 +12,10 @@ onaylarsa yalnız uygulama içinde düzeltilir (dosyalara, EXIF'e dokunulmaz).
 - Fark: kareleri en çok olan kamera referans. Diğer kameranın her karesi için referans karelerle zaman farkları (±4 saat)
   2 saniyelik kutulara sayılır. Fotoğrafçılar önemli anları (öpücük, pasta, yüzük) aynı anda çeker: gerçek farkta keskin bir
   tepe oluşur. Tepe kutusu ve komşularındaki farkların medyanı = önerilen fark.
-- Güven: tepe en az 12 eşleşme ve ±10 dakikalık komşuluktaki kutu ortalamasının en az 4 katı; her kameranın en az 20 karesi
-  olmalı. |fark| < 3 sn önerilmez (seri penceresi; fark etmez).
+- Güven: tepe en az 20 eşleşme ve diğer kameranın karelerinin %15'i; ±1–10 dakikalık kaydırmalardaki rastlantı ortalamasının
+  (+1) en az 4 katı; tepeden en az 1 dakika uzaktaki en büyük rakip tepenin en az 2 katı (bağımsız zaman çizelgelerinde
+  sahte tepe çıkmasın; ruling: 30 tohumlu bağımsız çekimde öneri yok). Her kameranın en az 20 karesi olmalı. |fark| < 3 sn
+  önerilmez (seri penceresi; fark etmez).
 - Hız: kareler zamana göre sıralanıp pencereyle taranır; 5.000 karede < 200 ms. Metrik listesi başına bir kez hesaplanır.
 
 ## Kararlar
@@ -30,3 +32,11 @@ onaylarsa yalnız uygulama içinde düzeltilir (dosyalara, EXIF'e dokunulmaz).
 2. Core: `PhotoMetrics.Camera`; `CameraClock.Suggest(batch)` → `ClockSuggestion(Camera, Reference, Offset, Matches)`;
    sentetik testler (gerçek fark bulunur, bağımsız zaman çizelgeleri öneri vermez, tek kamera, az kare, küçük fark, hız).
 3. App: `ReviewViewModel` öneri / düzelt / geri al; metrik toplarken fark; panel bağlaması.
+
+## Uygulama notları
+
+- Ruling: plandaki "en az 12 eşleşme" bağımsız zaman çizelgelerinde sahte öneri verdi (tohum 3 ve 4'te 24 eşleşme) → 20
+  eşleşme + %15 pay + rakip tepe oranı eklendi. Maliyet: az ortak anı olan (≤ 20) çekimde öneri çıkmaz.
+- Ruling: önbellek şeması 6 göçü `photos` satırlarını bir kez siler (meta veri yeniden okunur); v1 göç testi bu davranışa
+  güncellendi. Maliyet: yükseltmeden sonraki ilk açılışta EXIF bir kez daha okunur.
+- Düzeltme aynı klasörün yeniden yüklenmesinde (Uygula / Geri al) kalır, başka klasörde sıfırlanır.

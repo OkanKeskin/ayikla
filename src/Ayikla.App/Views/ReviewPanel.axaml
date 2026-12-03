@@ -27,6 +27,25 @@
             </StackPanel>
           </StackPanel>
         </Border>
+
+        <!-- Aşama 30: iki kameranın saat farkı; onaylanırsa yalnız uygulama içinde düzeltilir -->
+        <Border Classes="loupe-info" Margin="0,8,0,0" Padding="10,8"
+                IsVisible="{Binding ClockSuggestionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding ClockSuggestionText}" FontSize="12" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+              <Button Content="Kapat" Command="{Binding DismissClockCommand}" AutomationProperties.Name="Saat farkı önerisini kapat" />
+              <Button Classes="accent" Content="Düzelt" Command="{Binding AcceptClockCommand}" AutomationProperties.Name="Kamera saat farkını düzelt" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="loupe-info" Margin="0,8,0,0" Padding="10,8"
+                IsVisible="{Binding ClockStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding ClockStatusText}" Classes="secondary" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Geri al" Command="{Binding ResetClockCommand}" AutomationProperties.Name="Saat düzeltmesini geri al" />
+          </Grid>
+        </Border>
       </StackPanel>
 
       <ListBox x:Name="List"
