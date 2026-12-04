@@ -52,6 +52,75 @@ public sealed class MetadataReaderTests : IDisposable
         Assert.Equal("E-M1MarkII", ReadOk(SampleFiles.Path("olympus_em1m2.ORF")).CameraModel);
     }
 
+    /// <summary>IFD0'da Model, Exif IFD'de BodySerialNumber (0xA431) olan küçük bir EXIF (little endian).</summary>
+    private static byte[] WithModelAndSerial(byte[] jpeg, string model, string? serial)
+    {
+        var tiff = new List<byte>();
+        void U16(int v) => tiff.AddRange(BitConverter.GetBytes((ushort)v));
+        void U32(int v) => tiff.AddRange(BitConverter.GetBytes(v));
+        var modelBytes = System.Text.Encoding.ASCII.GetBytes(model + "\0");
+        var serialBytes = System.Text.Encoding.ASCII.GetBytes((serial ?? string.Empty) + "\0");
+        var modelAt = 8 + 30;
+        var exifAt = modelAt + modelBytes.Length + (modelBytes.Length % 2);
+        var serialAt = exifAt + 18;
+
+        tiff.AddRange("II"u8.ToArray());
+        U16(0x2A);
+        U32(8);
+        U16(2);
+        U16(0x0110); U16(2); U32(modelBytes.Length); U32(modelAt); // Model
+        U16(0x8769); U16(4); U32(1); U32(exifAt);                  // Exif IFD
+        U32(0);
+        tiff.AddRange(modelBytes);
+        if (modelBytes.Length % 2 == 1)
+        {
+            tiff.Add(0);
+        }
+
+        if (serial is null)
+        {
+            U16(0); // seri numarası yazmayan kamera
+            U32(0);
+        }
+        else
+        {
+            U16(1);
+            U16(0xA431); U16(2); U32(serialBytes.Length); U32(serialAt); // BodySerialNumber (> 4 bayt: ofsette)
+            U32(0);
+            tiff.AddRange(serialBytes);
+        }
+
+        var length = 2 + 6 + tiff.Count;
+        byte[] app1 = [0xFF, 0xE1, (byte)(length >> 8), (byte)length, .. "Exif\0\0"u8.ToArray(), .. tiff];
+        return [.. jpeg.AsSpan(0, 2), .. app1, .. jpeg.AsSpan(2)];
+    }
+
+    [Fact]
+    public void Reads_body_serial_number_to_tell_identical_cameras_apart()
+    {
+        // Aşama 30: aynı model iki gövdenin saat farkı ayrı bulunur.
+        var path = Path.Combine(_dir, "seri.jpg");
+        File.WriteAllBytes(path, WithModelAndSerial(TestImages.Jpeg(64, 48), "ILCE-7M4", " 4712345 "));
+
+        var meta = ReadOk(path);
+
+        Assert.Equal("ILCE-7M4", meta.CameraModel);
+        Assert.Equal("4712345", meta.CameraSerial);
+        Assert.Equal("ILCE-7M4#4712345", meta.CameraKey);
+    }
+
+    [Fact]
+    public void Camera_without_serial_is_known_by_its_model()
+    {
+        var path = Path.Combine(_dir, "seri-yok.jpg");
+        File.WriteAllBytes(path, WithModelAndSerial(TestImages.Jpeg(64, 48), "NIKON D7500", null));
+
+        var meta = ReadOk(path);
+
+        Assert.Null(meta.CameraSerial);
+        Assert.Equal("NIKON D7500", meta.CameraKey);
+    }
+
     [Fact]
     public void Reads_orientation_from_jpeg()
     {

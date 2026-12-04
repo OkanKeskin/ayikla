@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -11,9 +12,9 @@
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,8,4">
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
-          <TextBlock Classes="secondary" FontSize="12" Text="Önerilen kare: önce göz durumu, sonra keskinlik, sonra pozlama. Esc ile kapat." />
+          <TextBlock Classes="secondary" FontSize="12" Text="{l:T CompareHint}" />
         </StackPanel>
-        <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}" ToolTip.Tip="Kapat (Esc)" AutomationProperties.Name="Karşılaştırmayı kapat">
+        <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}" ToolTip.Tip="{l:T CloseEsc}" AutomationProperties.Name="{l:T CompareClose}">
           <c:LucideIcon Data="{StaticResource IconX}" Width="18" Height="18" />
         </Button>
       </Grid>
@@ -36,7 +37,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                       <TextBlock Text="{Binding Tile.Item.BaseName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
                       <Border Grid.Column="1" Classes="badge recommended" IsVisible="{Binding IsRecommended}">
-                        <TextBlock Text="Önerilen" />
+                        <TextBlock Text="{l:T Recommended}" />
                       </Border>
                     </Grid>
                     <TextBlock Text="{Binding SharpnessText}" Classes="secondary" FontSize="12" />
@@ -45,13 +46,13 @@
                       <Button Classes="decision keep" Classes.active="{Binding Tile.IsKept}" Command="{Binding KeepCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
-                          <TextBlock Text="Tut" />
+                          <TextBlock Text="{l:T ReviewKeep}" />
                         </StackPanel>
                       </Button>
                       <Button Classes="decision reject" Classes.active="{Binding Tile.IsRejected}" Command="{Binding RejectCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
-                          <TextBlock Text="Ele" />
+                          <TextBlock Text="{l:T ReviewReject}" />
                         </StackPanel>
                       </Button>
                     </StackPanel>

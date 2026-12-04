@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Ayikla.Core;
 using Ayikla.Infrastructure.Files;
 using Ayikla.Infrastructure.Import;
@@ -13,8 +13,6 @@ namespace Ayikla.App.ViewModels;
 /// </summary>
 public sealed partial class ImportViewModel(ICardImportService importer, IDriveInfoProvider drives, IAppLog log) : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     private IReadOnlyList<string> _sources = [];
     private CancellationTokenSource? _cts;
 
@@ -63,8 +61,9 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
     public bool HasTarget => TargetRoot is not null;
 
     public string StructurePreview => TargetRoot is null
-        ? "Hedef klasör seçilmedi"
-        : $"{Path.Combine(TargetRoot, "YYYY-MM-DD")}{Path.DirectorySeparatorChar} (çekim tarihine göre)";
+        ? L.T("Hedef klasör seçilmedi", "No destination folder selected")
+        : L.T($"{Path.Combine(TargetRoot, "YYYY-MM-DD")}{Path.DirectorySeparatorChar} (çekim tarihine göre)",
+            $"{Path.Combine(TargetRoot, "YYYY-MM-DD")}{Path.DirectorySeparatorChar} (by capture date)");
 
     /// <summary>İlerleme çubuğunun çözünürlüğü (binde bir).</summary>
     private const int ProgressSteps = 1000;
@@ -74,18 +73,20 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
         _sources = sources;
         ProgressText = string.Empty;
         ProgressValue = 0;
-        SourceSummary = "SD kart algılandı · sayılıyor…";
+        SourceSummary = L.T("SD kart algılandı · sayılıyor…", "SD card detected · counting…");
         IsOpen = true;
 
         try
         {
             var plan = await importer.PlanAsync(sources, CancellationToken.None);
-            SourceSummary = $"SD kart algılandı · {plan.Photos.ToString("N0", Turkish)} fotoğraf · {(plan.Bytes / 1073741824.0).ToString("0.0", Turkish)} GB";
+            SourceSummary = L.T(
+                $"SD kart algılandı · {plan.Photos.ToString("N0", L.Culture)} fotoğraf · {(plan.Bytes / 1073741824.0).ToString("0.0", L.Culture)} GB",
+                $"SD card detected · {plan.Photos.ToString("N0", L.Culture)} {(plan.Photos == 1 ? "photo" : "photos")} · {(plan.Bytes / 1073741824.0).ToString("0.0", L.Culture)} GB");
             ProgressMax = Math.Max(1, plan.Files);
         }
         catch (Exception ex)
         {
-            SourceSummary = $"SD kart okunamadı: {ex.Message}";
+            SourceSummary = L.T($"SD kart okunamadı: {ex.Message}", $"Could not read the SD card: {ex.Message}");
             log.Warn(SourceSummary, ex);
         }
     }
@@ -105,9 +106,10 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
 
     /// <remarks>Henüz bayt kopyalanmadıysa (hepsi zaten arşivde) hız gösterilmez: "0 MB/sn" durmuş gibi görünür.</remarks>
     public static string FormatProgress(ImportProgress p) =>
-        $"{(p.Copied + p.Skipped + p.Failed).ToString("N0", Turkish)}/{p.Total.ToString("N0", Turkish)} · " +
-        (p.BytesCopied > 0 ? $"{p.MegabytesPerSecond.ToString("N0", Turkish)} MB/sn · " : string.Empty) +
-        $"{p.Skipped.ToString("N0", Turkish)} atlandı · {p.Failed.ToString("N0", Turkish)} hata";
+        $"{(p.Copied + p.Skipped + p.Failed).ToString("N0", L.Culture)}/{p.Total.ToString("N0", L.Culture)} · " +
+        (p.BytesCopied > 0 ? $"{p.MegabytesPerSecond.ToString("N0", L.Culture)} {L.T("MB/sn", "MB/s")} · " : string.Empty) +
+        L.T($"{p.Skipped.ToString("N0", L.Culture)} atlandı · {p.Failed.ToString("N0", L.Culture)} hata",
+            $"{p.Skipped.ToString("N0", L.Culture)} skipped · {p.Failed.ToString("N0", L.Culture)} {(p.Failed == 1 ? "error" : "errors")}");
 
     [RelayCommand(CanExecute = nameof(CanChooseTarget))]
     private async Task ChooseTargetAsync()
@@ -121,7 +123,7 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             }
             else
             {
-                Message = "Hedef SD kartta ya da kaynak klasörün içinde olamaz; karta yazılmaz.";
+                Message = L.T("Hedef SD kartta ya da kaynak klasörün içinde olamaz; karta yazılmaz.", "The destination cannot be on the SD card or inside the source folder; nothing is written to the card.");
             }
         }
     }
@@ -155,7 +157,7 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             catch (Exception ex)
             {
                 // Uygulama çökmesin; katman açık kalır, kullanıcı yeniden deneyebilir.
-                Message = $"İçe aktarma başarısız: {ex.Message}";
+                Message = L.T($"İçe aktarma başarısız: {ex.Message}", $"Import failed: {ex.Message}");
                 log.Warn(Message, ex);
                 return;
             }
@@ -168,9 +170,12 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
             {
                 // Analiz başlamadan: liste kapanınca kopyalananlar açılır. Kartta klasörler aynı adlı dosya içerebilir, tam yol.
                 // Durdurulduysa liste eksiktir: denenmeyen dosyalar da kartta (Aşama 22).
-                var which = result.Cancelled ? "Aşağıdaki dosyalar ve durdurulduğu için denenmeyen dosyalar" : "Aşağıdaki dosyalar";
+                var which = result.Cancelled
+                    ? L.T("Aşağıdaki dosyalar ve durdurulduğu için denenmeyen dosyalar", "The files below and the files not attempted because the import was stopped")
+                    : L.T("Aşağıdaki dosyalar", "The files below");
                 await Report(
-                    $"{Message}. {which} kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+                    L.T($"{Message}. {which} kopyalanmadı, kartta duruyor; kartı biçimlendirmeden önce kontrol edin.",
+                        $"{Message}. {which} were not copied and are still on the card; check them before formatting the card."),
                     result.Failures.Select(f => $"{f.Source}: {f.Message}").ToList());
             }
 
@@ -210,17 +215,17 @@ public sealed partial class ImportViewModel(ICardImportService importer, IDriveI
 
     private static string Describe(ImportResult result)
     {
-        var parts = new List<string> { $"{result.Copied.ToString("N0", Turkish)} kopyalandı" };
+        var parts = new List<string> { L.T($"{result.Copied.ToString("N0", L.Culture)} kopyalandı", $"{result.Copied.ToString("N0", L.Culture)} copied") };
         if (result.Skipped > 0)
         {
-            parts.Add($"{result.Skipped.ToString("N0", Turkish)} zaten vardı");
+            parts.Add(L.T($"{result.Skipped.ToString("N0", L.Culture)} zaten vardı", $"{result.Skipped.ToString("N0", L.Culture)} already present"));
         }
 
         if (result.Failures.Count > 0)
         {
-            parts.Add($"{result.Failures.Count.ToString("N0", Turkish)} hata");
+            parts.Add(L.T($"{result.Failures.Count.ToString("N0", L.Culture)} hata", $"{result.Failures.Count.ToString("N0", L.Culture)} {(result.Failures.Count == 1 ? "error" : "errors")}"));
         }
 
-        return $"{(result.Cancelled ? "İçe aktarma durduruldu" : "İçe aktarıldı")}: {string.Join(" · ", parts)}";
+        return $"{(result.Cancelled ? L.T("İçe aktarma durduruldu", "Import stopped") : L.T("İçe aktarıldı", "Imported"))}: {string.Join(" · ", parts)}";
     }
 }

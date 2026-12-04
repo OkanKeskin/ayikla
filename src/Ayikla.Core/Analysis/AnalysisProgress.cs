@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 
 namespace Ayikla.Core.Analysis;
@@ -13,7 +14,7 @@ public sealed record AnalysisProgress(int Completed, int Total, int Failed, doub
 /// <summary>Durum çubuğu metni (Bölüm 9.2): "642/1.200 analiz edildi · 38 kare/sn · Kalan ~15 sn".</summary>
 public static class AnalysisProgressFormatter
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
     public static string Format(AnalysisProgress progress)
     {
@@ -22,23 +23,23 @@ public static class AnalysisProgressFormatter
         var parts = new List<string>();
         if (progress.IsComplete)
         {
-            parts.Add($"{N(progress.Total)} kare analiz edildi");
+            parts.Add(L.T($"{N(progress.Total)} kare analiz edildi", $"{N(progress.Total)} {(progress.Total == 1 ? "photo" : "photos")} analyzed"));
         }
         else
         {
-            parts.Add($"{N(progress.Completed)}/{N(progress.Total)} analiz edildi");
-            parts.Add($"{N((int)Math.Round(progress.FramesPerSecond))} kare/sn");
+            parts.Add(L.T($"{N(progress.Completed)}/{N(progress.Total)} analiz edildi", $"{N(progress.Completed)}/{N(progress.Total)} analyzed"));
+            parts.Add(L.T($"{N((int)Math.Round(progress.FramesPerSecond))} kare/sn", $"{N((int)Math.Round(progress.FramesPerSecond))} photos/s"));
             if (progress.Remaining is { } remaining)
             {
                 parts.Add(remaining.TotalSeconds >= 60
-                    ? $"Kalan ~{N((int)Math.Round(remaining.TotalMinutes))} dk"
-                    : $"Kalan ~{N((int)Math.Ceiling(remaining.TotalSeconds))} sn");
+                    ? L.T($"Kalan ~{N((int)Math.Round(remaining.TotalMinutes))} dk", $"~{N((int)Math.Round(remaining.TotalMinutes))} min left")
+                    : L.T($"Kalan ~{N((int)Math.Ceiling(remaining.TotalSeconds))} sn", $"~{N((int)Math.Ceiling(remaining.TotalSeconds))} s left"));
             }
         }
 
         if (progress.Failed > 0)
         {
-            parts.Add($"{N(progress.Failed)} hata");
+            parts.Add(L.T($"{N(progress.Failed)} hata", $"{N(progress.Failed)} {(progress.Failed == 1 ? "error" : "errors")}"));
         }
 
         return string.Join(" · ", parts);

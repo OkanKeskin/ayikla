@@ -15,13 +15,18 @@ public sealed record FileStamp(string Path, long Size, long LastWriteUtcTicks)
 
 /// <summary>Bir fotoğraf için önbellekte tutulan sonuç.</summary>
 /// <param name="Error">Doluysa önizleme alınamadı; dosya değişene kadar yeniden denenmez.</param>
+/// <param name="MetadataStale">
+/// Meta veri daha eski bir sürümle okundu (Aşama 30: gövde seri numarası yok); yalnız EXIF yeniden okunur, önizleme ve
+/// analiz önbellekten kullanılır.
+/// </param>
 public sealed record CachedPhoto(
     FileStamp Stamp,
     PhotoMetadata Metadata,
     int PreviewWidth,
     int PreviewHeight,
     PreviewSource? PreviewSource,
-    string? Error);
+    string? Error,
+    bool MetadataStale = false);
 
 public interface IPhotoCache
 {

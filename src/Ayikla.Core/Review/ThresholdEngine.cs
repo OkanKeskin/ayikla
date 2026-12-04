@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 using Ayikla.Core.Analysis;
 
@@ -112,7 +113,8 @@ public sealed class ThresholdEngine : IThresholdEngine
             }
         }
 
-        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList());
+        var closed = eyes.Keys.ToHashSet();
+        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList(), SceneGrouper.Group(batch, closed, bursts));
     }
 
     private static void AddSimilar(IReadOnlyList<PhotoMetrics> batch, BurstGroup burst, List<Finding>?[] findings)
@@ -125,7 +127,7 @@ public sealed class ThresholdEngine : IThresholdEngine
             var severity = recommended.Sharpness > 0 ? Math.Clamp(1 - (m.Sharpness / recommended.Sharpness), 0, 1) : 0;
             (findings[member] ??= []).Add(new Finding(
                 CullReason.Similar, m.Sharpness, 0, severity, Confidence.Low, false, null,
-                $"{burst.Members.Count} karelik seride önerilen kare: {name}"));
+                L.T($"{burst.Members.Count} karelik seride önerilen kare: {name}", $"Recommended photo in a {burst.Members.Count}-photo burst: {name}")));
         }
     }
 
@@ -193,10 +195,10 @@ public sealed class ThresholdEngine : IThresholdEngine
                     var severity = sharpStats.ShareAbove(logSharpness[i]);
                     findings.Add(new Finding(
                         CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
-                        $"Keskinlik bu segmentin {Percent(severity)} düşük"));
+                        L.T($"Keskinlik bu segmentin {Percent(severity)} düşük", $"Sharpness is lower than {Percent(severity)} of this segment")));
                 }
-                else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, "Yüz keskinliği bu segmentin {0} düşük")
-                    ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, "Kameranın odak noktası bu segmentin {0} bulanık"))
+                else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, L.T("Yüz keskinliği bu segmentin {0} düşük", "Face sharpness is lower than {0} of this segment"))
+                    ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, L.T("Kameranın odak noktası bu segmentin {0} bulanık", "Camera focus point is blurrier than {0} of this segment")))
                     is { } subject)
                 {
                     // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
@@ -218,11 +220,15 @@ public sealed class ThresholdEngine : IThresholdEngine
                     var severity = lumaStats.ShareAbove(luma[i]);
                     var explanation = absolute
                         ? m.MeanLuma >= ExposureLimits.UnderexposedMeanLuma
-                            ? $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})"
-                            : $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})"
+                            ? L.T(
+                                $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})",
+                                $"Dark pixel ratio {Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)}% (limit {Round(ExposureLimits.UnderexposedDarkRatio * 100)}%)")
+                            : L.T(
+                                $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})",
+                                $"Mean brightness {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (limit {Round(ExposureLimits.UnderexposedMeanLuma)})")
                         : byRatio
-                            ? $"Parlaklık bu segmentin {Percent(severity)} düşük"
-                            : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük";
+                            ? L.T($"Parlaklık bu segmentin {Percent(severity)} düşük", $"Brightness is lower than {Percent(severity)} of this segment")
+                            : L.T($"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük", $"Brightness is {LumaPercent(luma[i], lumaStats.Median)}% below the segment median");
                     findings.Add(new Finding(
                         CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -238,10 +244,12 @@ public sealed class ThresholdEngine : IThresholdEngine
                 {
                     var severity = lumaStats.ShareBelow(luma[i]);
                     var explanation = absolute
-                        ? $"Patlamış piksel oranı %{Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100, above: true)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})"
+                        ? L.T(
+                            $"Patlamış piksel oranı %{Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100, above: true)} (sınır %{Round(ExposureLimits.OverexposedClippedRatio * 100)})",
+                            $"Clipped pixel ratio {Versus(m.ClippedRatio * 100, ExposureLimits.OverexposedClippedRatio * 100, above: true)}% (limit {Round(ExposureLimits.OverexposedClippedRatio * 100)}%)")
                         : byRatio
-                            ? $"Parlaklık bu segmentin {Percent(severity)} yüksek"
-                            : $"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} yüksek";
+                            ? L.T($"Parlaklık bu segmentin {Percent(severity)} yüksek", $"Brightness is higher than {Percent(severity)} of this segment")
+                            : L.T($"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} yüksek", $"Brightness is {LumaPercent(luma[i], lumaStats.Median)}% above the segment median");
                     findings.Add(new Finding(
                         CullReason.Bright, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
                 }
@@ -303,9 +311,13 @@ public sealed class ThresholdEngine : IThresholdEngine
         _ => Confidence.Low,
     };
 
-    private static string Percent(double share) => TurkishText.PercentAblative((int)Math.Round(share * 100, MidpointRounding.AwayFromZero));
+    private static string Percent(double share)
+    {
+        var percent = (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
+        return L.IsEnglish ? $"{percent}%" : TurkishText.PercentAblative(percent);
+    }
 
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
     private static string Round(double value) =>
         Math.Round(value, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);

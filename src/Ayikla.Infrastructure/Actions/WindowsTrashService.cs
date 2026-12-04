@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
@@ -35,7 +36,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         var full = Path.GetFullPath(path);
         if (!IsFixedLocal(full))
         {
-            throw new InvalidOperationException("Bu sürücüde çöp kutusu yok; dosya gönderilmedi.");
+            throw new InvalidOperationException(L.T("Bu sürücüde çöp kutusu yok; dosya gönderilmedi.", "This drive has no Recycle Bin; file not sent."));
         }
 
         // Çöp kapalıysa ya da dosya kapasiteden büyükse Windows kalıcı silmeyi önerir: önceden reddet (kural 3).
@@ -57,7 +58,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
         var code = SHFileOperationW(ref operation);
         if (code != 0 || operation.fAnyOperationsAborted || File.Exists(full) || Directory.Exists(full))
         {
-            throw new IOException($"Çöpe gönderilemedi (kod 0x{code:X}).");
+            throw new IOException(L.T($"Çöpe gönderilemedi (kod 0x{code:X}).", $"Could not send to the Recycle Bin (code 0x{code:X})."));
         }
 
         return new TrashReceipt(full, at, null);
@@ -90,20 +91,20 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
             var original = receipts[k].OriginalPath;
             if (File.Exists(original) || Directory.Exists(original))
             {
-                errors[k] = "Özgün konumda artık başka bir dosya var; geri yüklenmedi.";
+                errors[k] = L.T("Özgün konumda artık başka bir dosya var; geri yüklenmedi.", "Another file now exists at the original location; not restored.");
                 continue;
             }
 
             if (!targets.Add(original))
             {
-                errors[k] = "Aynı konuma ikinci bir öğe geri yüklenmez; öğe çöpte kaldı.";
+                errors[k] = L.T("Aynı konuma ikinci bir öğe geri yüklenmez; öğe çöpte kaldı.", "A second item is not restored to the same location; it stays in the Recycle Bin.");
                 continue;
             }
 
             recycled[k] = FindRecycled(receipts[k], bins, taken);
             if (recycled[k] is null)
             {
-                errors[k] = "Dosya çöp kutusunda bulunamadı (boşaltılmış olabilir).";
+                errors[k] = L.T("Dosya çöp kutusunda bulunamadı (boşaltılmış olabilir).", "The file was not found in the Recycle Bin (it may have been emptied).");
             }
             else
             {
@@ -140,17 +141,17 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
 
                 if (crash is not null)
                 {
-                    errors[k] = $"Çöp kutusundan geri yüklenemedi: {crash.Message}";
+                    errors[k] = L.T($"Çöp kutusundan geri yüklenemedi: {crash.Message}", $"Could not restore from the Recycle Bin: {crash.Message}");
                 }
                 else if (failures!.TryGetValue(item, out var failure))
                 {
-                    errors[k] = $"Çöp kutusundan geri yüklenemedi: {failure}";
+                    errors[k] = L.T($"Çöp kutusundan geri yüklenemedi: {failure}", $"Could not restore from the Recycle Bin: {failure}");
                 }
                 else if ((!File.Exists(receipts[k].OriginalPath) && !Directory.Exists(receipts[k].OriginalPath))
                     || File.Exists(item) || Directory.Exists(item))
                 {
                     // Geri yüklendi sayılmak için özgün yerde olmalı ve çöpten çıkmış olmalı.
-                    errors[k] = "Çöp kutusundan geri yükleme tamamlanmadı.";
+                    errors[k] = L.T("Çöp kutusundan geri yükleme tamamlanmadı.", "Restoring from the Recycle Bin did not complete.");
                 }
             }
         }
@@ -308,7 +309,7 @@ public sealed class WindowsTrashService(IRecycleBinPolicy? policy = null) : ITra
 
             foreach (var path in pending)
             {
-                failures[path] = "Öğe çöp kutusu görünümünde bulunamadı.";
+                failures[path] = L.T("Öğe çöp kutusu görünümünde bulunamadı.", "The item was not found in the Recycle Bin view.");
             }
 
             return failures;

@@ -82,6 +82,27 @@ public class ReviewBurstTests
     }
 
     [Fact]
+    public void Users_label_on_a_recommended_frame_replaces_green_in_xmp_mode()
+    {
+        // Aşama 29: önerilen kareye kullanıcı renk verdiyse o yazılır; yalnız yıldız verdiyse yeşil korunur.
+        var tiles = Tiles();
+        var review = Evaluated(tiles);
+        review.IsModeXmp = true;
+        var best = tiles.Single(t => t.Item.BaseName == "s0");
+        review.Reveal(best);
+
+        review.ToggleSelectedLabel(ColorLabel.Blue);
+        var labelled = Assert.Single(review.BuildRequests());
+
+        review.ToggleSelectedLabel(ColorLabel.Blue);
+        review.RateSelected(3);
+        var rated = Assert.Single(review.BuildRequests());
+
+        Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(0, ColorLabel.Blue)), (labelled.Kind, labelled.Mark));
+        Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(3, ColorLabel.Green)), (rated.Kind, rated.Mark));
+    }
+
+    [Fact]
     public void Approve_all_leaves_closed_eye_only_tiles_undecided()
     {
         var tiles = Tiles();

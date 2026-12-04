@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Globalization;
 using Ayikla.Core.Review;
 
@@ -9,16 +10,18 @@ namespace Ayikla.Core.Actions;
 /// </summary>
 public static class ConfirmationText
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+    private static CultureInfo Turkish => L.Culture;
 
-    private static readonly (CullReason Reason, string Label)[] Order =
+    private static (CullReason Reason, string Label)[] Order =>
     [
-        (CullReason.Blurry, "bulanık"),
-        (CullReason.Dark, "karanlık"),
-        (CullReason.Bright, "patlak"),
-        (CullReason.ClosedEyes, "göz kapalı"),
-        (CullReason.Similar, "benzer"),
+        (CullReason.Blurry, L.T("bulanık", "blurry")),
+        (CullReason.Dark, L.T("karanlık", "dark")),
+        (CullReason.Bright, L.T("patlak", "overexposed")),
+        (CullReason.ClosedEyes, L.T("göz kapalı", "eyes closed")),
+        (CullReason.Similar, L.T("benzer", "similar")),
     ];
+
+    private static string Photos(int n) => n == 1 ? "photo" : "photos";
 
     public static string Format(IReadOnlyList<ActionRequest> requests, ActionMode mode)
     {
@@ -26,33 +29,52 @@ public static class ConfirmationText
 
         var rejects = requests.Where(r => r.Kind == ActionKind.Reject).ToList();
         var recommended = requests.Count(r => r.Kind == ActionKind.Recommend);
+        var marked = requests.Count(r => r.Kind == ActionKind.Mark);
         var parts = Breakdown(rejects);
         var count = N(rejects.Count);
 
-        return mode switch
+        if (mode == ActionMode.TagXmp)
         {
-            ActionMode.MoveToRejectFolder => $"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts}). Devam edilsin mi?",
-            ActionMode.MoveToTrash => $"{count} fotoğraf çöp kutusuna gönderilecek ({parts}). Devam edilsin mi?",
-            _ => XmpText(rejects.Count, parts, recommended),
-        };
+            return XmpText(rejects.Count, parts, recommended, marked);
+        }
+
+        // Taşıma / çöp modunda yıldız ve renk yine XMP ile yazılır (Aşama 29); yalnız puan varsa dosyalar yerinde kalır.
+        var marks = marked > 0 ? L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label via XMP") : null;
+        if (rejects.Count == 0)
+        {
+            return L.T($"{Capitalize(marks ?? string.Empty)}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{Capitalize(marks ?? string.Empty)}. Files are not touched. Continue?");
+        }
+
+        var head = mode == ActionMode.MoveToTrash
+            ? L.T($"{count} fotoğraf çöp kutusuna gönderilecek ({parts})", $"{count} {Photos(rejects.Count)} will be sent to the Recycle Bin ({parts})")
+            : L.T($"{count} fotoğraf {AppConstants.RejectFolderName} klasörüne taşınacak ({parts})", $"{count} {Photos(rejects.Count)} will be moved to the {AppConstants.RejectFolderName} folder ({parts})");
+        return L.T($"{head}{(marks is null ? string.Empty : $"; {marks}")}. Devam edilsin mi?", $"{head}{(marks is null ? string.Empty : $"; {marks}")}. Continue?");
     }
 
-    private static string XmpText(int rejects, string parts, int recommended)
+    private static string XmpText(int rejects, string parts, int recommended, int marked)
     {
         var sentences = new List<string>();
         if (rejects > 0)
         {
-            sentences.Add($"{N(rejects)} fotoğraf XMP ile \"elendi\" olarak etiketlenecek ({parts})");
+            sentences.Add(L.T($"{N(rejects)} fotoğraf XMP ile \"elendi\" olarak etiketlenecek ({parts})", $"{N(rejects)} {Photos(rejects)} will be tagged as \"rejected\" via XMP ({parts})"));
         }
 
         if (recommended > 0)
         {
-            sentences.Add($"{N(recommended)} önerilen kare yeşil etiket alacak");
+            sentences.Add(L.T($"{N(recommended)} önerilen kare yeşil etiket alacak", $"{N(recommended)} recommended {Photos(recommended)} will get a green label"));
         }
 
-        var head = string.Join("; ", sentences);
-        return $"{char.ToUpper(head[0], Turkish)}{head[1..]}. Dosyalara dokunulmaz. Devam edilsin mi?";
+        if (marked > 0)
+        {
+            sentences.Add(L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label"));
+        }
+
+        var joined = Capitalize(string.Join("; ", sentences));
+        return L.T($"{joined}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{joined}. Files are not touched. Continue?");
     }
+
+    private static string Capitalize(string text) =>
+        text.Length == 0 ? text : $"{char.ToUpper(text[0], Turkish)}{text[1..]}";
 
     private static string Breakdown(IReadOnlyList<ActionRequest> rejects)
     {
@@ -64,7 +86,7 @@ public static class ConfirmationText
         }
 
         var parts = Order.Select((o, i) => (Count: counts[i], o.Label))
-            .Append((Count: counts[Order.Length], Label: "elle"))
+            .Append((Count: counts[Order.Length], Label: L.T("elle", "manual")))
             .Where(p => p.Count > 0)
             .Select(p => $"{N(p.Count)} {p.Label}");
         return string.Join(", ", parts);

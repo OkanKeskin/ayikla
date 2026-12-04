@@ -1,4 +1,4 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
 using Avalonia.Media;
 using Ayikla.Core.Review;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,8 +8,6 @@ namespace Ayikla.App.ViewModels;
 /// <summary>Sol filtre panelindeki seçenek (Bölüm 9.2): Tümü, sebepler ve Önerilen.</summary>
 public sealed partial class FilterOptionViewModel : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CountText))]
     private int? _count;
@@ -28,16 +26,18 @@ public sealed partial class FilterOptionViewModel : ObservableObject
         bool isAvailable = true,
         bool hasSeparatorBefore = false,
         bool isRecommendedFilter = false,
-        bool isPeopleFilter = false)
+        bool isPeopleFilter = false,
+        bool isSceneFilter = false)
     {
         IsPeopleFilter = isPeopleFilter;
+        IsSceneFilter = isSceneFilter;
         Label = label;
         Icon = icon;
         Reason = reason;
         IsAvailable = isAvailable;
         HasSeparatorBefore = hasSeparatorBefore;
         IsRecommendedFilter = isRecommendedFilter;
-        _toolTip = isAvailable ? null : "Yakında";
+        _toolTip = isAvailable ? null : L.T("Yakında", "Coming soon");
     }
 
     public string Label { get; }
@@ -57,7 +57,10 @@ public sealed partial class FilterOptionViewModel : ObservableObject
     /// <summary>Önemli kişilerin göründüğü kareler (Aşama 15).</summary>
     public bool IsPeopleFilter { get; }
 
-    public bool IsAll => Reason is null && !IsRecommendedFilter && !IsPeopleFilter;
+    /// <summary>Her sahnenin (anın) en iyi karesi (Aşama 31).</summary>
+    public bool IsSceneFilter { get; }
 
-    public string CountText => Count?.ToString("N0", Turkish) ?? string.Empty;
+    public bool IsAll => Reason is null && !IsRecommendedFilter && !IsPeopleFilter && !IsSceneFilter;
+
+    public string CountText => Count?.ToString("N0", L.Culture) ?? string.Empty;
 }

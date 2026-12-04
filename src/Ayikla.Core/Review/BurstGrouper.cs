@@ -55,7 +55,8 @@ public static class BurstGrouper
             .ToList();
     }
 
-    private static int Recommend(IReadOnlyList<PhotoMetrics> photos, IReadOnlyList<int> members, IReadOnlySet<int> closedEyes)
+    /// <summary>Grubun önerilen karesi: önce göz açık, sonra keskinlik, sonra pozlama (sahneler de kullanır, Aşama 31).</summary>
+    internal static int Recommend(IReadOnlyList<PhotoMetrics> photos, IReadOnlyList<int> members, IReadOnlySet<int> closedEyes)
     {
         var open = members.Where(m => !closedEyes.Contains(m)).ToList();
         var pool = open.Count > 0 ? open : members.ToList();

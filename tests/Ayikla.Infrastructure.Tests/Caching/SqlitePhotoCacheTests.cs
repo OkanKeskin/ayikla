@@ -31,6 +31,49 @@ public sealed class SqlitePhotoCacheTests : CacheTestBase
     }
 
     [Fact]
+    public async Task Roundtrips_camera_serial()
+    {
+        // Aşama 30: aynı model iki gövde seri numarasıyla ayrılır; önbellekten gelen meta veri de onu taşımalı.
+        using var cache = new SqlitePhotoCache(DatabasePath);
+        var photo = Full(Stamp()) with { Metadata = Full(Stamp()).Metadata with { CameraSerial = "4712345" } };
+
+        await cache.UpsertAsync(photo, CancellationToken.None);
+
+        Assert.Equal("4712345", (await cache.TryGetAsync(Stamp(), CancellationToken.None))!.Metadata.CameraSerial);
+    }
+
+    [Fact]
+    public async Task Rows_cached_before_serials_are_kept_but_marked_stale()
+    {
+        // Aşama 30 incelemesi: satırı silmek analiz önbelleğini de boşa çıkarıyordu (tüm klasör yeniden analiz edilirdi).
+        // Satır kalır; yalnız meta verisi eski diye işaretlenir, hat EXIF'i yeniden okur.
+        using (var old = new SqlitePhotoCache(DatabasePath))
+        {
+            await old.UpsertAsync(Full(Stamp()), CancellationToken.None);
+        }
+
+        // Şema 5'e geri: seri sütunları olmayan eski önbellek.
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE photos DROP COLUMN camera_serial; ALTER TABLE photos DROP COLUMN meta_version; PRAGMA user_version = 5;";
+            command.ExecuteNonQuery();
+        }
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        using var upgraded = new SqlitePhotoCache(DatabasePath);
+
+        var stale = await upgraded.TryGetAsync(Stamp(), CancellationToken.None);
+        Assert.NotNull(stale);
+        Assert.True(stale.MetadataStale);
+        Assert.Equal("Canon EOS R6", stale.Metadata.CameraModel);
+
+        await upgraded.UpsertAsync(stale with { MetadataStale = false }, CancellationToken.None);
+        Assert.False((await upgraded.TryGetAsync(Stamp(), CancellationToken.None))!.MetadataStale);
+    }
+
+    [Fact]
     public async Task Roundtrips_empty_metadata()
     {
         using var cache = new SqlitePhotoCache(DatabasePath);

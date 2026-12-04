@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Ayikla.App.Controls"
              xmlns:vm="using:Ayikla.App.ViewModels"
@@ -10,7 +11,7 @@
           BorderBrush="{StaticResource BorderBrush}"
           BorderThickness="0,0,1,0">
     <StackPanel Margin="8,12">
-      <TextBlock Text="Filtre"
+      <TextBlock Text="{l:T FilterTitle}"
                  Classes="secondary"
                  FontSize="12"
                  FontWeight="SemiBold"
@@ -32,8 +33,8 @@
                       CommandParameter="{Binding}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <c:LucideIcon Data="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="10,0,0,0" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Classes="count" Text="{Binding CountText}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Classes="count" Text="{Binding CountText}" Margin="8,0,0,0" VerticalAlignment="Center" />
                 </Grid>
               </Button>
             </StackPanel>

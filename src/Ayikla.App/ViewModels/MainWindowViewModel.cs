@@ -5,6 +5,7 @@ using Ayikla.Core.Actions;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
+using Ayikla.Core.Localization;
 using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Analysis;
 using Ayikla.Infrastructure.Files;
@@ -88,7 +89,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Import.IsBlocked = Cache.IsBusy;
                 if (Cache.IsBusy)
                 {
-                    Notice = "Önbellek temizleniyor…";
+                    Notice = L.T("Önbellek temizleniyor…", "Clearing the cache…");
                 }
             }
         };
@@ -276,6 +277,7 @@ public partial class MainWindowViewModel : ObservableObject
             TileSize = double.IsFinite(stored.TileSize) ? Math.Clamp(stored.TileSize, MinTileSize, MaxTileSize) : 180;
             Import.TargetRoot = stored.ImportTarget;
             Workflow = Workflows.Find(stored.Workflow).Id;
+            LanguageIndex = stored.Language == UiLanguage.English ? 1 : 0;
         }
     }
 
@@ -286,7 +288,8 @@ public partial class MainWindowViewModel : ObservableObject
         TileSize,
         Import.TargetRoot,
         Review.FaceOptions,
-        Workflow);
+        Workflow,
+        LanguageIndex == 1 ? UiLanguage.English : UiLanguage.Turkish);
 
     partial void OnTileSizeChanged(double value) => ScheduleSave();
 
@@ -468,6 +471,16 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private double _tileSize = 180;
 
+    /// <summary>Arayüz dili (Aşama 34): 0 Türkçe, 1 English; yeniden açılışta geçerli.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanguageRestartPending))]
+    private int _languageIndex;
+
+    /// <summary>Seçilen dil şu anki dilden farklı: yeniden açılınca geçerli olacak.</summary>
+    public bool LanguageRestartPending => (LanguageIndex == 1 ? UiLanguage.English : UiLanguage.Turkish) != L.Current;
+
+    partial void OnLanguageIndexChanged(int value) => ScheduleSave();
+
     [ObservableProperty]
     private bool _isScanning;
 
@@ -486,7 +499,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isDragOver;
 
     [ObservableProperty]
-    private string _statusText = "Hazır";
+    private string _statusText = L.T("Hazır", "Ready");
 
     public bool HasItems => Tiles.Count > 0;
 
@@ -619,6 +632,15 @@ public partial class MainWindowViewModel : ObservableObject
             case KeyModifiers.Control | KeyModifiers.Shift:
                 return key == Key.A && Run(Review.ApproveAllCommand);
 
+            // Alt+1–9: sol paneldeki filtre (Aşama 29: rakamlar yıldız / renk için; 9 = Her andan en iyisi, Aşama 31).
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.D1 and <= Key.D9:
+                Review.SelectFilterAt(key - Key.D1);
+                return true;
+
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.NumPad1 and <= Key.NumPad9:
+                Review.SelectFilterAt(key - Key.NumPad1);
+                return true;
+
             case KeyModifiers.None:
                 break;
 
@@ -667,15 +689,34 @@ public partial class MainWindowViewModel : ObservableObject
             case Key.C:
                 Review.OpenCompareForSelection();
                 return true;
-            case >= Key.D1 and <= Key.D8:
-                Review.SelectFilterAt(key - Key.D1);
-                return true;
-            case >= Key.NumPad1 and <= Key.NumPad8:
-                Review.SelectFilterAt(key - Key.NumPad1);
-                return true;
+            case >= Key.D0 and <= Key.D9:
+                return Mark(key - Key.D0);
+            case >= Key.NumPad0 and <= Key.NumPad9:
+                return Mark(key - Key.NumPad0);
             default:
                 return false;
         }
+    }
+
+    /// <summary>Lightroom kısayolları (Aşama 29): 0–5 yıldız, 6 kırmızı, 7 sarı, 8 yeşil, 9 mavi.</summary>
+    private bool Mark(int digit)
+    {
+        if (digit <= 5)
+        {
+            Review.RateSelected(digit);
+        }
+        else
+        {
+            Review.ToggleSelectedLabel(digit switch
+            {
+                6 => ColorLabel.Red,
+                7 => ColorLabel.Yellow,
+                8 => ColorLabel.Green,
+                _ => ColorLabel.Blue,
+            });
+        }
+
+        return true;
     }
 
     /// <summary>Kısayol eşlendi: komut şu an çalışamasa da tuş yutulur (odaktaki düğmeye düşmesin).</summary>
@@ -712,7 +753,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         if (Cache.IsBusy)
         {
-            Notice = "Önbellek temizleniyor; bitince klasörü yeniden açın.";
+            Notice = L.T("Önbellek temizleniyor; bitince klasörü yeniden açın.", "Clearing the cache; reopen the folder when it finishes.");
             return;
         }
 
@@ -728,7 +769,7 @@ public partial class MainWindowViewModel : ObservableObject
         var sameFolder = _loadedPaths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
 
         IsScanning = true;
-        StatusText = "Klasörler taranıyor…";
+        StatusText = L.T("Klasörler taranıyor…", "Scanning folders…");
 
         try
         {
@@ -758,7 +799,7 @@ public partial class MainWindowViewModel : ObservableObject
                     _peopleOffered = false;
                 }
 
-                Review.Load(Tiles);
+                Review.Load(Tiles, sameFolder: sameFolder);
                 foreach (var tile in previous)
                 {
                     tile.ReleaseAll(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
@@ -773,7 +814,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Tarama başarısız: {ex.Message}";
+            StatusText = L.T($"Tarama başarısız: {ex.Message}", $"Scan failed: {ex.Message}");
         }
         finally
         {
@@ -798,14 +839,16 @@ public partial class MainWindowViewModel : ObservableObject
         AnalysisCompleted = 0;
         AnalysisTotal = Math.Max(1, items.Count);
         IsAnalyzing = true;
-        StatusText = $"{_discoverySummary} · Analiz başlıyor…";
+        StatusText = L.T($"{_discoverySummary} · Analiz başlıyor…", $"{_discoverySummary} · Starting analysis…");
 
         try
         {
             var outcome = await Task.Run(() => _analysis.RunAsync(items, batch => Dispatcher.UIThread.Post(() => Apply(run, batch))));
             if (outcome == AnalysisRunOutcome.Cancelled && run == _analysisRun)
             {
-                StatusText = $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted:N0}/{items.Count:N0})";
+                StatusText = L.T(
+                    $"{_discoverySummary} · Analiz durduruldu ({AnalysisCompleted.ToString("N0", L.Culture)}/{items.Count.ToString("N0", L.Culture)})",
+                    $"{_discoverySummary} · Analysis stopped ({AnalysisCompleted.ToString("N0", L.Culture)}/{items.Count.ToString("N0", L.Culture)})");
 
                 // Durdurulan çalıştırma son bildirimi göndermez; o ana kadar gelenlerle değerlendir. Aynı öncelikle
                 // kuyruğa girdiği için bekleyen bildirimlerin arkasından çalışır.
@@ -822,7 +865,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             if (run == _analysisRun)
             {
-                StatusText = $"{_discoverySummary} · Analiz başarısız: {ex.Message}";
+                StatusText = L.T($"{_discoverySummary} · Analiz başarısız: {ex.Message}", $"{_discoverySummary} · Analysis failed: {ex.Message}");
             }
         }
         finally

@@ -29,6 +29,7 @@ public sealed record FaceMetrics(
 /// Kameranın odak noktasındaki keskinlik (Aşama 23); kamera yazmadıysa ya da nokta ızgaradan tahminse (Nikon DSLR: pencere
 /// konuya değil rastgele içeriğe düşebiliyor) null.
 /// </param>
+/// <param name="Camera">Kamera kimliği (model + gövde seri no; Aşama 30: saat farkı); bilinmiyorsa null.</param>
 public sealed record PhotoMetrics(
     string Path,
     DateTime? CaptureTime,
@@ -41,9 +42,10 @@ public sealed record PhotoMetrics(
     ulong DHash = 0,
     IReadOnlyList<FaceMetrics>? Faces = null,
     double? FaceSharpness = null,
-    double? FocusSharpness = null)
+    double? FocusSharpness = null,
+    string? Camera = null)
 {
-    public static PhotoMetrics From(string path, FrameAnalysis frame, DateTime? captureTime)
+    public static PhotoMetrics From(string path, FrameAnalysis frame, DateTime? captureTime, string? camera = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
         var width = Math.Max(1, frame.Width);
@@ -78,6 +80,7 @@ public sealed record PhotoMetrics(
             frame.DHash,
             faces,
             frame.Sharpness.FaceScore,
-            frame.Focus is { Approximate: false } focus ? focus.Score : null);
+            frame.Focus is { Approximate: false } focus ? focus.Score : null,
+            camera);
     }
 }

@@ -37,6 +37,9 @@ public sealed class FrameAnalyzer(
     public const double MaxAspectDifference = 0.02;
 
     private readonly FaceDetectionOptions _options = options ?? new FaceDetectionOptions();
+
+    /// <summary>Eğik ufuk (Aşama 32); durumsuz.</summary>
+    private static readonly HorizonAnalyzer Horizon = new();
     /// <summary>Aynı anda yapılabilecek tam çözünürlüklü çözme sayısı (bulgu F6, bellek).</summary>
     public const int MaxConcurrentFullDecodes = 4;
 
@@ -136,7 +139,8 @@ public sealed class FrameAnalyzer(
             frame.Width,
             frame.Height,
             faceResults,
-            MeasureFocus(preview, frame, orientation, focus));
+            MeasureFocus(preview, frame, orientation, focus),
+            Horizon.Measure(gray));
 
         using var thumbnail = FrameDecoder.Resize(frame, ThumbnailLongEdge);
         return new AnalyzedFrame(analysis, FrameDecoder.EncodeJpeg(thumbnail, ThumbnailRenderer.JpegQuality));

@@ -1,4 +1,5 @@
-using System.Globalization;
+using Ayikla.Core.Localization;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
@@ -16,8 +17,6 @@ namespace Ayikla.App.ViewModels;
 /// </summary>
 public sealed partial class PhotoTileViewModel : ObservableObject
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
     private readonly IThumbnailService _thumbnails;
     private CancellationTokenSource? _request;
     private int _version;
@@ -39,7 +38,13 @@ public sealed partial class PhotoTileViewModel : ObservableObject
     private string _toolTip;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HorizonText), nameof(HasHorizonNote))]
     private PhotoAnalysis? _analysis;
+
+    /// <summary>Eğik ufuk notu (Aşama 32; eleme sebebi değil, "düzeltilebilir"); yoksa null.</summary>
+    public string? HorizonText => HorizonTilt.Describe(Analysis?.Frame.Horizon);
+
+    public bool HasHorizonNote => HorizonText is not null;
 
     /// <summary>Eşik motorunun bu kare için kararı; aday değilse null.</summary>
     [ObservableProperty]
@@ -56,6 +61,56 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isSelected;
+
+    /// <summary>Yıldız ve renk (Aşama 29); dosyaya "Uygula" ile yazılır.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StarsText), nameof(HasLabel), nameof(LabelBrush), nameof(LabelText))]
+    private PhotoMark _mark = PhotoMark.None;
+
+    /// <summary>"★★★" (puan yoksa boş).</summary>
+    public string StarsText => new('★', Mark.Rating);
+
+    public bool HasLabel => Mark.Label != ColorLabel.None;
+
+    public IBrush? LabelBrush => Mark.Label switch
+    {
+        ColorLabel.Red => Brushes.Get("#E5484D"),
+        ColorLabel.Yellow => Brushes.Get("#F5D90A"),
+        ColorLabel.Green => Brushes.Get("#30A46C"),
+        ColorLabel.Blue => Brushes.Get("#4C8DFF"),
+        ColorLabel.Purple => Brushes.Get("#8E4EC6"),
+        _ => null,
+    };
+
+    public string LabelText => Mark.Label switch
+    {
+        ColorLabel.Red => L.T("Kırmızı etiket", "Red label"),
+        ColorLabel.Yellow => L.T("Sarı etiket", "Yellow label"),
+        ColorLabel.Green => L.T("Yeşil etiket", "Green label"),
+        ColorLabel.Blue => L.T("Mavi etiket", "Blue label"),
+        ColorLabel.Purple => L.T("Mor etiket", "Purple label"),
+        _ => string.Empty,
+    };
+
+    /// <summary>Renk fırçaları bir kez oluşturulur (5.000 karoda karo başına fırça olmasın).</summary>
+    private static class Brushes
+    {
+        private static readonly Dictionary<string, IBrush> Cache = [];
+
+        public static IBrush Get(string hex)
+        {
+            lock (Cache)
+            {
+                if (!Cache.TryGetValue(hex, out var brush))
+                {
+                    brush = new SolidColorBrush(Color.Parse(hex)).ToImmutable();
+                    Cache[hex] = brush;
+                }
+
+                return brush;
+            }
+        }
+    }
 
     public PhotoTileViewModel(PhotoItem item, IThumbnailService thumbnails)
     {
@@ -195,7 +250,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         {
             if (version == _version)
             {
-                Error = "Önizleme alınamadı";
+                Error = L.T("Önizleme alınamadı", "Preview unavailable");
             }
         }
         finally
@@ -251,7 +306,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
         if (metadata.CaptureTime is { } time)
         {
-            lines.Add(time.ToString("dd.MM.yyyy HH:mm:ss", Turkish));
+            lines.Add(time.ToString(L.IsEnglish ? "yyyy-MM-dd HH:mm:ss" : "dd.MM.yyyy HH:mm:ss", L.Culture));
         }
 
         if (metadata.CameraModel is { } camera)
@@ -261,7 +316,14 @@ public sealed partial class PhotoTileViewModel : ObservableObject
 
         if (Analysis?.Frame is { } frame)
         {
-            lines.Add($"Keskinlik {frame.Sharpness.Score.ToString("N0", Turkish)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", Turkish)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", Turkish)}");
+            lines.Add(L.T(
+                $"Keskinlik {frame.Sharpness.Score.ToString("N0", L.Culture)} · Parlaklık {frame.Exposure.MeanLuma.ToString("N0", L.Culture)} · Patlak %{(frame.Exposure.ClippedRatio * 100).ToString("0.0", L.Culture)}",
+                $"Sharpness {frame.Sharpness.Score.ToString("N0", L.Culture)} · Brightness {frame.Exposure.MeanLuma.ToString("N0", L.Culture)} · Clipped {(frame.Exposure.ClippedRatio * 100).ToString("0.0", L.Culture)}%"));
+        }
+
+        if (HorizonText is { } horizon)
+        {
+            lines.Add(horizon);
         }
 
         // Bulanıklık türü yalnızca kare bulanık sayıldığında anlamlıdır (Bölüm 5.2.5); başlık onu taşır.

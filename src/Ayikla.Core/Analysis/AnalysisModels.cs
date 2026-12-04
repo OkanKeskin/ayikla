@@ -69,6 +69,10 @@ public sealed record FocusAnalysis(double X, double Y, double Size, bool Approxi
 /// <summary>Analiz çözünürlüğündeki (uzun kenar 1024) bir karenin tüm metrikleri.</summary>
 /// <param name="Faces">Kural tabanlı bulunan yüzler (Bölüm 5.4); boş liste = yüz yok.</param>
 /// <param name="Focus">Kameranın odak noktası ve oradaki keskinlik (Aşama 23); kamera yazmadıysa null.</param>
+/// <param name="Horizon">
+/// Baskın yatay çizginin (ufuk) açısı, derece (Aşama 32; y aşağı, pozitif = sağa doğru alçalıyor); yoksa ya da eski
+/// önbellek satırıysa null.
+/// </param>
 public sealed record FrameAnalysis(
     SharpnessResult Sharpness,
     ExposureResult Exposure,
@@ -76,7 +80,8 @@ public sealed record FrameAnalysis(
     int Width,
     int Height,
     IReadOnlyList<FaceAnalysis> Faces,
-    FocusAnalysis? Focus = null);
+    FocusAnalysis? Focus = null,
+    double? Horizon = null);
 
 /// <summary>Önbellekte saklanan analiz sonucu.</summary>
 public sealed record PhotoAnalysis(FileStamp Stamp, FrameAnalysis Frame);

@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using Ayikla.Core.Analysis;
@@ -38,9 +39,9 @@ public sealed partial class PersonCandidate : ObservableObject
 
     public int Index { get; }
 
-    public string CountText => $"{Count} karede";
+    public string CountText => L.T($"{Count} karede", $"In {Count} {(Count == 1 ? "photo" : "photos")}");
 
-    public string AccessibleName => $"Kişi {Index}, {CountText}";
+    public string AccessibleName => L.T($"Kişi {Index}, {CountText}", $"Person {Index}, {CountText}");
 
     [ObservableProperty]
     private bool _isSelected;
@@ -90,11 +91,14 @@ public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoIt
     public bool HasCandidates => Candidates.Count > 0;
 
     public string Hint => IsBusy
-        ? "Kişiler hazırlanıyor…"
+        ? L.T("Kişiler hazırlanıyor…", "Preparing people…")
         : HasCandidates
-            ? "Önemli kişileri seçin (ör. gelin ve damat). Gözü kapalı kontrolü yalnız onlara bakar. Kişiler kıyafet, saç ve ten " +
-              "rengine göre tanınır; benzer giyinmiş kişiler karışabilir. Enter: devam · Esc: vazgeç."
-            : "Bu fotoğraflarda kişi seçmeye yetecek yüz bulunamadı. Devam ederseniz tüm kişiler değerlendirilir.";
+            ? L.T("Önemli kişileri seçin (ör. gelin ve damat). Gözü kapalı kontrolü yalnız onlara bakar. Kişiler kıyafet, saç ve ten " +
+                  "rengine göre tanınır; benzer giyinmiş kişiler karışabilir. Enter: devam · Esc: vazgeç.",
+                  "Select the key people (e.g. bride and groom). The closed-eyes check looks only at them. People are recognized by " +
+                  "clothing, hair and skin tone; similarly dressed people may get mixed up. Enter: continue · Esc: cancel.")
+            : L.T("Bu fotoğraflarda kişi seçmeye yetecek yüz bulunamadı. Devam ederseniz tüm kişiler değerlendirilir.",
+                  "Not enough faces were found in these photos to pick people. If you continue, everyone is evaluated.");
 
     /// <summary>Ekranı açar ve adayları arka planda kurar; mevcut odaktaki kişiler seçili ve adlı gelir.</summary>
     public Task OpenAsync(IReadOnlyList<PhotoTileViewModel> tiles)
@@ -118,7 +122,7 @@ public sealed partial class PeopleViewModel(ReviewViewModel review, Func<PhotoIt
     {
         var people = Candidates
             .Where(c => c.IsSelected)
-            .Select(c => new ImportantPerson(string.IsNullOrWhiteSpace(c.Name) ? $"Kişi {c.Index}" : c.Name.Trim(), c.Appearance))
+            .Select(c => new ImportantPerson(string.IsNullOrWhiteSpace(c.Name) ? L.T($"Kişi {c.Index}", $"Person {c.Index}") : c.Name.Trim(), c.Appearance))
             .ToList();
         review.SetFocus(people);
         Close();

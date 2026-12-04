@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 namespace Ayikla.Core.Analysis;
 
 /// <summary>Büyük önizleme (Bölüm 9.3) hesapları: %100 odak noktası, odak haritası rengi, histogram eğrisi.</summary>
@@ -91,7 +92,7 @@ public static class LoupeMath
         if (frame.Focus is { } focus)
         {
             result.Add(Square(
-                focus.Approximate ? "Kamera odağı (yaklaşık)" : "Kamera odağı",
+                focus.Approximate ? L.T("Kamera odağı (yaklaşık)", "Camera focus (approximate)") : L.T("Kamera odağı", "Camera focus"),
                 focus.X * imageWidth,
                 focus.Y * imageHeight,
                 focus.Size * Math.Max(imageWidth, imageHeight)));
@@ -113,7 +114,7 @@ public static class LoupeMath
         for (var i = 0; i < faces.Count; i++)
         {
             var b = faces[i].Face.Bounds;
-            result.Add(Square($"Yüz {i + 1}", (b.X + (b.Width / 2.0)) * scale, (b.Y + (b.Height / 2.0)) * scale, faces[i].Side));
+            result.Add(Square(L.T($"Yüz {i + 1}", $"Face {i + 1}"), (b.X + (b.Width / 2.0)) * scale, (b.Y + (b.Height / 2.0)) * scale, faces[i].Side));
         }
 
         return result;

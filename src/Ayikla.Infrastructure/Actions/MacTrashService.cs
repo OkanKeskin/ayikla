@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 using System.Runtime.Versioning;
 using Ayikla.Core.Actions;
 
@@ -40,7 +41,7 @@ public sealed class MacTrashService : ITrashService
     {
         if (receipt.TrashLocation is not { } location || (!File.Exists(location) && !Directory.Exists(location)))
         {
-            throw new TrashRestoreException("Dosya çöpte bulunamadı (boşaltılmış olabilir).");
+            throw new TrashRestoreException(L.T("Dosya çöpte bulunamadı (boşaltılmış olabilir).", "The file was not found in the Trash (it may have been emptied)."));
         }
 
         if (Directory.Exists(location))

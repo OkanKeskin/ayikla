@@ -1,3 +1,4 @@
+using Ayikla.Core.Localization;
 namespace Ayikla.Core.Review;
 
 /// <summary>Bir kategorinin hassasiyetini bir düzey düşürme önerisi (Aşama 25).</summary>
@@ -15,22 +16,25 @@ public sealed record SensitivitySuggestion(CullReason Category, Sensitivity From
         {
             var name = Category switch
             {
-                CullReason.Blurry => "bulanık",
-                CullReason.Dark => "karanlık",
-                CullReason.Bright => "patlak",
-                _ => "göz kapalı", // ayarlardaki ad
+                CullReason.Blurry => L.T("bulanık", "blurry"),
+                CullReason.Dark => L.T("karanlık", "dark"),
+                CullReason.Bright => L.T("patlak", "overexposed"),
+                _ => L.T("göz kapalı", "eyes closed"), // ayarlardaki ad
             };
-            var title = char.ToUpper(name[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + name[1..];
-            return $"Karar verdiğiniz {Decided} {name} öneriden {TurkishText.PossessiveAccusative(Kept)} tuttunuz. "
-                + $"{title} hassasiyeti {Level(To)} alınsın mı? Ayar kaydedilir, sonraki çekimlerde de geçerli olur.";
+            var title = char.ToUpper(name[0], L.Culture) + name[1..];
+            return L.T(
+                $"Karar verdiğiniz {Decided} {name} öneriden {TurkishText.PossessiveAccusative(Kept)} tuttunuz. "
+                + $"{title} hassasiyeti {Level(To)} alınsın mı? Ayar kaydedilir, sonraki çekimlerde de geçerli olur.",
+                $"Of the {Decided} {name} suggestions you decided on, you kept {Kept}. "
+                + $"Lower {title} sensitivity to {Level(To)}? The setting is saved and applies to future shoots too.");
         }
     }
 
     private static string Level(Sensitivity sensitivity) => sensitivity switch
     {
-        Sensitivity.Low => "Düşük'e",
-        Sensitivity.Medium => "Orta'ya",
-        _ => "Yüksek'e",
+        Sensitivity.Low => L.T("Düşük'e", "Low"),
+        Sensitivity.Medium => L.T("Orta'ya", "Medium"),
+        _ => L.T("Yüksek'e", "High"),
     };
 }
 

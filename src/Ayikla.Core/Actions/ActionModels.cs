@@ -22,11 +22,15 @@ public enum ActionKind
 
     /// <summary>Seri grubunun önerilen karesi: yalnız XMP modunda yeşil etiket.</summary>
     Recommend,
+
+    /// <summary>Yıldız / renk (Aşama 29): her modda XMP ile yazılır; dosya taşınmaz.</summary>
+    Mark,
 }
 
 /// <summary>Kullanıcının onayladığı bir fotoğraf; RAW + eşlik eden görüntü birlikte işlenir.</summary>
 /// <param name="Reasons">Eleme sebepleri (eşik motorundan); elle elenmişte boş.</param>
-public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons);
+/// <param name="Mark"><see cref="ActionKind.Mark"/> isteğinde yazılacak yıldız ve renk.</param>
+public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null);
 
 public enum JournalStepKind
 {
@@ -77,7 +81,9 @@ public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode
 
 public sealed record ActionFailure(string Path, string Message);
 
-public sealed record ActionResult(ActionJournal Journal, int Processed, IReadOnlyList<ActionFailure> Failures);
+/// <param name="Processed">Taşınan / çöpe giden / XMP ile elendi ya da önerilen etiketlenen fotoğraf sayısı.</param>
+/// <param name="Marked">Yıldız / rengi yazılan fotoğraf sayısı (Aşama 29; dosyaları yerinde kalır).</param>
+public sealed record ActionResult(ActionJournal Journal, int Processed, IReadOnlyList<ActionFailure> Failures, int Marked = 0);
 
 public sealed record UndoResult(int Restored, IReadOnlyList<ActionFailure> Failures);
 

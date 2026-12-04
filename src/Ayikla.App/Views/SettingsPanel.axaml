@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:l="using:Ayikla.App.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Ayikla.App.ViewModels"
              x:Class="Ayikla.App.Views.SettingsPanel"
@@ -10,24 +11,24 @@
   <!-- Kaydırma MainWindow'daki açılır panelde: önbellek bölümü (Aşama 21) de aynı kaydırmanın içinde. -->
   <StackPanel Margin="4,4,12,4" Spacing="14">
     <StackPanel Spacing="2">
-      <TextBlock Text="Hassasiyet" FontSize="15" FontWeight="SemiBold" />
+      <TextBlock Text="{l:T Sensitivity}" FontSize="15" FontWeight="SemiBold" />
       <TextBlock Classes="secondary"
                  FontSize="12"
                  TextWrapping="Wrap"
-                 Text="Değişiklik anında uygulanır; analiz tekrarlanmaz, yalnızca eşikler yeniden hesaplanır." />
+                 Text="{l:T SettingsLiveNote}" />
     </StackPanel>
 
     <!-- Bulanık -->
     <StackPanel Classes="setting" Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Bulanık" VerticalAlignment="Center" />
-        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding BlurEnabled}"
-                      AutomationProperties.Name="Bulanık açık" />
+        <TextBlock Text="{l:T ReasonBlurry}" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="{l:T On}" OffContent="{l:T Off}" IsChecked="{Binding BlurEnabled}"
+                      AutomationProperties.Name="{l:T SettingsBlurryOn}" />
       </Grid>
       <Grid ColumnDefinitions="*,64" IsEnabled="{Binding BlurEnabled}">
         <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
                 Value="{Binding BlurSensitivity}"
-                AutomationProperties.Name="Bulanık hassasiyeti" />
+                AutomationProperties.Name="{l:T SettingsBlurrySensitivity}" />
         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding BlurLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
       </Grid>
     </StackPanel>
@@ -35,14 +36,14 @@
     <!-- Karanlık -->
     <StackPanel Classes="setting" Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Karanlık" VerticalAlignment="Center" />
-        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding DarkEnabled}"
-                      AutomationProperties.Name="Karanlık açık" />
+        <TextBlock Text="{l:T ReasonDark}" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="{l:T On}" OffContent="{l:T Off}" IsChecked="{Binding DarkEnabled}"
+                      AutomationProperties.Name="{l:T SettingsDarkOn}" />
       </Grid>
       <Grid ColumnDefinitions="*,64" IsEnabled="{Binding DarkEnabled}">
         <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
                 Value="{Binding DarkSensitivity}"
-                AutomationProperties.Name="Karanlık hassasiyeti" />
+                AutomationProperties.Name="{l:T SettingsDarkSensitivity}" />
         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding DarkLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
       </Grid>
     </StackPanel>
@@ -50,14 +51,14 @@
     <!-- Patlak -->
     <StackPanel Classes="setting" Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Patlak" VerticalAlignment="Center" />
-        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding BrightEnabled}"
-                      AutomationProperties.Name="Patlak açık" />
+        <TextBlock Text="{l:T ReasonOverexposed}" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="{l:T On}" OffContent="{l:T Off}" IsChecked="{Binding BrightEnabled}"
+                      AutomationProperties.Name="{l:T SettingsOverexposedOn}" />
       </Grid>
       <Grid ColumnDefinitions="*,64" IsEnabled="{Binding BrightEnabled}">
         <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
                 Value="{Binding BrightSensitivity}"
-                AutomationProperties.Name="Patlak hassasiyeti" />
+                AutomationProperties.Name="{l:T SettingsOverexposedSensitivity}" />
         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding BrightLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
       </Grid>
     </StackPanel>
@@ -65,14 +66,14 @@
     <!-- Göz kapalı (olası): Bölüm 5.5; bilinen sınırlamalar bilgi metni olarak -->
     <StackPanel Classes="setting" Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Göz kapalı (olası)" VerticalAlignment="Center" />
-        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding ClosedEyesEnabled}"
-                      AutomationProperties.Name="Göz kapalı açık" />
+        <TextBlock Text="{l:T ReasonEyesClosed}" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="{l:T On}" OffContent="{l:T Off}" IsChecked="{Binding ClosedEyesEnabled}"
+                      AutomationProperties.Name="{l:T SettingsEyesClosedOn}" />
       </Grid>
       <Grid ColumnDefinitions="*,64" IsEnabled="{Binding ClosedEyesEnabled}">
         <Slider Minimum="0" Maximum="2" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"
                 Value="{Binding ClosedEyesSensitivity}"
-                AutomationProperties.Name="Göz kapalı hassasiyeti" />
+                AutomationProperties.Name="{l:T SettingsEyesClosedSensitivity}" />
         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding ClosedEyesLevelText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
       </Grid>
       <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{x:Static vm:ReviewViewModel.EyeLimitationsText}" />
@@ -81,32 +82,32 @@
     <!-- Benzer kare: Bölüm 5.6, varsayılan kapalı -->
     <StackPanel Classes="setting" Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Benzer kare" VerticalAlignment="Center" />
-        <ToggleSwitch Grid.Column="1" OnContent="Açık" OffContent="Kapalı" IsChecked="{Binding SimilarEnabled}"
-                      AutomationProperties.Name="Benzer kare açık" />
+        <TextBlock Text="{l:T ReasonSimilar}" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" OnContent="{l:T On}" OffContent="{l:T Off}" IsChecked="{Binding SimilarEnabled}"
+                      AutomationProperties.Name="{l:T SettingsSimilarOn}" />
       </Grid>
       <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
-                 Text="Seri çekimde önerilen kare dışındakileri listeler. Fotoğrafçı seriden birden fazla kare tutmak isteyebilir; bu yüzden varsayılan olarak kapalıdır." />
+                 Text="{l:T SettingsSimilarNote}" />
     </StackPanel>
 
     <Border Height="1" Background="{StaticResource BorderBrush}" />
 
     <StackPanel Spacing="6">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Segment boşluğu" VerticalAlignment="Center" />
+        <TextBlock Text="{l:T SettingsSegmentGap}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
           <NumericUpDown Value="{Binding SegmentGapMinutes}"
                          Minimum="1" Maximum="240" Increment="5"
                          FormatString="0"
                          Width="110"
-                         AutomationProperties.Name="Segment boşluğu" />
-          <TextBlock Text="dk" Classes="secondary" VerticalAlignment="Center" />
+                         AutomationProperties.Name="{l:T SettingsSegmentGap}" />
+          <TextBlock Text="{l:T SettingsMinutesShort}" Classes="secondary" VerticalAlignment="Center" />
         </StackPanel>
       </Grid>
       <TextBlock Classes="secondary"
                  FontSize="12"
                  TextWrapping="Wrap"
-                 Text="Çekim zamanları arasında bu süreden uzun boşluk yeni bir bölüm başlatır. Her bölüm kendi içinde değerlendirilir." />
+                 Text="{l:T SettingsSegmentNote}" />
       <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{x:Static vm:ReviewViewModel.RelativeLimitationsText}" />
     </StackPanel>
 
@@ -114,54 +115,54 @@
 
     <!-- Eleme işlemi (Bölüm 8.2, 9.3) -->
     <StackPanel Spacing="6">
-      <TextBlock Text="Eleme işlemi" FontSize="15" FontWeight="SemiBold" />
+      <TextBlock Text="{l:T SettingsCullAction}" FontSize="15" FontWeight="SemiBold" />
       <!-- Dize içerik erişim tuşu olarak okunur ("_E" → E); TextBlock alt çizgiyi olduğu gibi gösterir. -->
-      <RadioButton GroupName="mode" IsChecked="{Binding IsModeMove}"><TextBlock Text="&quot;_Elenenler&quot; klasörüne taşı (varsayılan)" TextWrapping="Wrap" /></RadioButton>
-      <RadioButton GroupName="mode" IsChecked="{Binding IsModeXmp}"><TextBlock Text="Yalnızca etiketle (XMP), dosyalara dokunma" TextWrapping="Wrap" /></RadioButton>
-      <RadioButton GroupName="mode" IsChecked="{Binding IsModeTrash}" Content="Çöp kutusuna gönder" />
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeMove}"><TextBlock Text="{l:T SettingsModeMove}" TextWrapping="Wrap" /></RadioButton>
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeXmp}"><TextBlock Text="{l:T SettingsModeLabel}" TextWrapping="Wrap" /></RadioButton>
+      <RadioButton GroupName="mode" IsChecked="{Binding IsModeTrash}" Content="{l:T SettingsModeTrash}" />
       <TextBlock Classes="secondary"
                  FontSize="11"
                  TextWrapping="Wrap"
-                 Text="XMP: elenenler xmp:Rating=-1 ve kırmızı etiket, önerilenler yeşil etiket alır; var olan .xmp birleştirilir. Lightroom'un Reject (elendi) bayrağı XMP'de saklanmaz, Lightroom'da en güvenilir yol renk etiketidir. Lightroom JPEG / HEIC / PNG için yandaki .xmp dosyasını okumaz." />
+                 Text="{l:T SettingsXmpNote}" />
       <TextBlock Classes="secondary"
                  FontSize="11"
                  TextWrapping="Wrap"
-                 Text="Hiçbir dosya kalıcı olarak silinmez; her işlem Ctrl+Z ile geri alınabilir." />
+                 Text="{l:T SettingsSafetyNote}" />
     </StackPanel>
 
     <Border Height="1" Background="{StaticResource BorderBrush}" />
 
     <!-- Gelişmiş: ten maskesi (Bölüm 5.4, YCrCb). Yüz / göz sonuçları analizde üretilir: yeniden açılışta geçerli. -->
-    <Expander Header="Gelişmiş: ten maskesi" HorizontalAlignment="Stretch" AutomationProperties.Name="Gelişmiş: ten maskesi">
+    <Expander Header="{l:T SettingsAdvancedSkin}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T SettingsAdvancedSkin}">
       <StackPanel Spacing="8">
         <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
-                   Text="Yüz bulma için ten rengi aralığı (YCrCb, 0–255). Karışık ışıkta ten rengi kayıyorsa genişletin." />
+                   Text="{l:T SettingsSkinNote}" />
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="6">
-          <TextBlock Text="Cr" VerticalAlignment="Center" />
+          <TextBlock Text="{l:T SettingsCr}" VerticalAlignment="Center" />
           <NumericUpDown Grid.Column="1" Value="{Binding SkinCrMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
-                         AutomationProperties.Name="Cr alt" />
+                         AutomationProperties.Name="{l:T SettingsCrLower}" />
           <TextBlock Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
           <NumericUpDown Grid.Column="3" Value="{Binding SkinCrMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
-                         AutomationProperties.Name="Cr üst" />
+                         AutomationProperties.Name="{l:T SettingsCrUpper}" />
 
-          <TextBlock Grid.Row="1" Text="Cb" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="1" Text="{l:T SettingsCb}" VerticalAlignment="Center" />
           <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding SkinCbMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
-                         AutomationProperties.Name="Cb alt" />
+                         AutomationProperties.Name="{l:T SettingsCbLower}" />
           <TextBlock Grid.Row="1" Grid.Column="2" Text="–" Classes="secondary" VerticalAlignment="Center" />
           <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding SkinCbMax}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
-                         AutomationProperties.Name="Cb üst" />
+                         AutomationProperties.Name="{l:T SettingsCbUpper}" />
 
-          <TextBlock Grid.Row="2" Text="Y en az" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="2" Text="{l:T SettingsYMin}" VerticalAlignment="Center" />
           <NumericUpDown Grid.Row="2" Grid.Column="3" Value="{Binding SkinYMin}" Minimum="0" Maximum="255" Increment="1" FormatString="0" Width="72" ShowButtonSpinner="False"
-                         AutomationProperties.Name="Y alt" />
+                         AutomationProperties.Name="{l:T SettingsYLower}" />
         </Grid>
         <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource RejectBrush}"
                    IsVisible="{Binding HasSkinRangeError}" Text="{Binding SkinRangeError}" />
         <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
                    IsVisible="{Binding SkinChangedSinceStart}"
-                   Text="Değişiklik uygulama yeniden açıldığında geçerli olur ve fotoğraflar yeniden analiz edilir." />
-        <Button Content="Varsayılana dön" Command="{Binding ResetSkinCommand}" HorizontalAlignment="Left"
-                AutomationProperties.Name="Ten maskesini varsayılana döndür" />
+                   Text="{l:T SettingsRestartNote}" />
+        <Button Content="{l:T SettingsResetDefault}" Command="{Binding ResetSkinCommand}" HorizontalAlignment="Left"
+                AutomationProperties.Name="{l:T SettingsResetSkin}" />
       </StackPanel>
     </Expander>
   </StackPanel>

@@ -30,7 +30,8 @@ public class ActionsViewModelTests
 
             Applied.Add((approved, mode));
             _last = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [new JournalStep(JournalStepKind.Moved, @"C:\Çekim\Düğün\a.CR3", "b", null, null, DateTime.UtcNow)], false);
-            return Task.FromResult(new ActionResult(_last, approved.Count, [new ActionFailure("x.CR3", "kilitli")]));
+            var marked = approved.Count(r => r.Kind == ActionKind.Mark);
+            return Task.FromResult(new ActionResult(_last, approved.Count - marked, [new ActionFailure("x.CR3", "kilitli")], marked));
         }
 
         public Task<UndoResult> UndoAsync(ActionJournal journal, CancellationToken ct)
@@ -95,6 +96,22 @@ public class ActionsViewModelTests
         Assert.Equal(ActionMode.MoveToRejectFolder, appliedMode);
         Assert.Equal("2 fotoğraf _Elenenler klasörüne taşındı · 1 hata", actions.Message);
         Assert.True(actions.UndoCommand.CanExecute(null));
+    }
+
+    private static ActionRequest Marked(string name) =>
+        new(new PhotoItem($@"C:\c\{name}.CR3", null), ActionKind.Mark, [], new PhotoMark(3, ColorLabel.None));
+
+    [Fact]
+    public async Task Rated_photos_are_not_reported_as_moved()
+    {
+        // Aşama 29 incelemesi: taşıma modunda puanlanan kareler "taşındı" sayılıyordu (dosyaları yerinde).
+        var actions = new ActionsViewModel(new FakeActions(), NullAppLog.Instance) { Confirm = _ => Task.FromResult(true) };
+
+        await actions.ApplyAsync([TwoRejects[0], Marked("m1"), Marked("m2")], ActionMode.MoveToRejectFolder);
+        Assert.Equal("1 fotoğraf _Elenenler klasörüne taşındı · 2 fotoğrafa yıldız / renk yazıldı · 1 hata", actions.Message);
+
+        await actions.ApplyAsync([Marked("m1")], ActionMode.MoveToTrash);
+        Assert.Equal("1 fotoğrafa yıldız / renk yazıldı · 1 hata", actions.Message);
     }
 
     [Fact]

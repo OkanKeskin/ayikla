@@ -46,7 +46,12 @@ public sealed record Verdict(string Path, int Segment, IReadOnlyList<Finding> Fi
 
 /// <param name="Bursts">Seri çekim grupları (girdi dizinleriyle).</param>
 /// <param name="RecommendedPaths">Her grubun önerilen karesi (⭐ Önerilen).</param>
-public sealed record ThresholdResult(IReadOnlyList<Verdict> Verdicts, IReadOnlyList<BurstGroup> Bursts, IReadOnlyList<string> RecommendedPaths);
+/// <param name="Scenes">Sahneler (Aşama 31; tek kareliler dahil, her kare bir kez): "her andan en iyisi".</param>
+public sealed record ThresholdResult(
+    IReadOnlyList<Verdict> Verdicts,
+    IReadOnlyList<BurstGroup> Bursts,
+    IReadOnlyList<string> RecommendedPaths,
+    IReadOnlyList<BurstGroup> Scenes);
 
 /// <summary>Göreceli eşik motoru (Bölüm 6). Yalnızca önbellekteki metriklerle çalışır, yeniden analiz yapmaz.</summary>
 public interface IThresholdEngine
