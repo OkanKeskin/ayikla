@@ -701,7 +701,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>
     /// Bırakılan yolları tarar ve listeyi yeniler, ardından analizi başlatır. Devam eden tarama ve analiz iptal edilir.
-    /// Hiç fotoğraf bulunamazsa mevcut liste korunur, yalnızca durum metni güncellenir.
+    /// Yeni klasörde hiç fotoğraf bulunamazsa mevcut liste korunur; açık klasörün boşalan listesi temizlenir.
     /// </summary>
     public async Task LoadPathsAsync(IReadOnlyList<string> paths)
     {
@@ -726,8 +726,6 @@ public partial class MainWindowViewModel : ObservableObject
         var cts = new CancellationTokenSource();
         _scanCts = cts;
         var sameFolder = _loadedPaths.SequenceEqual(paths, StringComparer.OrdinalIgnoreCase);
-        _loadedPaths = paths;
-        Actions.SetFolders(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p) ?? p).ToList());
 
         IsScanning = true;
         StatusText = "Klasörler taranıyor…";
@@ -740,11 +738,14 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
-            _discoverySummary = DiscoverySummary.Format(result);
-            StatusText = _discoverySummary;
+            StatusText = DiscoverySummary.Format(result);
 
-            if (result.Items.Count > 0)
+            if (result.Items.Count > 0 || sameFolder)
             {
+                // Görünen liste ile yeniden tarama / geri alma hedefi birlikte değişir.
+                _loadedPaths = paths.ToArray();
+                Actions.SetFolders(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p) ?? p).ToList());
+                _discoverySummary = StatusText;
                 var previous = Tiles;
                 Loupe.Close(); // eski listenin karesi gösterilmesin
                 Tiles = result.Items.Select(item => new PhotoTileViewModel(item, _thumbnails)).ToList();
@@ -778,8 +779,11 @@ public partial class MainWindowViewModel : ObservableObject
         {
             if (ReferenceEquals(_scanCts, cts))
             {
+                _scanCts = null;
                 IsScanning = false;
             }
+
+            cts.Dispose();
         }
     }
 

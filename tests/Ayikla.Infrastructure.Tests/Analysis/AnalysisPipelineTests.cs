@@ -296,11 +296,17 @@ public sealed class AnalysisPipelineTests : CacheTestBase
     {
         // Aşama 18: sabit saatli zamanlayıcıda yavaş bir arayüz güncellemesinden (ya da yük altında geciken tıktan) sonra
         // sıradaki toplu güncelleme hemen geliyordu; aralık her bildirimden sonra yeniden başlar.
-        _extractor.Delay = TimeSpan.FromMilliseconds(3);
+        var photos = Photos(3);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var third = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _extractor.BeforeExtract = (path, ct) => path == photos[1].PrimaryPath
+            ? second.Task.WaitAsync(ct)
+            : path == photos[2].PrimaryPath ? third.Task.WaitAsync(ct) : Task.CompletedTask;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var calls = new List<(DateTime Enter, DateTime Exit)>();
 
         await Pipeline(new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(250)))
-            .RunAsync(Photos(300), b =>
+            .RunAsync(photos, b =>
             {
                 var enter = DateTime.UtcNow;
                 if (calls.Count == 0)
@@ -309,7 +315,16 @@ public sealed class AnalysisPipelineTests : CacheTestBase
                 }
 
                 calls.Add((enter, DateTime.UtcNow));
-            }, CancellationToken.None);
+                // İşçiler ilk bildirim sırasında tüm işi bitirmesin: ikinci ara bildirim garanti edilir.
+                if (calls.Count == 1)
+                {
+                    second.TrySetResult();
+                }
+                else
+                {
+                    third.TrySetResult();
+                }
+            }, timeout.Token);
 
         Assert.True(calls.Count >= 3, $"{calls.Count} bildirim");
         for (var i = 1; i < calls.Count - 1; i++)
@@ -333,6 +348,8 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
         public TimeSpan Delay { get; set; }
 
+        public Func<string, CancellationToken, Task>? BeforeExtract { get; set; }
+
         public int MaxConcurrent { get; private set; }
 
         public async Task<PreviewImage> ExtractAsync(string path, CancellationToken ct)
@@ -346,6 +363,11 @@ public sealed class AnalysisPipelineTests : CacheTestBase
 
             try
             {
+                if (BeforeExtract is { } beforeExtract)
+                {
+                    await beforeExtract(path, ct);
+                }
+
                 if (Delay > TimeSpan.Zero)
                 {
                     await Task.Delay(Delay, ct);

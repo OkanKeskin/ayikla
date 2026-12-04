@@ -9,6 +9,63 @@ public class TrashModeTests : ActionTestBase
 {
     private static readonly CancellationToken None = CancellationToken.None;
 
+    [Theory]
+    [InlineData(ActionMode.MoveToTrash)]
+    [InlineData(ActionMode.MoveToRejectFolder)]
+    public async Task Failed_undo_can_be_retried_after_restart_without_repeating_successful_steps(ActionMode mode)
+    {
+        var first = Write("IMG_0001.CR2");
+        var second = Write("IMG_0002.CR2");
+        var service = Service();
+        var applied = await service.ApplyAsync(
+            [Reject(new PhotoItem(In("IMG_0001.CR2"), null)), Reject(new PhotoItem(In("IMG_0002.CR2"), null))],
+            mode, None);
+        File.WriteAllText(In("IMG_0001.CR2"), "yeni dosya");
+
+        var partial = await service.UndoAsync(applied.Journal, None);
+        Assert.Equal(1, partial.Restored);
+        Assert.Single(partial.Failures);
+        Assert.Equal(second, File.ReadAllBytes(In("IMG_0002.CR2")));
+        File.Move(In("IMG_0001.CR2"), In("yeni.CR2"));
+
+        var restarted = Service();
+        var pending = restarted.LastUndoable([Shoot]);
+        Assert.NotNull(pending);
+        Assert.Single(pending.Steps);
+        var retry = await restarted.UndoAsync(pending, None);
+        Assert.Empty(retry.Failures);
+        Assert.Equal(1, retry.Restored);
+        Assert.Equal(first, File.ReadAllBytes(In("IMG_0001.CR2")));
+        Assert.Null(restarted.LastUndoable([Shoot]));
+    }
+
+    [Fact]
+    public async Task Failed_pair_rollback_keeps_a_journal_for_the_file_left_in_trash()
+    {
+        var raw = Write("IMG_0001.CR2");
+        Write("IMG_0001.JPG");
+        Trash.BeforeTrash = path =>
+        {
+            if (path.EndsWith(".JPG", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllText(In("IMG_0001.CR2"), "yeni dosya");
+            }
+        };
+        Trash.FailOn = path => path.EndsWith(".JPG", StringComparison.OrdinalIgnoreCase);
+        var service = Service();
+        var result = await service.ApplyAsync(
+            [Reject(new PhotoItem(In("IMG_0001.CR2"), In("IMG_0001.JPG")))], ActionMode.MoveToTrash, None);
+
+        Assert.Single(result.Failures);
+        var pending = Service().LastUndoable([Shoot]);
+        Assert.NotNull(pending);
+        Assert.Equal(In("IMG_0001.CR2"), Assert.Single(pending.Steps).Source);
+        File.Move(In("IMG_0001.CR2"), In("yeni.CR2"));
+        var undo = await service.UndoAsync(pending, None);
+        Assert.Empty(undo.Failures);
+        Assert.Equal(raw, File.ReadAllBytes(In("IMG_0001.CR2")));
+    }
+
     [Fact]
     public async Task Trash_then_undo_restores_files_byte_for_byte()
     {

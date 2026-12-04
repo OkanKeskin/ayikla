@@ -139,12 +139,24 @@ public sealed class FileActionService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            var rollbackFailed = false;
             foreach (var (from, to) in Enumerable.Reverse(done))
             {
-                File.Move(to, from); // çift bölünmesin
+                try
+                {
+                    File.Move(to, from); // çift bölünmesin
+                }
+                catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
+                {
+                    rollbackFailed = true;
+                    // Yerine yeni dosya gelmiş / kilitlenmiş olabilir: daha sonra Geri al ile kurtarılabilsin.
+                    steps.Add(new JournalStep(JournalStepKind.Moved, from, to, null, null, DateTime.UtcNow));
+                }
             }
 
-            return $"Taşınamadı: {ex.Message}";
+            return $"Taşınamadı: {ex.Message}" + (rollbackFailed
+                ? " Bazı dosyalar geri taşınamadı; Geri al ile yeniden deneyebilirsiniz."
+                : string.Empty);
         }
 
         var now = DateTime.UtcNow;
@@ -180,11 +192,15 @@ public sealed class FileActionService(
             {
                 if (restoreErrors[k] is { } restoreError)
                 {
+                    var receipt = reversed[k];
+                    steps.Add(new JournalStep(JournalStepKind.Trashed, receipt.OriginalPath, receipt.TrashLocation, null, null, receipt.TrashedAtUtc));
                     log.Warn($"{reversed[k].OriginalPath}: çöpten geri yüklenemedi ({restoreError}); çöp kutusundan elle geri alınabilir.");
                 }
             }
 
-            return $"Çöpe gönderilemedi: {ex.Message}";
+            return $"Çöpe gönderilemedi: {ex.Message}" + (restoreErrors.Any(e => e is not null)
+                ? " Bazı dosyalar geri yüklenemedi; Geri al ile yeniden deneyebilirsiniz."
+                : string.Empty);
         }
 
         steps.AddRange(receipts.Select(r => new JournalStep(JournalStepKind.Trashed, r.OriginalPath, r.TrashLocation, null, null, r.TrashedAtUtc)));
@@ -240,6 +256,7 @@ public sealed class FileActionService(
 
         var restored = 0;
         var failures = new List<ActionFailure>();
+        var remaining = new List<JournalStep>();
         var steps = Enumerable.Reverse(toUndo.Steps).ToList();
         var trashed = RestoreTrashed(steps);
         for (var i = 0; i < steps.Count; i++)
@@ -252,12 +269,17 @@ public sealed class FileActionService(
             }
             else
             {
+                remaining.Add(step);
                 failures.Add(new ActionFailure(step.Source, error));
                 log.Warn($"Geri alma: {Path.GetFileName(step.Source)}: {error}");
             }
         }
 
-        journal.Save(toUndo with { Undone = true });
+        // Başarılı adımlar tekrar yürütülmez; geçici hatalı adımlar yeniden başlatma sonrasında da denenebilir.
+        remaining.Reverse();
+        journal.Save(remaining.Count == 0
+            ? toUndo with { Undone = true }
+            : toUndo with { Steps = remaining, Undone = false });
         log.Info($"İşlem {toUndo.Id:N} geri alındı: {restored} adım, {failures.Count} hata");
         return new UndoResult(restored, failures);
     }
