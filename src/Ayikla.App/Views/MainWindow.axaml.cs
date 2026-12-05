@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm)
         {
             vm.OpenSettingsRequested += OnOpenSettingsRequested;
+            vm.PreviewDiagnosticReport = text => new DiagnosticDialog(text).ShowDialog(this);
             vm.PickFolders = PickFoldersAsync;
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Cache.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;

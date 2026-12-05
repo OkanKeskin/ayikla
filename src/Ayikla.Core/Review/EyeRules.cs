@@ -152,7 +152,13 @@ internal static class EyeRules
                     continue;
                 }
 
-                var track = tracks.FirstOrDefault(t => t.All(e => e.Member != member) && Matches(t[0].Face, face));
+                // Son konuma en yakın iz; liste sırası yan yana duran kişilerin gözlerini karıştırmamalı.
+                // İki konum eşit derecede uygunsa seri karşılaştırması yerine tekil kanıta dön.
+                var matches = tracks.Where(t => t[^1].Member != member && Matches(t[^1].Face, face))
+                    .Select(t => (Track: t, Distance: RelativeDistance(t[^1].Face, face)))
+                    .OrderBy(m => m.Distance).Take(2).ToArray();
+                var track = matches.Length == 0 || matches.Length > 1 && matches[1].Distance - matches[0].Distance < 0.05
+                    ? null : matches[0].Track;
                 if (track is null)
                 {
                     tracks.Add([(member, face, openness)]);
@@ -169,11 +175,17 @@ internal static class EyeRules
 
     private static bool Matches(FaceMetrics a, FaceMetrics b)
     {
-
         var widthRatio = a.Width / Math.Max(b.Width, 1e-9);
-        var distance = Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2));
-        return widthRatio is >= MinWidthRatio and <= MaxWidthRatio && distance < MatchDistance * Math.Max(a.Width, b.Width);
+        if (widthRatio is < MinWidthRatio or > MaxWidthRatio || RelativeDistance(a, b) >= MatchDistance)
+            return false;
+        // Her iki kıyafet de görünüyorsa belirgin görünüm farkı konumsal eşleşmeyi veto eder.
+        return a.Appearance is not { Clothing.Length: > 0 } left
+            || b.Appearance is not { Clothing.Length: > 0 } right
+            || People.Distance(left, right) < People.MatchDistance;
     }
+
+    private static double RelativeDistance(FaceMetrics a, FaceMetrics b) =>
+        Math.Sqrt(Math.Pow(a.CenterX - b.CenterX, 2) + Math.Pow(a.CenterY - b.CenterY, 2)) / Math.Max(1e-9, Math.Max(a.Width, b.Width));
 
     /// <summary>
     /// Grupta ya da çiftte kim (Aşama 9): karede birden çok yüz varsa yüz merkezlerinin soldan sırası, " · soldan 2. kişi";

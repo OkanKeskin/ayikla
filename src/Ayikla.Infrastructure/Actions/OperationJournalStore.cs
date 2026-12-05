@@ -22,7 +22,11 @@ public sealed class OperationJournalStore(string directory)
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, $"{journal.StartedUtc:yyyyMMdd-HHmmss}-{journal.Id:N}.json");
         var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(journal, Options));
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(stream, journal, Options);
+            stream.Flush(flushToDisk: true);
+        }
         File.Move(temp, path, overwrite: true);
     }
 
@@ -39,12 +43,14 @@ public sealed class OperationJournalStore(string directory)
         {
             try
             {
-                if (JsonSerializer.Deserialize<ActionJournal>(File.ReadAllText(file), Options) is { } journal)
+                if (JsonSerializer.Deserialize<ActionJournal>(File.ReadAllText(file), Options) is { Steps: not null } journal
+                    && journal.Id != Guid.Empty && Enum.IsDefined(journal.Mode)
+                    && journal.Steps.All(s => s is not null && !string.IsNullOrWhiteSpace(s.Source) && Enum.IsDefined(s.Kind)))
                 {
                     journals.Add(journal);
                 }
             }
-            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
+            catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException or UnauthorizedAccessException)
             {
                 // Bozuk ya da yarım günlük: geri alınacak işlem olarak sunulmaz.
             }

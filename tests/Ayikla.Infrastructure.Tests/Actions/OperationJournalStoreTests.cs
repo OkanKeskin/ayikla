@@ -44,6 +44,34 @@ public class OperationJournalStoreTests : ActionTestBase
     }
 
     [Fact]
+    public void Valid_json_with_missing_journal_fields_does_not_break_startup()
+    {
+        Directory.CreateDirectory(JournalDirectory);
+        File.WriteAllText(Path.Combine(JournalDirectory, "empty.json"), "{}");
+        File.WriteAllText(Path.Combine(JournalDirectory, "null.json"), "null");
+        Assert.Empty(new OperationJournalStore(JournalDirectory).LoadAll());
+        Assert.Null(Service().LastUndoable([]));
+        Assert.Empty(Service().Interrupted());
+    }
+
+    [Fact]
+    public void Older_journals_without_recovery_fields_remain_undoable()
+    {
+        Directory.CreateDirectory(JournalDirectory);
+        File.WriteAllText(Path.Combine(JournalDirectory, "old.json"),
+            """
+            {"Id":"ef2bb62d-73b0-4d4f-9c09-d79e276f2455","StartedUtc":"2026-01-01T00:00:00Z",
+            "Mode":"MoveToRejectFolder","Steps":[{"Kind":"Moved","Source":"a.jpg","Destination":"b.jpg",
+            "PreviousContent":null,"WrittenContent":null,"AtUtc":"2026-01-01T00:00:00Z"}],"Undone":false}
+            """);
+        var action = Assert.Single(new OperationJournalStore(JournalDirectory).LoadAll());
+        Assert.False(action.InProgress);
+        Assert.False(action.UndoInProgress);
+        Assert.False(Assert.Single(action.Steps).Pending);
+        Assert.NotNull(Service().LastUndoable([]));
+    }
+
+    [Fact]
     public void Corrupt_journal_files_are_ignored()
     {
         var store = new OperationJournalStore(JournalDirectory);

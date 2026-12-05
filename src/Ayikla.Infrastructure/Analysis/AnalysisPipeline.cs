@@ -13,7 +13,7 @@ namespace Ayikla.Infrastructure.Analysis;
 /// <summary>
 /// Aşamalı analiz hattı (Bölüm 7.2), aşamalar sınırlı kanallarla bağlı:
 /// <code>
-/// önbellek kontrolü → önizleme çıkarma (4 paralel, G/Ç) → analiz (çekirdek − 1 paralel, CPU) → tek yazıcı → toplu bildirim (250 ms)
+/// önbellek kontrolü → önizleme çıkarma (4 paralel, G/Ç) → analiz (1–4 paralel, CPU) → tek yazıcı → toplu bildirim (250 ms)
 /// </code>
 /// Önbellekte geçerli sonucu olan fotoğraf hiç çözülmez. Kalıcı hatalar önbelleğe yazılır, geçiciler yazılmaz
 /// (<see cref="ThumbnailService"/> ile aynı kural). Her şey iptal edilebilir; yazılmış sonuçlar geçerli kalır.
@@ -26,7 +26,8 @@ public sealed class AnalysisPipeline(
     IAnalysisCache analysisCache,
     IThumbnailStore thumbnails,
     IAppLog log,
-    AnalysisPipelineOptions? options = null) : IAnalysisPipeline
+    AnalysisPipelineOptions? options = null,
+    Action<AnalysisRunMetrics>? measured = null) : IAnalysisPipeline
 {
     private static readonly TimeSpan RateWindow = TimeSpan.FromSeconds(5);
 
@@ -47,7 +48,7 @@ public sealed class AnalysisPipeline(
         var toWrite = Channel.CreateBounded<Outcome>(bounded);
 
         var extractWorkers = Math.Max(1, _options.ExtractParallelism);
-        var analyzeWorkers = _options.AnalyzeParallelism > 0 ? _options.AnalyzeParallelism : Math.Max(1, Environment.ProcessorCount - 1);
+        var analyzeWorkers = _options.AnalyzeParallelism > 0 ? _options.AnalyzeParallelism : AnalysisPipelineOptions.DefaultAnalyzeWorkers(Environment.ProcessorCount);
 
         // Bir aşamada beklenmeyen hata: diğerlerini durdur, yoksa dolu kanalda sonsuza dek beklerler.
         Task Guard(Func<Task> stage) => Task.Run(async () =>
@@ -129,25 +130,42 @@ public sealed class AnalysisPipeline(
         var interval = _options.BatchInterval ?? TimeSpan.FromMilliseconds(250);
         // Aralık her bildirimden sonra yeniden başlar (Aşama 18): sabit saatli zamanlayıcıda yavaş bir arayüz güncellemesinden
         // ya da yük altında geciken tıktan sonra sıradaki bildirim hemen geliyordu.
-        while (!stages.IsCompleted)
+        try
         {
-            var wait = Task.Delay(interval, token);
-            await Task.WhenAny(wait, stages).ConfigureAwait(false);
-            if (stages.IsCompleted || token.IsCancellationRequested)
+            while (!stages.IsCompleted)
             {
-                break;
+                var wait = Task.Delay(interval, token);
+                await Task.WhenAny(wait, stages).ConfigureAwait(false);
+                if (stages.IsCompleted || token.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                var batch = progress.TakeBatch(isFinal: false);
+                if (batch.Results.Count > 0)
+                {
+                    onBatch(batch);
+                }
             }
 
-            var batch = progress.TakeBatch(isFinal: false);
-            if (batch.Results.Count > 0)
-            {
-                onBatch(batch);
-            }
+            await stages.ConfigureAwait(false); // iptal ya da hata burada yükselir
+            ct.ThrowIfCancellationRequested();
+            onBatch(progress.TakeBatch(isFinal: true));
         }
-
-        await stages.ConfigureAwait(false); // iptal ya da hata burada yükselir
-        ct.ThrowIfCancellationRequested();
-        onBatch(progress.TakeBatch(isFinal: true));
+        catch
+        {
+            // Arayüz bildiriminde hata varsa da arka plan işçilerini bekle; önbellek erken kapatılmasın.
+            await stop.CancelAsync().ConfigureAwait(false);
+            try { await stages.ConfigureAwait(false); }
+            catch (Exception) { /* İlk hata korunur. */ }
+            throw;
+        }
+        finally
+        {
+            // Ölçüm / raporlama hatası fotoğraf analizini bozmasın.
+            try { measured?.Invoke(progress.Measure(extractWorkers, analyzeWorkers, ct.IsCancellationRequested)); }
+            catch (Exception ex) { log.Warn("Analysis telemetry failed.", ex); }
+        }
     }
 
     private async Task CheckCacheAsync(PhotoItem item, ChannelWriter<Work> next, ProgressTracker progress, CancellationToken ct)
@@ -166,7 +184,7 @@ public sealed class AnalysisPipeline(
         var photo = await photoCache.TryGetAsync(stamp, ct).ConfigureAwait(false);
         if (photo?.Error is { } error)
         {
-            progress.Add(new PhotoAnalysisResult(item, null, photo.Metadata, error)); // kalıcı hata: dosya değişene kadar denenmez
+            progress.Add(new PhotoAnalysisResult(item, null, photo.Metadata, error), cached: true); // kalıcı hata: dosya değişene kadar denenmez
             return;
         }
 
@@ -180,7 +198,7 @@ public sealed class AnalysisPipeline(
                 await photoCache.UpsertAsync(photo, ct).ConfigureAwait(false);
             }
 
-            progress.Add(new PhotoAnalysisResult(item, cached, photo.Metadata, null));
+            progress.Add(new PhotoAnalysisResult(item, cached, photo.Metadata, null), cached: true);
             return;
         }
 
@@ -295,9 +313,14 @@ public sealed class AnalysisPipeline(
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private int _completed;
         private int _failed;
+        private int _cacheHits;
 
-        public void Add(PhotoAnalysisResult result)
+        public AnalysisRunMetrics Measure(int extract, int analyze, bool cancelled) =>
+            new(total, _completed, _failed, _cacheHits, _clock.Elapsed.TotalMilliseconds, extract, analyze, cancelled);
+
+        public void Add(PhotoAnalysisResult result, bool cached = false)
         {
+            if (cached) Interlocked.Increment(ref _cacheHits);
             _pending.Enqueue(result);
             Interlocked.Increment(ref _completed);
             if (result.Error is not null)

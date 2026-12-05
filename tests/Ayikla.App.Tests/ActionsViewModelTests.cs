@@ -68,6 +68,26 @@ public class ActionsViewModelTests
     ];
 
     [Fact]
+    public async Task Confirmation_is_part_of_the_busy_window_and_cannot_be_opened_twice()
+    {
+        var service = new FakeActions();
+        var confirmation = new TaskCompletionSource<bool>();
+        var count = 0;
+        var actions = new ActionsViewModel(service, NullAppLog.Instance)
+        {
+            Confirm = _ => { count++; return confirmation.Task; },
+        };
+        var first = actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder);
+        Assert.True(actions.IsBusy);
+        Assert.False(await actions.ApplyAsync(TwoRejects, ActionMode.MoveToRejectFolder));
+        Assert.Equal(1, count);
+        confirmation.SetResult(false);
+        Assert.False(await first);
+        Assert.False(actions.IsBusy);
+        Assert.Empty(service.Applied);
+    }
+
+    [Fact]
     public async Task Declined_confirmation_touches_nothing()
     {
         var service = new FakeActions();

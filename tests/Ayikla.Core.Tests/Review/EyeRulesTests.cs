@@ -21,6 +21,38 @@ public class EyeRulesTests
         result.Verdicts.FirstOrDefault(v => v.Path == $"f{i:D5}.NEF")?.Findings.FirstOrDefault(f => f.Reason == CullReason.ClosedEyes);
 
     [Fact]
+    public void Nearby_faces_match_the_nearest_track_not_the_first_track()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.8, cx: 0.40), Face(0.3, cx: 0.48)),
+            Frame(1, 500, true, Face(0.3, cx: 0.47)) };
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
+    }
+
+    [Fact]
+    public void Ambiguous_position_does_not_borrow_another_person_open_eye_baseline()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.8, cx: 0.40), Face(0.3, cx: 0.48)),
+            Frame(1, 500, true, Face(0.3, cx: 0.44)) };
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
+    }
+
+    [Fact]
+    public void Different_clothing_prevents_comparing_people_who_exchange_positions()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.8) with { Appearance = PeopleTests.Bride }),
+            Frame(1, 500, true, Face(0.3) with { Appearance = PeopleTests.Groom }) };
+        Assert.Null(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 1));
+    }
+
+    [Fact]
+    public void Gradual_movement_tracks_the_latest_position()
+    {
+        var burst = new[] { Frame(0, 500, true, Face(0.8, cx: 0.3)),
+            Frame(1, 500, true, Face(0.8, cx: 0.38)), Frame(2, 500, true, Face(0.3, cx: 0.46)) };
+        Assert.NotNull(EyeFinding(_engine.Run(burst, Eyes(Sensitivity.Medium)), 2));
+    }
+
+    [Fact]
     public void Frame_with_much_lower_openness_than_its_burst_is_flagged()
     {
         // Kare 2 en keskin ama gözü kapalı: göz kapalı (olası) işaretlenir ve önerilmez.

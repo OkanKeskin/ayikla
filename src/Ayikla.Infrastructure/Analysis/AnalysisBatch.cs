@@ -13,11 +13,15 @@ public sealed record PhotoAnalysisResult(PhotoItem Item, PhotoAnalysis? Analysis
 public sealed record AnalysisBatch(IReadOnlyList<PhotoAnalysisResult> Results, AnalysisProgress Progress, bool IsFinal);
 
 /// <param name="ExtractParallelism">Önizleme çıkarma (G/Ç ağırlıklı) işçi sayısı.</param>
-/// <param name="AnalyzeParallelism">Analiz (CPU ağırlıklı) işçi sayısı; 0 → işlemci sayısı − 1.</param>
+/// <param name="AnalyzeParallelism">Analiz (CPU ağırlıklı) işçi sayısı; 0 → işlemci sayısı − 2, en az 1 / en çok 4.</param>
 /// <param name="ChannelCapacity">Aşamalar arası kanal kapasitesi: bellekte bekleyen önizleme sınırı.</param>
 /// <param name="BatchInterval">Toplu bildirim aralığı; null → 250 ms.</param>
 public sealed record AnalysisPipelineOptions(
     int ExtractParallelism = 4,
     int AnalyzeParallelism = 0,
     int ChannelCapacity = 16,
-    TimeSpan? BatchInterval = null);
+    TimeSpan? BatchInterval = null)
+{
+    /// <summary>Arayüz ve küçük resimler için işlemci payı bırak; tam çözme zaten dört yuva ile sınırlı.</summary>
+    public static int DefaultAnalyzeWorkers(int processors) => Math.Clamp(processors - 2, 1, 4);
+}

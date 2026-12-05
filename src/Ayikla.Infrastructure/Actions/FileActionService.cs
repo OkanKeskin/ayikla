@@ -1,5 +1,6 @@
 using Ayikla.Core.Localization;
 using System.Text;
+using System.Security.Cryptography;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
 using Ayikla.Core.Files;
@@ -46,15 +47,30 @@ public sealed class FileActionService(
             .OrderByDescending(j => j.StartedUtc)
             .FirstOrDefault();
 
+    public IReadOnlyList<ActionJournal> Interrupted() =>
+        journal.LoadAll().Where(j => j.InProgress && !j.Undone).OrderByDescending(j => j.StartedUtc).ToList();
+
+    private static string Fingerprint(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
     private ActionResult Apply(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
     {
-        var record = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [], false);
+        var record = new ActionJournal(Guid.NewGuid(), DateTime.UtcNow, mode, [], false, InProgress: true);
         var steps = new List<JournalStep>();
         var failures = new List<ActionFailure>();
         var processed = 0;
         var marked = 0;
         var lastSave = DateTime.MinValue;
         var savedSteps = 0;
+        var persisted = false;
+        void Persist()
+        {
+            journal.Save(record with { Steps = steps.ToArray() });
+            persisted = true;
+        }
 
         try
         {
@@ -80,11 +96,11 @@ public sealed class FileActionService(
                 try
                 {
                     // Yıldız / renk her modda XMP ile yazılır (Aşama 29): tutulan kare taşınmaz.
-                    error = request.Kind == ActionKind.Mark ? Tag(request, steps) : mode switch
+                    error = request.Kind == ActionKind.Mark ? Tag(request, steps, Persist) : mode switch
                     {
-                        ActionMode.MoveToRejectFolder => Move(request, steps),
-                        ActionMode.MoveToTrash => SendToTrash(request, steps),
-                        _ => Tag(request, steps),
+                        ActionMode.MoveToRejectFolder => Move(request, steps, Persist),
+                        ActionMode.MoveToTrash => SendToTrash(request, steps, Persist),
+                        _ => Tag(request, steps, Persist),
                     };
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -116,8 +132,16 @@ public sealed class FileActionService(
         }
         finally
         {
-            record = record with { Steps = steps };
-            if (steps.Count > 0)
+            for (var i = steps.Count - 1; i >= 0; i--)
+            {
+                if (!steps[i].Pending) continue;
+                var resolved = ResolvePending(steps[i]);
+                if (resolved.Error is not null) continue;
+                if (resolved.Step is null) steps.RemoveAt(i);
+                else steps[i] = resolved.Step;
+            }
+            record = record with { Steps = steps, InProgress = steps.Any(s => s.Pending) };
+            if (persisted || steps.Count > 0)
             {
                 journal.Save(record);
             }
@@ -128,12 +152,16 @@ public sealed class FileActionService(
     }
 
     /// <summary>Dosyaları (RAW + JPEG + XMP) "_Elenenler"e taşır. Çift bölünmez: bir dosya taşınamazsa taşınanlar geri döner.</summary>
-    private static string? Move(ActionRequest request, List<JournalStep> steps)
+    private static string? Move(ActionRequest request, List<JournalStep> steps, Action persist)
     {
         var files = FilesWithSidecar(request);
         var folder = Path.Combine(request.Item.DirectoryPath, AppConstants.RejectFolderName);
         var targets = FreeTargets(folder, files);
         var done = new List<(string From, string To)>();
+        var intents = files.Zip(targets, (from, to) =>
+            new JournalStep(JournalStepKind.Moved, from, to, null, null, DateTime.UtcNow, Pending: true, SourceSha256: Fingerprint(from))).ToList();
+        steps.AddRange(intents);
+        persist(); // Dosyaya dokunmadan önce kurtarma niyetini kalıcılaştır.
 
         try
         {
@@ -146,6 +174,7 @@ public sealed class FileActionService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            steps.RemoveAll(s => intents.Contains(s));
             var rollbackFailed = false;
             foreach (var (from, to) in Enumerable.Reverse(done))
             {
@@ -157,7 +186,7 @@ public sealed class FileActionService(
                 {
                     rollbackFailed = true;
                     // Yerine yeni dosya gelmiş / kilitlenmiş olabilir: daha sonra Geri al ile kurtarılabilsin.
-                    steps.Add(new JournalStep(JournalStepKind.Moved, from, to, null, null, DateTime.UtcNow));
+                    steps.Add(intents.Single(s => s.Source == from) with { Pending = false });
                 }
             }
 
@@ -166,15 +195,19 @@ public sealed class FileActionService(
                 : string.Empty);
         }
 
-        var now = DateTime.UtcNow;
-        steps.AddRange(done.Select(d => new JournalStep(JournalStepKind.Moved, d.From, d.To, null, null, now)));
+        steps.RemoveAll(s => intents.Contains(s));
+        steps.AddRange(intents.Select(s => s with { Pending = false }));
         return null;
     }
 
     /// <summary>Dosyaları (RAW + JPEG + XMP) çöpe gönderir. Çift bölünmez: biri gönderilemezse gönderilenler geri yüklenir.</summary>
-    private string? SendToTrash(ActionRequest request, List<JournalStep> steps)
+    private string? SendToTrash(ActionRequest request, List<JournalStep> steps, Action persist)
     {
         var receipts = new List<TrashReceipt>();
+        var intents = FilesWithSidecar(request).Select(file =>
+            new JournalStep(JournalStepKind.Trashed, file, null, null, null, DateTime.UtcNow, Pending: true, SourceSha256: Fingerprint(file))).ToList();
+        steps.AddRange(intents);
+        persist();
         try
         {
             foreach (var file in FilesWithSidecar(request))
@@ -184,6 +217,10 @@ public sealed class FileActionService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            steps.RemoveAll(s => intents.Contains(s));
+            // Kabuk dosyayı taşıdıktan sonra hata döndürebilir. Makbuzu olmayan niyetleri de
+            // koru; finally kaynak içeriğiyle gerçekten dokunulmayanları ayırır.
+            steps.AddRange(intents.Where(s => !receipts.Any(r => r.OriginalPath == s.Source)));
             var reversed = Enumerable.Reverse(receipts).ToList();
             IReadOnlyList<string?> restoreErrors;
             try
@@ -200,7 +237,8 @@ public sealed class FileActionService(
                 if (restoreErrors[k] is { } restoreError)
                 {
                     var receipt = reversed[k];
-                    steps.Add(new JournalStep(JournalStepKind.Trashed, receipt.OriginalPath, receipt.TrashLocation, null, null, receipt.TrashedAtUtc));
+                    steps.Add(intents.Single(s => s.Source == receipt.OriginalPath) with
+                    { Pending = false, Destination = receipt.TrashLocation, AtUtc = receipt.TrashedAtUtc });
                     log.Warn($"{reversed[k].OriginalPath}: çöpten geri yüklenemedi ({restoreError}); çöp kutusundan elle geri alınabilir.");
                 }
             }
@@ -210,11 +248,13 @@ public sealed class FileActionService(
                 : string.Empty);
         }
 
-        steps.AddRange(receipts.Select(r => new JournalStep(JournalStepKind.Trashed, r.OriginalPath, r.TrashLocation, null, null, r.TrashedAtUtc)));
+        steps.RemoveAll(s => intents.Contains(s));
+        steps.AddRange(receipts.Select(r => intents.Single(s => s.Source == r.OriginalPath) with
+        { Pending = false, Destination = r.TrashLocation, AtUtc = r.TrashedAtUtc }));
         return null;
     }
 
-    private string? Tag(ActionRequest request, List<JournalStep> steps)
+    private string? Tag(ActionRequest request, List<JournalStep> steps, Action persist)
     {
         var path = XmpSidecar.SidecarPath(request.Item);
         if (!OwnsSidecar(request.Item))
@@ -228,13 +268,21 @@ public sealed class FileActionService(
             {
                 var (previous, encoding) = ReadSidecar(path);
                 var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons);
+                var intent = new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow, Pending: true);
+                steps.Add(intent);
+                persist();
                 WriteAtomic(path, merged, encoding);
+                steps.Remove(intent);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
             }
             else
             {
                 var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons);
+                var intent = new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow, Pending: true);
+                steps.Add(intent);
+                persist();
                 WriteAtomic(path, created);
+                steps.Remove(intent);
                 steps.Add(new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow));
             }
 
@@ -264,12 +312,30 @@ public sealed class FileActionService(
         var restored = 0;
         var failures = new List<ActionFailure>();
         var remaining = new List<JournalStep>();
-        var steps = Enumerable.Reverse(toUndo.Steps).ToList();
+        var steps = new List<JournalStep>();
+        foreach (var original in Enumerable.Reverse(toUndo.Steps))
+        {
+            if (toUndo.UndoInProgress && original.Kind == JournalStepKind.Trashed && IsRestored(original))
+                continue;
+            var resolved = ResolvePending(original);
+            if (resolved.Error is { } error)
+            {
+                failures.Add(new ActionFailure(original.Source, error));
+                remaining.Add(original);
+            }
+            else if (resolved.Step is { } step)
+            {
+                steps.Add(step);
+            }
+        }
+        // Geri alma da kesilebilir: yeniden açılışta tamamlanan adımlar içerikle tanınır.
+        journal.Save(toUndo with { InProgress = true, UndoInProgress = true });
         var trashed = RestoreTrashed(steps);
         for (var i = 0; i < steps.Count; i++)
         {
             var step = steps[i];
-            var error = step.Kind == JournalStepKind.Trashed ? trashed[i] : UndoStep(step);
+            var error = step.Kind == JournalStepKind.Trashed ? trashed[i]
+                : toUndo.UndoInProgress && IsRestored(step) ? null : UndoStep(step);
             if (error is null)
             {
                 restored++;
@@ -285,10 +351,70 @@ public sealed class FileActionService(
         // Başarılı adımlar tekrar yürütülmez; geçici hatalı adımlar yeniden başlatma sonrasında da denenebilir.
         remaining.Reverse();
         journal.Save(remaining.Count == 0
-            ? toUndo with { Undone = true }
-            : toUndo with { Steps = remaining, Undone = false });
+            ? toUndo with { Undone = true, InProgress = false, UndoInProgress = false }
+            : toUndo with { Steps = remaining, Undone = false, UndoInProgress = false });
         log.Info($"İşlem {toUndo.Id:N} geri alındı: {restored} adım, {failures.Count} hata");
         return new UndoResult(restored, failures);
+    }
+
+    private static bool IsRestored(JournalStep step)
+    {
+        try
+        {
+            return step.Kind switch
+            {
+                JournalStepKind.Moved => !File.Exists(step.Destination) && File.Exists(step.Source)
+                    && step.SourceSha256 is not null && Fingerprint(step.Source) == step.SourceSha256,
+                JournalStepKind.Trashed => File.Exists(step.Source) && step.SourceSha256 is not null
+                    && Fingerprint(step.Source) == step.SourceSha256,
+                JournalStepKind.XmpUpdated => File.Exists(step.Source) && ReadSidecar(step.Source).Text == step.PreviousContent,
+                JournalStepKind.XmpCreated => !File.Exists(step.Source),
+                _ => false,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+
+    // Niyet yazıldıktan sonra süreç herhangi bir noktada kesilebilir. Belirsiz dosyalara dokunulmaz.
+    private static (JournalStep? Step, string? Error) ResolvePending(JournalStep step)
+    {
+        if (!step.Pending) return (step, null);
+        try
+        {
+            switch (step.Kind)
+            {
+                case JournalStepKind.Moved:
+                    if (step.SourceSha256 is not null && step.Destination is not null
+                        && File.Exists(step.Destination) && Fingerprint(step.Destination) == step.SourceSha256)
+                        return (step with { Pending = false }, null);
+                    if (File.Exists(step.Source) && step.SourceSha256 is not null && Fingerprint(step.Source) == step.SourceSha256)
+                        return (null, null);
+                    break;
+                case JournalStepKind.Trashed:
+                    if (File.Exists(step.Source) && step.SourceSha256 is not null && Fingerprint(step.Source) == step.SourceSha256)
+                        return (null, null);
+                    return (step with { Pending = false }, null);
+                case JournalStepKind.XmpCreated:
+                    if (!File.Exists(step.Source)) return (null, null);
+                    if (ReadSidecar(step.Source).Text == step.WrittenContent) return (step with { Pending = false }, null);
+                    break;
+                case JournalStepKind.XmpUpdated:
+                    if (!File.Exists(step.Source)) break;
+                    var text = ReadSidecar(step.Source).Text;
+                    if (text == step.PreviousContent) return (null, null);
+                    if (text == step.WrittenContent) return (step with { Pending = false }, null);
+                    break;
+            }
+            return (step, L.T("Yarım işlemin dosyası beklenen içerikle eşleşmiyor; dosyaya dokunulmadı.",
+                "The interrupted operation's file does not match the expected content; left untouched."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        {
+            return (step, ex.Message);
+        }
     }
 
     /// <summary>

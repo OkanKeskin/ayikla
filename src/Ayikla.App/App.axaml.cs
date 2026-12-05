@@ -34,13 +34,14 @@ public partial class App : Application
             Cv2.SetNumThreads(1);
 
             var paths = AppDataPaths.Resolve(Environment.GetEnvironmentVariable);
-            var log = new FileAppLog(paths.LogDirectory);
+            var log = new SessionDiagnostics(new FileAppLog(paths.LogDirectory));
 
             // Ten maskesi eşikleri analizi değiştirir: önbellek anahtarı ve analizör aynı seçeneklerle kurulur.
             var settings = new SettingsStore(paths.SettingsFile, log);
             // Aşama 26: yerel yüz / göz modelleri (Kural 1 istisnası); dosyalar yoksa kural tabanlı analiz. Model durumu önbellek
             // anahtarına girer: modelle ve modelsiz yapılan analizler karışmaz.
             var (models, modelProblem) = LocalFaceModels.Load(LocalFaceModels.DefaultDirectory);
+            log.LocalModels = models is not null;
             var stored = settings.Load();
             L.SetDefault(stored.Language); // Aşama 34: pencereler ve görünüm modelleri kurulmadan önce
             var face = stored.Face with { LocalModels = models is not null };
@@ -65,7 +66,7 @@ public partial class App : Application
                 log.Warn($"{modelProblem} Kural tabanlı yüz ve göz bulma kullanılıyor.");
             }
 
-            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face, models), cache, cache, store, log);
+            var analysis = new AnalysisPipeline(extractor, metadata, FrameAnalyzer.CreateDefault(face, models), cache, cache, store, log, measured: log.Record);
 
             var actions = new FileActionService(new OperationJournalStore(paths.JournalDirectory), TrashServiceFactory.Create(), new DriveInfoProvider(), log);
             var importer = new CardImportService(new FileDiscoveryService(), metadata, new FileCopier(), TrashServiceFactory.Create(), log);
@@ -74,6 +75,7 @@ public partial class App : Application
                 paths.ThumbnailDirectory, store, cache, TrashServiceFactory.Create(), log, TrashServiceFactory.CreateRoomCheck());
             var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings,
                 previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()), cacheMaintenance: maintenance);
+            viewModel.CreateDiagnosticReport = log.CreateReport;
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) =>
             {

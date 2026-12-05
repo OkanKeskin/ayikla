@@ -1,0 +1,73 @@
+Ayıkla — kararlılık ve ayıklama geliştirmeleri
+Dal: codex/stability-culling
+Başlangıç: 5446c02
+
+Davranış değişiklikleri
+
+Dosya işlemleri, dosyaya dokunmadan önce diske kalıcı niyet kaydı yazar.
+Taşıma / çöp işlemlerinde içerik SHA-256 ile tanınır; XMP'de önceki ve yazılacak
+metin korunur. Uygulama yeniden açıldığında yarım işlemler üst çubukta gösterilir.
+Kullanıcı onayıyla geri alınır. Beklenen içerikle eşleşmeyen dosyaya dokunulmaz;
+çakışmalar raporlanır. Geri alma sırasında kesinti de ele alınır. Eski günlükler
+okunmaya devam eder; bozuk veya eksik alanlı JSON uygulamanın açılmasını bozmaz.
+Kurtarma bitmeden yeni dosya işlemi başlatılmaz. Onay penceresi açıkken ikinci
+bir işlem açılamaz. Boş açılan klasör de kurtarma sonrasında yeniden taranır.
+
+Seri göz karşılaştırması yüzleri ilk uygun adayla değil, son konuma en yakın
+izle eşleştirir. İki aday hemen hemen eşitse seri kanıtı kullanılmaz. İki yüzde
+de kıyafet görünüyorsa belirgin görünüm farkı eşleşmeyi engeller. Önemli kişi
+eşleştirmesi de yakın iki aday arasında rastgele seçim yapmaz. Bunlar biyometrik
+kimlik tespiti değildir; kıyafet, saç, ten ve konumdan olası eşleşmedir.
+Göz uyarısı otomatik ret sayılmaz; mevcut kullanıcı onayı akışı korunur.
+
+Kişiye özgü göz tabanı hesaplanırken tekrar sıralanan ara listeler kaldırıldı.
+Varsayılan analiz işçisi sayısı işlemci sayısı eksi iki, en az bir / en çok dört.
+Arayüz ve küçük resimler için işlemci payı bırakır; açıkça verilen paralellik
+ayarı geçerliliğini korur. Bildirim tüketicisi hata verirse diğer işçiler
+iptal edilip beklenir; önbellek kapandıktan sonra arka planda yazmazlar.
+
+Ayarlar > Tanılama raporu, kaydetmeden önce JSON önizlemesi açar. Yalnız sürüm,
+ortam, model durumu, hata türü sayıları ve son 20 analizin toplu süre / adet /
+önbellek / işçi bilgileri bulunur. Fotoğraf, ad, dosya yolu, EXIF, hata mesajı
+ve ham günlük eklenmez. Kullanıcı bir yerel dosyaya kaydeder; gönderim yapılmaz.
+
+Doğrulama
+
+dotnet test Ayikla.sln -m:1
+dotnet test tests/Ayikla.Ui.Tests
+
+Gerçek Windows çöp kutusu testleri yalnız kendi geçici dosyalarını kullanır:
+$env:AYIKLA_RECYCLE_TESTS='1'
+dotnet test tests/Ayikla.Infrastructure.Tests --filter FullyQualifiedName~Actions
+
+Arayüz testleri Avalonia Headless üzerinde gerçek XAML pencereleri ve klavye /
+fare girdisi kullanır: işaretleme, iptal / onay, taşıma, geri alma, açılışta
+kurtarma ve tanılama önizlemesi. İşletim sistemi dosya seçicisi test edilmez.
+Görüntüler artifacts/ui; test sonuçları artifacts/stability-tests altındadır.
+
+Etiketli fotoğraf testi artifacts/quality/labeled.json yazar:
+dotnet test tests/Ayikla.Imaging.Tests --filter FullyQualifiedName~QualityScorecardTests
+./tests/compare-quality.ps1 -Before artifacts/quality/before.json -After artifacts/quality/labeled.json
+Önceki sürümün raporunu değişiklik öncesinde before.json olarak saklayın.
+Fotoğraf dosyaları git dışında kalır.
+
+Ölçülen sonuçlar ve sınırlar
+
+33 etiketli karede bulanıklık 5/5, karanlık 1/1, aşırı aydınlık 2/2,
+kapalı göz etiketi 3/3 yakalandı; 29/29 işaretli yüz bulundu. Önce / sonra
+karşılaştırması gerileme göstermedi. Mimik örneklerindeki üç ek göz uyarısı
+aynen kaldı: dosya adları her özellik için eksiksiz etiket değildir; bu sayı
+doğrulanmış yanlış pozitif oranı veya genel doğruluk yüzdesi sayılmamalıdır.
+Düğün çekimi ve kontrollü bozma testleri de çalıştırıldı.
+
+Bu makinede 5.000 kare / 10.000 yüz: ilk değerlendirme yaklaşık 3 saniye,
+hassasiyet değişikliği ortanca 49–56 ms. Bu değer analiz çözme veya dosya
+taşıma hızı değildir. SHA-256 doğrulaması büyük RAW taşıma işlemlerine ek
+okuma maliyeti getirir; tüm günlüğün yazılması da büyük toplu işlemlerde maliyetlidir.
+
+Wikimedia örnek kümesi indirmesi HTTP 429 ile tamamlanamadığından o kümeye
+bağlı 11 test çalıştırılamadı. Mevcut iki bozma testi (çok hafif bulanıklık /
+gürültü) zaten devre dışıydı; bu değişiklikte açılmadı. Diğer RAW örnekleri
+indirilip SHA-256 doğrulandı. Windows üzerinde doğrulandı; macOS çalıştırılmadı.
+Kurtarma testleri kesinti noktalarındaki günlük / dosya durumlarını oluşturur;
+gerçek elektrik kesintisi veya donanım arızası garantisi vermez.

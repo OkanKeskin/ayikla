@@ -40,7 +40,7 @@ public enum JournalStepKind
     XmpUpdated,
 }
 
-/// <summary>Günlükteki tek adım; yalnız başarıyla tamamlanan adımlar yazılır.</summary>
+/// <summary>Dosyaya dokunmadan önce yazılan niyet ve tamamlanan dosya adımı.</summary>
 /// <param name="Source">Moved / Trashed: özgün yol. Xmp*: sidecar yolu.</param>
 /// <param name="Destination">Moved: yeni yol. Trashed: çöp konumu (biliniyorsa).</param>
 /// <param name="PreviousContent">XmpUpdated: önceki içerik (geri almada yazılır).</param>
@@ -51,10 +51,12 @@ public sealed record JournalStep(
     string? Destination,
     string? PreviousContent,
     string? WrittenContent,
-    DateTime AtUtc);
+    DateTime AtUtc,
+    bool Pending = false,
+    string? SourceSha256 = null);
 
 /// <summary>Bir uygulama işleminin günlüğü (Bölüm 8.3); JSON olarak uygulama veri klasöründe saklanır.</summary>
-public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode, IReadOnlyList<JournalStep> Steps, bool Undone)
+public sealed record ActionJournal(Guid Id, DateTime StartedUtc, ActionMode Mode, IReadOnlyList<JournalStep> Steps, bool Undone, bool InProgress = false, bool UndoInProgress = false)
 {
     /// <summary>İşlemin yapıldığı klasör (ilk adımın özgün konumu); adımsız günlükte null.</summary>
     public string? Folder => Steps.Count == 0 ? null : Path.GetDirectoryName(Steps[0].Source);
@@ -97,6 +99,9 @@ public interface IFileActionService
     /// <summary>Geri alınmamış en son işlem (uygulama yeniden açıldıktan sonra da); yoksa null.</summary>
     /// <summary>Verilen klasörlerdeki en son geri alınabilir işlem; liste boşsa tüm klasörlerdeki.</summary>
     ActionJournal? LastUndoable(IReadOnlyList<string> folders);
+
+    /// <summary>Önceki oturumda tamamlanamayan, kullanıcı onayıyla kurtarılabilecek işlemler.</summary>
+    IReadOnlyList<ActionJournal> Interrupted() => [];
 }
 
 /// <summary>Çöpe gönderme alındısı; geri yüklemede kullanılır.</summary>

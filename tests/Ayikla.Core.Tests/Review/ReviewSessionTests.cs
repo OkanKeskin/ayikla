@@ -4,7 +4,7 @@ using Ayikla.Core.Review;
 
 namespace Ayikla.Core.Tests.Review;
 
-public class ReviewSessionTests
+public class ReviewSessionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly DateTime Start = new(2026, 6, 13, 14, 0, 0);
     private const double SharpScale = 1.4826 * 0.3;
@@ -253,6 +253,7 @@ public class ReviewSessionTests
         timings.Sort();
         Assert.True(timings[2] < 100, $"medyan {timings[2]:F1} ms (ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms)");
         // İlk değerlendirme arayüzde arka planda (ReviewViewModel.EvaluateInBackgroundAsync); kaba üst sınır, paralel test yükünde de.
+        output.WriteLine($"5000 frames / 10000 faces: initial {first.Elapsed.TotalMilliseconds:F0} ms; settings median {timings[2]:F1} ms");
         Assert.True(first.Elapsed.TotalMilliseconds < 5000, $"ilk değerlendirme {first.Elapsed.TotalMilliseconds:F0} ms");
     }
 }

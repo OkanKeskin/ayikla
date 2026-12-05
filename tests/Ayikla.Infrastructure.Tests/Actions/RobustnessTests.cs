@@ -96,7 +96,7 @@ public class RobustnessTests : ActionTestBase
         {
             if (path.EndsWith("IMG_0002.CR2", StringComparison.Ordinal))
             {
-                journaledSteps = new OperationJournalStore(JournalDirectory).LoadAll().SingleOrDefault()?.Steps.Count ?? 0;
+                journaledSteps = new OperationJournalStore(JournalDirectory).LoadAll().SingleOrDefault()?.Steps.Count(s => !s.Pending) ?? 0;
             }
         };
 

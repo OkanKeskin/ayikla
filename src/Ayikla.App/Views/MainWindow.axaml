@@ -15,7 +15,7 @@
 
   <!-- Klavye kısayolları (Bölüm 9.4) görünüm modelinde: MainWindowViewModel.HandleKey -->
 
-  <Grid RowDefinitions="48,*,28">
+  <Grid RowDefinitions="48,Auto,*,28">
 
     <!-- Üst çubuk: proje adı · içe aktar · analiz durumu · ayarlar -->
     <Border Grid.Row="0"
@@ -110,6 +110,7 @@
                     </StackPanel>
                     <views:SettingsPanel DataContext="{Binding Review}" />
                     <views:CachePanel DataContext="{Binding Cache}" />
+                    <Button Name="DiagnosticsButton" Content="{Binding DiagnosticsText}" Command="{Binding DiagnosticsCommand}" />
                   </StackPanel>
                 </ScrollViewer>
               </Flyout>
@@ -119,7 +120,13 @@
       </Grid>
     </Border>
 
-    <Panel Grid.Row="1">
+    <Border Grid.Row="1" IsVisible="{Binding Actions.HasRecovery}" Background="{StaticResource PanelBrush}" Padding="16,8">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="{Binding Actions.RecoveryText}" VerticalAlignment="Center" />
+        <Button Name="RecoverButton" Content="{Binding Actions.RecoverText}" Command="{Binding Actions.RecoverCommand}" />
+      </StackPanel>
+    </Border>
+    <Panel Grid.Row="2">
 
       <!-- Açılış ekranı (Aşama 15): iş akışı kartları ve sürükle-bırak alanı -->
       <StackPanel IsVisible="{Binding ShowStart}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
@@ -222,7 +229,7 @@
     </Panel>
 
     <!-- Durum çubuğu -->
-    <Border Grid.Row="2"
+    <Border Grid.Row="3"
             Background="{StaticResource PanelBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,1,0,0">

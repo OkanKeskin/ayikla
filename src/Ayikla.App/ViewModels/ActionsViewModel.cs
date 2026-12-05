@@ -33,6 +33,14 @@ public sealed partial class ActionsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
     private bool _isBlocked;
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RecoverCommand))]
+    private bool _hasRecovery;
+
+    public string RecoveryText => L.T("Önceki oturumda yarım kalan dosya işlemi bulundu.",
+        "An interrupted file operation was found from the previous session.");
+    public string RecoverText => L.T("Yarım işlemleri geri al", "Undo interrupted operations");
+
     private IReadOnlyList<string> _folders = [];
 
     /// <summary>Son işlemin sonucu ("143 fotoğraf _Elenenler klasörüne taşındı · 2 hata").</summary>
@@ -71,12 +79,13 @@ public sealed partial class ActionsViewModel : ObservableObject
     /// <returns>İşlem uygulandıysa true; kullanıcı vazgeçtiyse false.</returns>
     public async Task<bool> ApplyAsync(IReadOnlyList<ActionRequest> requests, ActionMode mode)
     {
-        if (IsBusy || IsBlocked || requests.Count == 0 || Confirm is null)
+        if (HasRecovery)
         {
+            Message = L.T("Yeni işlemden önce üstteki Yarım işlemleri geri al düğmesiyle kurtarmayı tamamlayın.",
+                "Before a new operation, finish recovery using Undo interrupted operations above.");
             return false;
         }
-
-        if (!await Confirm(ConfirmationText.Format(requests, mode)))
+        if (IsBusy || IsBlocked || IsImportOpen || requests.Count == 0 || Confirm is null)
         {
             return false;
         }
@@ -85,6 +94,7 @@ public sealed partial class ActionsViewModel : ObservableObject
         ActionResult result;
         try
         {
+            if (!await Confirm(ConfirmationText.Format(requests, mode))) return false;
             result = await _actions.ApplyAsync(requests, mode, CancellationToken.None);
         }
         catch (Exception ex)
@@ -126,6 +136,41 @@ public sealed partial class ActionsViewModel : ObservableObject
             ? Task.CompletedTask
             : Report(L.T($"{Message}. Aşağıdaki dosyalara dokunulmadı ya da geri alınamadı:", $"{Message}. The following files were not touched or could not be restored:"), failures.Select(f => $"{(f.Path.Length > 0 ? Path.GetFileName(f.Path) : L.T("İşlem", "Operation"))}: {f.Message}").ToList());
 
+    [RelayCommand(CanExecute = nameof(HasRecovery))]
+    private async Task RecoverAsync()
+    {
+        if (IsBusy || IsBlocked || IsImportOpen || Confirm is null) return;
+        IsBusy = true;
+        try
+        {
+            var pending = _actions.Interrupted();
+            if (!await Confirm(L.T($"{pending.Count} yarım işlem geri alınacak. Devam edilsin mi?",
+                $"Undo {pending.Count} interrupted operations?"))) return;
+            var failures = new List<ActionFailure>();
+            var count = 0;
+            foreach (var action in pending)
+            {
+                var result = await _actions.UndoAsync(action, CancellationToken.None);
+                failures.AddRange(result.Failures);
+                count += result.Restored;
+                Undone?.Invoke(action.Mode);
+            }
+            Message = L.T($"Kurtarma: {count} dosya geri alındı", $"Recovery: {count} files restored") + Errors(failures.Count);
+            await ReportFailuresAsync(failures);
+        }
+        catch (Exception ex)
+        {
+            Message = L.T($"Kurtarma tamamlanamadı: {ex.Message}", $"Recovery could not be completed: {ex.Message}");
+            _log.Warn(Message, ex);
+        }
+        finally
+        {
+            HasRecovery = _actions.Interrupted().Count > 0;
+            RefreshUndo();
+            IsBusy = false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanRunUndo))]
     private async Task UndoAsync()
     {
@@ -165,7 +210,11 @@ public sealed partial class ActionsViewModel : ObservableObject
 
     private bool CanRunUndo() => CanUndo && !IsBusy && !IsImportOpen && !IsBlocked;
 
-    private void RefreshUndo() => CanUndo = _actions.LastUndoable(_folders) is not null;
+    private void RefreshUndo()
+    {
+        CanUndo = _actions.LastUndoable(_folders) is not null;
+        HasRecovery = _actions.Interrupted().Count > 0;
+    }
 
     private static string Done(ActionMode mode) => mode switch
     {

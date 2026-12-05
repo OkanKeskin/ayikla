@@ -59,20 +59,32 @@ public static class PersonBaselines
 
                 // En yakın kişi (ilk eşleşen değil); karede kişi başına bir yüz: üniformalı / benzer giyinmiş kalabalık tek
                 // kişi sayılmasın. İki kişiye neredeyse eşit yakın yüz kimseye verilmez.
-                var candidates = people
-                    .Where(p => p[^1].Frame != frame)
-                    .Select(p => (Person: p, Distance: People.Distance(p[0].Face.Appearance!, look)))
-                    .Where(c => c.Distance < People.MatchDistance)
-                    .OrderBy(c => c.Distance)
-                    .Take(2)
-                    .ToList();
-                if (candidates.Count == 0)
+                // Sıralama / LINQ listeleri yerine tek geçiş: 5.000 karede binlerce geçici liste oluşmasın.
+                List<(int Frame, FaceMetrics Face)>? best = null;
+                var nearest = People.MatchDistance;
+                var runnerUp = double.PositiveInfinity;
+                foreach (var person in people)
+                {
+                    if (person[^1].Frame == frame) continue;
+                    var distance = People.Distance(person[0].Face.Appearance!, look);
+                    if (distance < nearest)
+                    {
+                        runnerUp = nearest < People.MatchDistance ? nearest : runnerUp;
+                        nearest = distance;
+                        best = person;
+                    }
+                    else if (distance < People.MatchDistance && distance < runnerUp)
+                    {
+                        runnerUp = distance;
+                    }
+                }
+                if (best is null)
                 {
                     people.Add([(frame, face)]);
                 }
-                else if (candidates.Count == 1 || candidates[1].Distance - candidates[0].Distance >= AmbiguityMargin)
+                else if (runnerUp - nearest >= AmbiguityMargin)
                 {
-                    candidates[0].Person.Add((frame, face));
+                    best.Add((frame, face));
                 }
             }
         }

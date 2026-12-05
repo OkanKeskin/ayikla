@@ -7,14 +7,17 @@ namespace Ayikla.Core.Review;
 public sealed record ImportantPerson(string Name, FaceAppearance Reference);
 
 /// <summary>
-/// Önemli kişi eşleme (Aşama 15). Eğitilmiş model ve yüz tanıma yoktur (Bölüm 2.1): kıyafet, saç ve ten renginin
+/// Önemli kişi eşleme (Aşama 15). Bu eşleşme yüz tanıma değildir: kıyafet, saç ve ten renginin
 /// histogram uzaklığıdır. Düğünde gelinlik / takım kişiyi çoğunlukla ayırır; benzer giyinmiş kişiler karışabilir, eşleşme
 /// "olası"dır.
 /// </summary>
 public static class People
 {
-    /// <summary>Bu uzaklığın altındaki iki imza aynı kişi sayılır (0 = aynı, 1 = tümüyle farklı).</summary>
+    /// <summary>Olası kişi eşleşmesi için uzaklık sınırı (0 = aynı görünüm, 1 = tümüyle farklı).</summary>
     public const double MatchDistance = 0.35;
+
+    /// <summary>İki seçili kişi neredeyse aynı uzaklıktaysa tahmin yerine eşleşme yok denir.</summary>
+    public const double AmbiguityMargin = 0.05;
 
     public const double ClothingWeight = 0.5;
 
@@ -75,14 +78,22 @@ public static class People
 
         ImportantPerson? best = null;
         var bestDistance = MatchDistance;
+        var runnerUp = double.PositiveInfinity;
         foreach (var person in people)
         {
             var distance = Distance(face, person.Reference);
             if (distance < bestDistance)
             {
+                runnerUp = bestDistance < MatchDistance ? bestDistance : runnerUp;
                 (best, bestDistance) = (person, distance);
             }
+            else if (distance < MatchDistance && distance < runnerUp)
+            {
+                runnerUp = distance;
+            }
         }
+
+        if (runnerUp - bestDistance < AmbiguityMargin) best = null;
 
         LastMatch.AddOrUpdate(face, new MatchMemo(people, best));
         return best;

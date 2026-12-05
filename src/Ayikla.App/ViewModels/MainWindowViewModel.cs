@@ -781,7 +781,9 @@ public partial class MainWindowViewModel : ObservableObject
 
             StatusText = DiscoverySummary.Format(result);
 
-            if (result.Items.Count > 0 || sameFolder)
+            // İlk açılan klasör yarım taşıma yüzünden boş olabilir. Onu da hatırla ki kurtarılan
+            // fotoğraflar geri alma sonrasında yeniden taranıp görünsün.
+            if (result.Items.Count > 0 || sameFolder || _loadedPaths.Count == 0)
             {
                 // Görünen liste ile yeniden tarama / geri alma hedefi birlikte değişir.
                 _loadedPaths = paths.ToArray();

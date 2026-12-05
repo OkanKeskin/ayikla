@@ -6,6 +6,14 @@ namespace Ayikla.Core.Tests.Review;
 /// <summary>Önemli kişi eşleme (Aşama 15): görünüm imzaları arasındaki uzaklık; eşleşme "olası"dır.</summary>
 public class PeopleTests
 {
+    [Fact]
+    public void Ambiguous_look_does_not_choose_a_person_by_list_order()
+    {
+        ImportantPerson[] people = [new("A", Bride), new("B", Bride with { })];
+        Assert.Null(People.Match(BrideElsewhere, people));
+        Assert.Null(People.Match(BrideElsewhere, people.Reverse().ToArray()));
+    }
+
     public static readonly FaceAppearance Bride = new([0.9f, 0.1f, 0f, 0f], [0f, 0.1f, 0.9f, 0f], [0.60f, 0.42f]);
     public static readonly FaceAppearance BrideElsewhere = new([0.85f, 0.15f, 0f, 0f], [0f, 0.15f, 0.85f, 0f], [0.61f, 0.42f]);
     public static readonly FaceAppearance Groom = new([0f, 0f, 0.1f, 0.9f], [0f, 0f, 0.95f, 0.05f], [0.58f, 0.43f]);

@@ -29,9 +29,9 @@ public sealed class AnalysisPipelineTests : CacheTestBase
         base.Dispose();
     }
 
-    private AnalysisPipeline Pipeline(AnalysisPipelineOptions? options = null) =>
+    private AnalysisPipeline Pipeline(AnalysisPipelineOptions? options = null, Action<AnalysisRunMetrics>? measured = null) =>
         new(_extractor, new FakeMetadataReader(), _analyzer, _cache, _cache, _store, NullAppLog.Instance,
-            options ?? new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(20)));
+            options ?? new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(20)), measured);
 
     private List<PhotoItem> Photos(int count)
     {
@@ -55,6 +55,55 @@ public sealed class AnalysisPipelineTests : CacheTestBase
         await pipeline.RunAsync(items, batches.Enqueue, ct);
         return [.. batches];
     }
+
+    [Fact]
+    public async Task Metrics_include_cached_errors_and_do_not_expose_file_names()
+    {
+        var items = Photos(5);
+        _extractor.FailFor.Add(items[0].PrimaryPath);
+        var metrics = new List<AnalysisRunMetrics>();
+        var pipeline = Pipeline(measured: metrics.Add);
+        await Run(pipeline, items);
+        await Run(pipeline, items);
+        Assert.Equal(2, metrics.Count);
+        Assert.Equal((5, 5, 1, 0), (metrics[0].Total, metrics[0].Completed, metrics[0].Failed, metrics[0].CacheHits));
+        Assert.Equal(5, metrics[1].CacheHits);
+        Assert.InRange(metrics[1].AnalyzeWorkers, 1, 4);
+        Assert.True(metrics[0].ElapsedMilliseconds > 0);
+        Assert.False(metrics[0].Cancelled);
+    }
+
+    [Fact]
+    public async Task Broken_metrics_consumer_does_not_break_analysis()
+    {
+        var batches = await Run(Pipeline(measured: _ => throw new IOException("report unavailable")), Photos(4));
+        Assert.Equal(4, batches.Sum(b => b.Results.Count));
+        Assert.True(batches[^1].IsFinal);
+    }
+
+    [Fact]
+    public async Task Broken_batch_consumer_stops_workers_before_run_returns()
+    {
+        _extractor.Delay = TimeSpan.FromMilliseconds(10);
+        var observed = new List<AnalysisRunMetrics>();
+        var pipeline = Pipeline(new AnalysisPipelineOptions(BatchInterval: TimeSpan.FromMilliseconds(10)), observed.Add);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            pipeline.RunAsync(Photos(200), _ => throw new InvalidOperationException("UI unavailable"), CancellationToken.None));
+        var calls = _extractor.Calls.Count;
+        await Task.Delay(100);
+        Assert.Equal(calls, _extractor.Calls.Count);
+        Assert.Single(observed);
+        Assert.True(calls < 200);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(4, 2)]
+    [InlineData(8, 4)]
+    [InlineData(64, 4)]
+    public void Default_workers_leave_room_for_UI_and_bound_large_decodes(int cores, int expected) =>
+        Assert.Equal(expected, AnalysisPipelineOptions.DefaultAnalyzeWorkers(cores));
 
     [Fact]
     public async Task Analyzes_every_item_once()
