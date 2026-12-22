@@ -68,7 +68,7 @@ public partial class MainWindow : Window
             vm.Actions.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Cache.Confirm = async text => await new ConfirmDialog(text).ShowDialog<bool?>(this) == true;
             vm.Import.PickTarget = PickTargetAsync;
-            vm.Actions.Report = (summary, lines) => new ReportDialog(L.T("İşlem sonucu", "Operation result"), summary, lines).ShowDialog(this);
+            vm.Actions.Report = (summary, lines) => new ReportDialog(L.T("İşlem sonucu", "Action result"), summary, lines).ShowDialog(this);
             vm.Import.Report = (summary, lines) => new ReportDialog(L.T("İçe aktarma sonucu", "Import result"), summary, lines).ShowDialog(this);
         }
     }

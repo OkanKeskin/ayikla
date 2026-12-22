@@ -30,7 +30,8 @@ public enum ActionKind
 /// <summary>Kullanıcının onayladığı bir fotoğraf; RAW + eşlik eden görüntü birlikte işlenir.</summary>
 /// <param name="Reasons">Eleme sebepleri (eşik motorundan); elle elenmişte boş.</param>
 /// <param name="Mark"><see cref="ActionKind.Mark"/> isteğinde yazılacak yıldız ve renk.</param>
-public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null);
+/// <param name="Recommended"><see cref="ActionKind.Mark"/> isteğinde kare XMP modunda önerilen karedir (Aşama 35).</param>
+public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null, bool Recommended = false);
 
 public enum JournalStepKind
 {

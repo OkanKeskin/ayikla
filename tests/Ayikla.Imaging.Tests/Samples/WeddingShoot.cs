@@ -35,7 +35,10 @@ public static class WeddingShoot
 
     public static string Directory { get; } = Path.Combine(SampleFiles.RepositoryRoot, "foto ayıklama uyulaması için fotoğraflar");
 
-    public static bool Available => Faces.Keys.All(f => File.Exists(Path.Combine(Directory, f)));
+    /// <summary>Kullanıcı seti uygulamada ayıklayınca kareler buraya taşınır; set yine tamdır.</summary>
+    private static string CulledDirectory => Path.Combine(Directory, "_Elenenler");
+
+    public static bool Available => Faces.Keys.All(f => File.Exists(Path.Combine(Directory, f)) || File.Exists(Path.Combine(CulledDirectory, f)));
 
     public static IReadOnlyDictionary<string, MarkedFace[]> Faces { get; } = new Dictionary<string, MarkedFace[]>(StringComparer.Ordinal)
     {
@@ -130,9 +133,10 @@ public static class WeddingShoot
 
     private static List<Analyzed> AnalyzeAll()
     {
-        var files = System.IO.Directory
-            .EnumerateFiles(Directory, "*.jpg", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
-            .Order(StringComparer.Ordinal)
+        var files = new[] { Directory, CulledDirectory }
+            .Where(System.IO.Directory.Exists)
+            .SelectMany(d => System.IO.Directory.EnumerateFiles(d, "*.jpg", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }))
+            .OrderBy(Path.GetFileName, StringComparer.Ordinal)
             .ToList();
         var extractor = new JpegFilePreviewExtractor();
         var reader = new MetadataReader();

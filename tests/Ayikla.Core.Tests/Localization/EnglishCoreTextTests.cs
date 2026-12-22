@@ -98,4 +98,15 @@ public class EnglishCoreTextTests
         Assert.Equal("642/1,200 analyzed · 38 photos/s · ~15 s left", progress);
         Assert.StartsWith("1 photo", summary);
     }
+
+    [Fact]
+    public void Sensitivity_suggestion_uses_lower_case_category_in_english()
+    {
+        using (L.Use(UiLanguage.English))
+        {
+            Assert.Contains("Lower eyes closed sensitivity to Low?", new SensitivitySuggestion(CullReason.ClosedEyes, Sensitivity.Medium, Sensitivity.Low, 7, 9).Text);
+        }
+
+        Assert.Contains("Göz kapalı hassasiyeti Düşük'e", new SensitivitySuggestion(CullReason.ClosedEyes, Sensitivity.Medium, Sensitivity.Low, 7, 9).Text);
+    }
 }

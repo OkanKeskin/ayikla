@@ -28,7 +28,8 @@ public static class XmpSidecar
 
     /// <param name="mark"><see cref="ActionKind.Mark"/> için yazılacak yıldız / renk (Aşama 29); boş olamaz.</param>
     /// <param name="reasons"><see cref="ActionKind.Reject"/> için eleme sebepleri (anahtar kelime olur).</param>
-    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null)
+    /// <param name="recommended"><see cref="ActionKind.Mark"/> için: kare önerilen karedir, "Önerilen" kelimesi de yazılır (Aşama 35).</param>
+    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false)
     {
         Check(kind, mark);
         var description = new XElement(
@@ -37,7 +38,7 @@ public static class XmpSidecar
             new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
         Apply(description, kind, mark);
         var rdf = new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", Rdf.NamespaceName), description);
-        ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: false);
+        ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: false, recommended);
 
         var document = new XDocument(
             new XElement(
@@ -49,7 +50,7 @@ public static class XmpSidecar
     }
 
     /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil; dosyaya dokunulmamalı.</exception>
-    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null)
+    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false)
     {
         Check(kind, mark);
         XDocument document;
@@ -98,7 +99,7 @@ public static class XmpSidecar
         }
 
         Apply(description, kind, mark);
-        ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: rejected);
+        ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: rejected, recommended);
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
     }
@@ -116,15 +117,15 @@ public static class XmpSidecar
     /// önceki "elendi" işaretini kaldırıyorsa eleme kelimelerini siler. Birden çok <c>dc:subject</c> tek listede toplanır;
     /// boşalan liste kaldırılır. Kullanıcının kelimeleri sırasıyla kalır.
     /// </summary>
-    private static void ApplyKeywords(XElement rdf, XElement description, ActionKind kind, IReadOnlyList<CullReason> reasons, bool clearsReject)
+    private static void ApplyKeywords(XElement rdf, XElement description, ActionKind kind, IReadOnlyList<CullReason> reasons, bool clearsReject, bool recommended)
     {
-        if (kind == ActionKind.Mark && !clearsReject)
+        if (kind == ActionKind.Mark && !clearsReject && !recommended)
         {
             return;
         }
 
         bool Stale(string keyword) =>
-            CullKeywords.IsOwn(keyword) && !(kind == ActionKind.Mark && CullKeywords.IsRecommended(keyword));
+            CullKeywords.IsOwn(keyword) && !(kind == ActionKind.Mark && !recommended && CullKeywords.IsRecommended(keyword));
 
         var descriptions = rdf.Elements(Rdf + "Description").ToList();
 
@@ -134,7 +135,11 @@ public static class XmpSidecar
         {
             if (node.Attribute(Dc + "subject") is { } attribute)
             {
-                loose.Add(attribute.Value);
+                if (attribute.Value.Trim() is { Length: > 0 } value)
+                {
+                    loose.Add(value);
+                }
+
                 attribute.Remove();
             }
         }
@@ -158,6 +163,11 @@ public static class XmpSidecar
 
         foreach (var other in subjects.Skip(1))
         {
+            if (!other.HasElements && other.Value.Trim() is { Length: > 0 } text)
+            {
+                loose.Add(text); // düz metin biçimi: kullanıcının kelimesi kaybolmasın
+            }
+
             var items = other.Descendants(Rdf + "li").ToList();
             items.Remove();
             list!.Add(items);
@@ -175,7 +185,8 @@ public static class XmpSidecar
                 hierarchy.Remove();
             }
         }
-        var added = loose.Where(k => !Stale(k)).Concat(CullKeywords.For(kind, reasons)).ToList();
+        var own = CullKeywords.For(kind == ActionKind.Mark && recommended ? ActionKind.Recommend : kind, reasons);
+        var added = loose.Where(k => !Stale(k)).Concat(own).ToList();
         if (added.Count > 0 && list is null)
         {
             if (description.GetPrefixOfNamespace(Dc) is null)

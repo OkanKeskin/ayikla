@@ -15,7 +15,7 @@ public class NoTrainedModelsTests
         ".param", ".ort", ".safetensors", ".mlmodel", ".h5", ".pkl", ".joblib", ".engine", ".trt", ".tnn", ".mnn",
     ];
 
-    private static readonly string[] ExcludedDirectories = ["bin", "obj", ".git", ".vs", ".superpowers", "samples", "exiftool"];
+    private static readonly string[] ExcludedDirectories = ["bin", "obj", ".git", ".vs", ".superpowers", "samples", "exiftool", "artifacts"];
 
     /// <summary>Makine öğrenmesi çatıları / model paketleri (Aşama 27, inceleme M5): hiçbir projede paket olarak yok.</summary>
     private static readonly string[] ForbiddenPackages =

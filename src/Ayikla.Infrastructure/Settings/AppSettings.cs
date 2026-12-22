@@ -20,7 +20,7 @@ public sealed record AppSettings(
     string? ImportTarget,
     FaceDetectionOptions Face,
     string? Workflow = null,
-    UiLanguage Language = UiLanguage.Turkish)
+    [property: JsonConverter(typeof(LenientLanguageConverter))] UiLanguage Language = UiLanguage.Turkish)
 {
     public const int CurrentVersion = 1;
 
@@ -65,6 +65,30 @@ public sealed record AppSettings(
             Face = face,
         };
     }
+}
+
+/// <summary>
+/// Tanınmayan dil (başka sürümün yazdığı "German", sayı 2, null) Türkçe sayılır; yoksa tek alan yüzünden bütün ayarlar
+/// varsayılana dönerdi (Aşama 35).
+/// </summary>
+public sealed class LenientLanguageConverter : JsonConverter<UiLanguage>
+{
+    public override bool HandleNull => true;
+
+    public override UiLanguage Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        UiLanguage language = default;
+        var known = reader.TokenType switch
+        {
+            JsonTokenType.String => Enum.TryParse(reader.GetString(), ignoreCase: true, out language),
+            JsonTokenType.Number => reader.TryGetInt32(out var number) && Enum.TryParse(number.ToString(System.Globalization.CultureInfo.InvariantCulture), out language),
+            _ => false,
+        };
+        reader.Skip(); // nesne / dizi de olsa sonraki alana geç
+        return known && Enum.IsDefined(language) ? language : UiLanguage.Turkish;
+    }
+
+    public override void Write(Utf8JsonWriter writer, UiLanguage value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }
 
 public interface ISettingsStore

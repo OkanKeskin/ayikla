@@ -335,7 +335,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             else if (!mark.IsEmpty)
             {
                 var label = mark.Label == ColorLabel.None && green ? ColorLabel.Green : mark.Label;
-                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark with { Label = label }));
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark with { Label = label }, Recommended: green));
             }
             else if (green)
             {

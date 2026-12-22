@@ -40,4 +40,11 @@ public class CullKeywordsTests
         Assert.True(CullKeywords.IsRecommended("Ayıkla: Önerilen"));
         Assert.False(CullKeywords.IsRecommended("Ayıkla: Elendi"));
     }
+
+    [Fact]
+    public void Every_reason_has_a_written_keyword()
+    {
+        // Yeni bir sebep eklenip kelimesi unutulursa dosyalara enum adı yazılırdı.
+        Assert.All(Enum.GetValues<CullReason>(), r => Assert.NotEqual(CullKeywords.Prefix + r, CullKeywords.For(ActionKind.Reject, [r])[1]));
+    }
 }
