@@ -24,7 +24,7 @@ public class PhotoMarkTests
         session.ToggleLabel("A.nef", ColorLabel.Blue); // yol büyük / küçük harf duyarsız
 
         Assert.Equal(new PhotoMark(4, ColorLabel.Blue), session.GetMark("a.NEF"));
-        Assert.Equal(1, session.MarkedCount);
+        Assert.Equal(1, session.PendingMarkCount);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class PhotoMarkTests
         session.SetRating("a.NEF", 0);
 
         Assert.Equal(PhotoMark.None, session.GetMark("a.NEF"));
-        Assert.Equal(0, session.MarkedCount);
+        Assert.Equal(0, session.PendingMarkCount);
     }
 
     [Fact]

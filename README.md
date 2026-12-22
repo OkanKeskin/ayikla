@@ -22,7 +22,7 @@ Ayıkla, fotoğraflarını **bilgisayarında analiz eder**, bulguları gerekçel
 | **Önemli kişilere odaklanma** | Örneğin gelin ve damadı seçerek göz kontrolünü bu kişilerin olası eşleşmeleriyle sınırlar. |
 | **Seri ve sahne gruplama** | Benzer kareleri karşılaştırır, seri içinden öneriler sunar; “Her andan en iyisi” görünümüyle sahneleri gözden geçirmeyi kolaylaştırır. |
 | **Ayrıntılı inceleme** | Büyük önizleme, %100 yakınlaştırma, histogram, odak haritası ve seri karşılaştırması sunar. |
-| **Yıldız, renk ve XMP** | Fotoğraflara yıldız ve renk etiketi verir; eleme nedenlerini XMP anahtar kelimelerine yazabilir. |
+| **Yıldız, renk ve XMP** | Fotoğraflara yıldız ve renk etiketi verir; yandaki `.xmp` dosyalarında yazılı olanları gösterir, yıldıza göre süzer; eleme nedenlerini XMP anahtar kelimelerine yazabilir. |
 | **Birden fazla kamera** | Kamera saat farklarını gruplama hesabında düzeltmeye yardımcı olur. |
 | **Eğik ufuk bilgisi** | Uygun karelerde ufuk eğimini inceleme notu olarak gösterir. |
 | **SD karttan içe aktarma** | Dosyaları bilgisayara kopyalar ve içerik doğrulaması yapar; kaynak karta yazmaz. |
@@ -98,6 +98,7 @@ Fotoğraf inceleme ekranında:
 | `P` / `X` / `U` | Tut / ele / kararı kaldır |
 | `0`–`5` | Yıldız puanı ver; `0` ile kaldır |
 | `6` / `7` / `8` / `9` | Kırmızı / sarı / yeşil / mavi renk etiketini değiştir |
+| `Shift` + `1`–`5` | En az o kadar yıldızlı kareleri göster; `Shift` + `0` ile kapat |
 | `C` | Seçili karenin serisini karşılaştır |
 | `Alt` + `1`–`9` | Filtre seç |
 | `Ctrl` + `Enter` | İşlem özetini aç |

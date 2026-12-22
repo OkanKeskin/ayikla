@@ -68,6 +68,24 @@ public sealed class WorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task Star_filter_buttons_filter_the_grid()
+    {
+        using var app = new Harness();
+        File.WriteAllBytes(Path.Combine(app.Shoot, "starred.JPG"), Harness.PhotoBytes);
+        File.WriteAllText(Path.Combine(app.Shoot, "starred.xmp"), XmpSidecar.Create(ActionKind.Mark, new PhotoMark(4, ColorLabel.Blue)));
+        await app.Open();
+        var stars = app.Window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("star")).ToList();
+        Assert.Equal(5, stars.Count);
+
+        Click(app.Window, stars[2]);
+
+        Assert.Equal("starred", Assert.Single(app.Main.Review.VisibleTiles).Item.BaseName);
+        Capture(app.Window, "star-filter");
+        Click(app.Window, stars[2]);
+        Assert.Equal(2, app.Main.Review.VisibleTiles.Count);
+    }
+
+    [AvaloniaFact]
     public async Task Diagnostics_command_opens_readonly_preview()
     {
         using var app = new Harness();
@@ -150,7 +168,7 @@ public sealed class WorkflowTests
             var drives = new Drives();
             Main = new MainWindowViewModel(new FileDiscoveryService(), new NoThumbnails(), new NoPipeline(),
                 new ThresholdEngine(), new FileActionService(journal, new NoTrash(), drives, NullAppLog.Instance),
-                new NoImport(), drives, NullAppLog.Instance);
+                new NoImport(), drives, NullAppLog.Instance, marks: new XmpMarkReader(NullAppLog.Instance));
             Window = new MainWindow { DataContext = Main, Width = 1100, Height = 760 };
         }
 

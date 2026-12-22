@@ -74,6 +74,9 @@ public sealed partial class ActionsViewModel : ObservableObject
     /// <summary>İşlem uygulandı (taşıma / çöp modunda klasör yeniden taranır).</summary>
     public event Action<ActionMode>? Applied;
 
+    /// <summary>Yıldız / rengi dosyaya yazılan istekler (Aşama 36); <see cref="Applied"/>'dan önce.</summary>
+    public event Action<IReadOnlyList<ActionRequest>>? MarksWritten;
+
     public event Action<ActionMode>? Undone;
 
     /// <returns>İşlem uygulandıysa true; kullanıcı vazgeçtiyse false.</returns>
@@ -125,6 +128,8 @@ public sealed partial class ActionsViewModel : ObservableObject
         Message = $"{string.Join(" · ", parts)}{Errors(result.Failures.Count)}";
         _log.Info(Message);
         RefreshUndo();
+        var failed = result.Failures.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        MarksWritten?.Invoke(requests.Where(r => r.Kind == ActionKind.Mark && !failed.Contains(r.Item.PrimaryPath)).ToList());
         Applied?.Invoke(mode);
         await ReportFailuresAsync(result.Failures);
         return true;

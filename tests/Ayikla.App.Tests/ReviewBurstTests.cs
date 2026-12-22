@@ -115,4 +115,25 @@ public class ReviewBurstTests
 
         Assert.Equal(ReviewDecision.None, closed.Decision);
     }
+
+    [Fact]
+    public void Recommended_green_does_not_replace_a_label_already_on_file()
+    {
+        // Aşama 36: Lightroom'da mavi verilmiş önerilen kare otomatik yeşile dönmez; işareti yazılınca bekleyen kalmaz.
+        var tiles = Tiles();
+        var review = Evaluated(tiles);
+        review.IsModeXmp = true;
+        var best = tiles.Single(t => t.Item.BaseName == "s0");
+        review.SetFileMarks(new Dictionary<string, PhotoMark> { [best.Item.PrimaryPath] = new(0, ColorLabel.Blue) });
+
+        Assert.Empty(review.BuildRequests());
+        Assert.False(review.ApplyCommand.CanExecute(null));
+
+        review.SetFileMarks(new Dictionary<string, PhotoMark>());
+        review.Reveal(best);
+        review.RateSelected(3);
+        review.MarksWritten(review.BuildRequests());
+        Assert.Equal(new PhotoMark(3, ColorLabel.Green), best.Mark);
+        Assert.Equal(Core.Actions.ActionKind.Recommend, Assert.Single(review.BuildRequests()).Kind);
+    }
 }

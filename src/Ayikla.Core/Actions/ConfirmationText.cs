@@ -29,17 +29,24 @@ public static class ConfirmationText
 
         var rejects = requests.Where(r => r.Kind == ActionKind.Reject).ToList();
         var recommended = requests.Count(r => r.Kind == ActionKind.Recommend);
-        var marked = requests.Count(r => r.Kind == ActionKind.Mark);
+        var marked = requests.Count(r => r.Kind == ActionKind.Mark && r.Mark is { IsEmpty: false });
+        var cleared = requests.Count(r => r.Kind == ActionKind.Mark && r.Mark is not { IsEmpty: false });
         var parts = Breakdown(rejects);
         var count = N(rejects.Count);
 
         if (mode == ActionMode.TagXmp)
         {
-            return XmpText(rejects.Count, parts, recommended, marked);
+            return XmpText(rejects.Count, parts, recommended, marked, cleared);
         }
 
         // Taşıma / çöp modunda yıldız ve renk yine XMP ile yazılır (Aşama 29); yalnız puan varsa dosyalar yerinde kalır.
-        var marks = marked > 0 ? L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label via XMP") : null;
+        var written = marked > 0 ? L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi XMP ile yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label via XMP") : null;
+        var marks = (written, cleared) switch
+        {
+            (_, 0) => written,
+            (null, _) => ClearedText(cleared),
+            _ => $"{written}; {ClearedText(cleared)}",
+        };
         if (rejects.Count == 0)
         {
             return L.T($"{Capitalize(marks ?? string.Empty)}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{Capitalize(marks ?? string.Empty)}. Files are not touched. Continue?");
@@ -51,7 +58,7 @@ public static class ConfirmationText
         return L.T($"{head}{(marks is null ? string.Empty : $"; {marks}")}. Devam edilsin mi?", $"{head}{(marks is null ? string.Empty : $"; {marks}")}. Continue?");
     }
 
-    private static string XmpText(int rejects, string parts, int recommended, int marked)
+    private static string XmpText(int rejects, string parts, int recommended, int marked, int cleared)
     {
         var sentences = new List<string>();
         if (rejects > 0)
@@ -69,9 +76,18 @@ public static class ConfirmationText
             sentences.Add(L.T($"{N(marked)} fotoğrafa yıldız / renk etiketi yazılacak", $"{N(marked)} {Photos(marked)} will get a star / color label"));
         }
 
+        if (cleared > 0)
+        {
+            sentences.Add(ClearedText(cleared));
+        }
+
         var joined = Capitalize(string.Join("; ", sentences));
         return L.T($"{joined}. Dosyalara dokunulmaz. Devam edilsin mi?", $"{joined}. Files are not touched. Continue?");
     }
+
+    /// <summary>Dosyada yazılı yıldız ve rengi tümüyle kaldırılan kareler (Aşama 36).</summary>
+    private static string ClearedText(int count) =>
+        L.T($"{N(count)} fotoğrafın yıldız / renk etiketi kaldırılacak", $"the star / color label of {N(count)} {Photos(count)} will be removed");
 
     private static string Capitalize(string text) =>
         text.Length == 0 ? text : $"{char.ToUpper(text[0], Turkish)}{text[1..]}";

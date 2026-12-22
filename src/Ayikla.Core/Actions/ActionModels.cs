@@ -31,7 +31,11 @@ public enum ActionKind
 /// <param name="Reasons">Eleme sebepleri (eşik motorundan); elle elenmişte boş.</param>
 /// <param name="Mark"><see cref="ActionKind.Mark"/> isteğinde yazılacak yıldız ve renk.</param>
 /// <param name="Recommended"><see cref="ActionKind.Mark"/> isteğinde kare XMP modunda önerilen karedir (Aşama 35).</param>
-public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null, bool Recommended = false);
+/// <param name="OnFile">
+/// <see cref="ActionKind.Mark"/> isteğinde dosyadan okunmuş işaret (Aşama 36): onda olup <paramref name="Mark"/>'ta olmayan
+/// yıldız / renk sidecar'dan silinir.
+/// </param>
+public sealed record ActionRequest(PhotoItem Item, ActionKind Kind, IReadOnlyList<CullReason> Reasons, PhotoMark? Mark = null, bool Recommended = false, PhotoMark? OnFile = null);
 
 public enum JournalStepKind
 {

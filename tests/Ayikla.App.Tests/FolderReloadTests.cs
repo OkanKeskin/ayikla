@@ -48,7 +48,7 @@ public sealed class FolderReloadTests : IDisposable
         var main = new MainWindowViewModel(discovery ?? new FileDiscoveryService(), new NoThumbnails(),
             new NoPipeline(), new ThresholdEngine(),
             new FileActionService(new OperationJournalStore(Path.Combine(_root, "journal")), trash, drives, log),
-            new CardImportService(new FileDiscoveryService(), new NoMetadata(), new FileCopier(), trash, log), drives, log);
+            new CardImportService(new FileDiscoveryService(), new NoMetadata(), new FileCopier(), trash, log), drives, log, marks: new XmpMarkReader(log));
         main.Actions.Confirm = _ => Task.FromResult(true);
         return main;
     }
@@ -109,5 +109,99 @@ public sealed class FolderReloadTests : IDisposable
         await main.LoadPathsAsync([shoot]);
         Assert.Single(main.Tiles);
         Assert.True(File.Exists(photo));
+    }
+
+    private static void Star(string photo, int rating, string? label = null) => File.WriteAllText(
+        Path.ChangeExtension(photo, ".xmp"), XmpSidecar.Create(ActionKind.Mark, new PhotoMark(rating, label is null ? ColorLabel.None : Enum.Parse<ColorLabel>(label))));
+
+    private static async Task Apply(MainWindowViewModel main)
+    {
+        await main.Review.ApplyHandler!();
+        await main.MarksTask;
+    }
+
+    [Fact]
+    public async Task Stars_in_the_sidecars_are_shown_and_only_changes_are_written()
+    {
+        var shoot = Folder("çekim");
+        Star(Photo(shoot, "a"), 4, "Blue");
+        Star(Photo(shoot, "b"), 2);
+        Photo(shoot, "c");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.IsModeXmp = true;
+        PhotoTileViewModel Tile(string name) => main.Tiles.Single(t => t.Item.BaseName == name);
+
+        Assert.Equal(new PhotoMark(4, ColorLabel.Blue), Tile("a").Mark);
+        Assert.False(main.Review.ApplyCommand.CanExecute(null)); // dosyada yazılı yıldız bekleyen işlem değildir
+
+        main.Review.Reveal(Tile("b"));
+        main.Review.RateSelected(0);
+        Assert.Equal(Tile("b").Item, Assert.Single(main.Review.BuildRequests()).Item);
+        await Apply(main);
+
+        Assert.Equal(PhotoMark.None, Tile("b").Mark);
+        Assert.DoesNotContain("Rating", File.ReadAllText(Path.Combine(shoot, "b.xmp")));
+        Assert.False(main.Review.ApplyCommand.CanExecute(null));
+
+        await main.Actions.UndoCommand.ExecuteAsync(null);
+        await main.MarksTask;
+        Assert.Equal(2, Tile("b").Mark.Rating); // geri alınca dosyadaki değer görünür
+    }
+
+    [Fact]
+    public async Task Star_filter_combines_with_the_selected_filter_and_reveal_clears_it()
+    {
+        var shoot = Folder("çekim");
+        foreach (var (name, rating) in new[] { ("a", 5), ("b", 3), ("c", 1) })
+        {
+            Star(Photo(shoot, name), rating);
+        }
+
+        Photo(shoot, "d");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        string Visible() => string.Concat(main.Review.VisibleTiles.Select(t => t.Item.BaseName));
+
+        Assert.True(main.HandleKey(Avalonia.Input.Key.D3, Avalonia.Input.KeyModifiers.Shift, false));
+        Assert.Equal("ab", Visible());
+        Assert.Equal([true, true, true, false, false], main.Review.StarFilters.Select(s => s.IsActive));
+
+        main.Review.Select(main.Review.VisibleTiles[1]);
+        main.Review.RateSelected(1); // yanlış tuş düzeltilebilsin: kare hemen kaybolmaz
+        Assert.Equal("ab", Visible());
+
+        main.Review.SelectedFilter = main.Review.Filters.Single(f => f.IsRecommendedFilter);
+        Assert.Equal("", Visible());
+        main.Review.SelectedFilter = main.Review.Filters[0];
+        Assert.Equal("a", Visible());
+
+        main.Review.Reveal(main.Tiles.Single(t => t.Item.BaseName == "d"));
+        Assert.Equal((0, "abcd"), (main.Review.MinRating, Visible()));
+
+        main.Review.SetMinRatingCommand.Execute(5);
+        main.Review.SetMinRatingCommand.Execute(5); // aynı yıldıza yeniden: kapanır
+        Assert.Equal("abcd", Visible());
+        main.Review.SetMinRatingCommand.Execute(5);
+        Assert.True(main.HandleKey(Avalonia.Input.Key.D0, Avalonia.Input.KeyModifiers.Shift, false));
+        Assert.Equal("abcd", Visible());
+    }
+
+    [Fact]
+    public async Task Change_that_could_not_be_written_stays_pending()
+    {
+        var shoot = Folder("çekim");
+        var a = Photo(shoot, "a");
+        File.WriteAllText(Path.ChangeExtension(a, ".xmp"), "<yarım");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.IsModeXmp = true;
+        main.Review.Reveal(main.Tiles[0]);
+        main.Review.RateSelected(5);
+
+        await Apply(main);
+
+        Assert.Equal(5, main.Tiles[0].Mark.Rating);
+        Assert.True(main.Review.ApplyCommand.CanExecute(null));
     }
 }

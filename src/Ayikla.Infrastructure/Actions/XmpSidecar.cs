@@ -1,4 +1,5 @@
 using Ayikla.Core.Localization;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using Ayikla.Core.Actions;
@@ -29,6 +30,7 @@ public static class XmpSidecar
     /// <param name="mark"><see cref="ActionKind.Mark"/> için yazılacak yıldız / renk (Aşama 29); boş olamaz.</param>
     /// <param name="reasons"><see cref="ActionKind.Reject"/> için eleme sebepleri (anahtar kelime olur).</param>
     /// <param name="recommended"><see cref="ActionKind.Mark"/> için: kare önerilen karedir, "Önerilen" kelimesi de yazılır (Aşama 35).</param>
+    /// <param name="onFile"><see cref="ActionKind.Mark"/> için dosyadan okunmuş işaret: kaldırılan yıldız / renk silinir (Aşama 36).</param>
     public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false)
     {
         Check(kind, mark);
@@ -50,9 +52,9 @@ public static class XmpSidecar
     }
 
     /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil; dosyaya dokunulmamalı.</exception>
-    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false)
+    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? onFile = null)
     {
-        Check(kind, mark);
+        Check(kind, mark, onFile);
         XDocument document;
         try
         {
@@ -76,8 +78,8 @@ public static class XmpSidecar
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
-            ActionKind.Mark => [.. (mark!.Rating > 0 || rejected ? [Xmp + "Rating"] : Array.Empty<XName>()),
-                .. (mark.Label != ColorLabel.None || rejectRed ? [Xmp + "Label"] : Array.Empty<XName>())],
+            ActionKind.Mark => [.. (mark!.Rating > 0 || rejected || onFile?.Rating > 0 ? [Xmp + "Rating"] : Array.Empty<XName>()),
+                .. (mark.Label != ColorLabel.None || rejectRed || onFile is { Label: not ColorLabel.None } ? [Xmp + "Label"] : Array.Empty<XName>())],
             _ => [Xmp + "Label", .. (rejected ? [Xmp + "Rating"] : Array.Empty<XName>())],
         };
         foreach (var node in rdf.Elements(Rdf + "Description"))
@@ -102,6 +104,75 @@ public static class XmpSidecar
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: rejected, recommended);
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
+    }
+
+    /// <summary>
+    /// Sidecar'daki yıldız ve renk (Aşama 36). −1 puan "elendi" işaretidir: yıldız sayılmaz, uygulamanın onunla yazdığı
+    /// kırmızı etiket de gösterilmez. Tanınmayan renk adı (özel etiket kümesi) yok sayılır.
+    /// </summary>
+    /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil.</exception>
+    public static PhotoMark ReadMark(string xmp)
+    {
+        XDocument document;
+        try
+        {
+            document = XDocument.Parse(xmp);
+        }
+        catch (XmlException ex)
+        {
+            throw new XmpFormatException(L.T($"XMP okunamadı: {ex.Message}", $"Could not read XMP: {ex.Message}"), ex);
+        }
+
+        if (document.Descendants(Rdf + "RDF").FirstOrDefault() is not { } rdf)
+        {
+            return PhotoMark.None;
+        }
+
+        var ratings = Values(rdf, Xmp + "Rating");
+        var rating = double.TryParse(ratings.FirstOrDefault(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            && value is >= 1 and <= 5 ? (int)value : 0;
+        var name = Values(rdf, Xmp + "Label").FirstOrDefault();
+        var label = Enum.GetValues<ColorLabel>().FirstOrDefault(l => string.Equals(l.ToString(), name, StringComparison.OrdinalIgnoreCase));
+        return new PhotoMark(rating, label == ColorLabel.Red && ratings.Contains("-1") ? ColorLabel.None : label);
+    }
+
+    /// <summary>
+    /// <c>ad.xmp</c> kimin? Lightroom onu aynı adlı RAW'a bağlar. Öğede (DNG dışı) RAW varsa sidecar onundur; RAW
+    /// yoksa yalnız klasörde aynı adlı başka fotoğraf dosyası yoksa (örn. <c>IMG_2.NEF</c> yanında ayrı öğe
+    /// <c>IMG_2.HEIC</c>) bu öğenindir. Böylece başka bir fotoğrafın düzenlemeleri taşınmaz ya da "elendi" etiketlenmez.
+    /// Aynı adlı ikinci bir RAW da varsa (iki gövde: <c>DSC_1.NEF</c> + <c>DSC_1.ARW</c>) kimin olduğu bilinemez: hiçbirinin
+    /// sayılmaz, yerinde kalır (Aşama 35). Diğeri taşınınca son kalanın olur.
+    /// </summary>
+    /// <param name="sameName">Klasördeki aynı adlı (uzantı hariç) dosyalar; öğeninkiler de olabilir.</param>
+    internal static bool Owns(PhotoItem item, IEnumerable<string> sameName)
+    {
+        static bool IsCameraRaw(string file) => SupportedFormats.IsRaw(file) && !file.EndsWith(".dng", StringComparison.OrdinalIgnoreCase);
+
+        var own = new HashSet<string>(item.Files, StringComparer.OrdinalIgnoreCase);
+        var others = sameName.Where(f => SupportedFormats.IsSupported(f) && !own.Contains(f));
+        return item.Files.Any(IsCameraRaw) ? !others.Any(IsCameraRaw) : !others.Any();
+    }
+
+    /// <summary>BOM'suz sidecar UTF-8 değilse okuma hata verir: U+FFFD ile yazılsa geri alma özgün baytları getiremezdi.</summary>
+    private static readonly UTF8Encoding StrictUtf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
+    /// Sidecar'ı kodlamasıyla okur (Aşama 18): yazarken aynı kodlama ve BOM kullanılır; UTF-16 sidecar UTF-8'e dönmez.
+    /// BOM yoksa UTF-8 (BOM'suz) kabul edilir.
+    /// </summary>
+    /// <exception cref="DecoderFallbackException">BOM'suz ve UTF-8 değil (ör. Latin-1).</exception>
+    internal static (string Text, Encoding Encoding) ReadFile(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        Encoding encoding = bytes switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            _ => StrictUtf8NoBom, // geçersiz bayt (Latin-1 sidecar) → DecoderFallbackException: dosyaya dokunulmaz
+        };
+        var preamble = encoding.GetPreamble().Length;
+        return (encoding.GetString(bytes, preamble, bytes.Length - preamble), encoding);
     }
 
     /// <summary>Alanın tüm Description'lardaki değerleri (öznitelik ya da öğe biçiminde).</summary>
@@ -206,9 +277,9 @@ public static class XmpSidecar
         }
     }
 
-    private static void Check(ActionKind kind, PhotoMark? mark)
+    private static void Check(ActionKind kind, PhotoMark? mark, PhotoMark? onFile = null)
     {
-        if (kind == ActionKind.Mark && (mark is null || mark.IsEmpty))
+        if (kind == ActionKind.Mark && (mark is null || (mark.IsEmpty && onFile is not { IsEmpty: false })))
         {
             throw new ArgumentException("Yıldız / renk isteğinde yazılacak değer yok.", nameof(mark));
         }

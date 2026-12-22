@@ -61,10 +61,36 @@ public sealed class ReviewSession
 
     private readonly Dictionary<string, PhotoMark> _marks = new(PathComparer);
 
-    /// <summary>Yıldızı ya da rengi olan kare sayısı (Aşama 29).</summary>
-    public int MarkedCount => _marks.Count;
+    /// <summary>Dosyalarda (sidecar) yazılı yıldız ve renkler (Aşama 36); <see cref="_marks"/> bunların üstündeki değişikliklerdir.</summary>
+    private Dictionary<string, PhotoMark> _fileMarks = new(PathComparer);
 
-    public PhotoMark GetMark(string path) => _marks.GetValueOrDefault(path) ?? PhotoMark.None;
+    /// <summary>Yıldızı ya da rengi dosyadakinden farklı, yani yazılmayı bekleyen kare sayısı (Aşama 29, 36).</summary>
+    public int PendingMarkCount => _marks.Count;
+
+    public bool HasPendingMark(string path) => _marks.ContainsKey(path);
+
+    /// <summary>Görünen işaret: kullanıcının değişikliği, yoksa dosyadaki.</summary>
+    public PhotoMark GetMark(string path) => _marks.GetValueOrDefault(path) ?? GetFileMark(path);
+
+    public PhotoMark GetFileMark(string path) => _fileMarks.GetValueOrDefault(path) ?? PhotoMark.None;
+
+    /// <summary>Dosyalardaki işaretler (yeniden) okundu: yazılmamış değişiklikler kalır, dosyadakiyle aynı olanlar düşer.</summary>
+    public void SetFileMarks(IReadOnlyDictionary<string, PhotoMark> marks)
+    {
+        ArgumentNullException.ThrowIfNull(marks);
+        _fileMarks = new Dictionary<string, PhotoMark>(marks, PathComparer);
+        foreach (var (path, mark) in _marks.ToList())
+        {
+            SetMark(path, mark);
+        }
+    }
+
+    /// <summary>İşaret dosyaya yazıldı: artık bekleyen değişiklik değildir.</summary>
+    public void MarkWritten(string path, PhotoMark mark)
+    {
+        _fileMarks[path] = mark;
+        _marks.Remove(path);
+    }
 
     /// <summary>0–5 yıldız; 0 puanı kaldırır (Lightroom kısayolu).</summary>
     public void SetRating(string path, int rating)
@@ -81,14 +107,16 @@ public sealed class ReviewSession
         SetMark(path, mark with { Label = mark.Label == label ? ColorLabel.None : label });
     }
 
-    /// <summary>Verilen yıldız / renk kümesi (aynı klasör yeniden yüklenince önceki oturumdan taşınır).</summary>
-    public IReadOnlyDictionary<string, PhotoMark> Marks => _marks;
+    /// <summary>Yazılmamış yıldız / renk değişiklikleri (aynı klasör yeniden yüklenince önceki oturumdan taşınır).</summary>
+    public IReadOnlyDictionary<string, PhotoMark> PendingMarks => _marks;
+
+    public IReadOnlyDictionary<string, PhotoMark> FileMarks => _fileMarks;
 
     public void SetMark(string path, PhotoMark mark)
     {
         ArgumentNullException.ThrowIfNull(mark);
         ArgumentNullException.ThrowIfNull(path);
-        if (mark.IsEmpty)
+        if (mark == GetFileMark(path))
         {
             _marks.Remove(path);
         }

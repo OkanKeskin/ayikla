@@ -25,8 +25,6 @@ public sealed class FileActionService(
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    /// <summary>BOM'suz sidecar UTF-8 değilse okuma hata verir: U+FFFD ile yazılsa geri alma özgün baytları getiremezdi.</summary>
-    private static readonly UTF8Encoding StrictUtf8NoBom = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private readonly TimeSpan _journalInterval = journalInterval ?? TimeSpan.FromMilliseconds(500);
 
     public Task<ActionResult> ApplyAsync(IReadOnlyList<ActionRequest> approved, ActionMode mode, CancellationToken ct)
@@ -267,14 +265,18 @@ public sealed class FileActionService(
         {
             if (File.Exists(path))
             {
-                var (previous, encoding) = ReadSidecar(path);
-                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons, request.Recommended);
+                var (previous, encoding) = XmpSidecar.ReadFile(path);
+                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons, request.Recommended, request.OnFile);
                 var intent = new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow, Pending: true);
                 steps.Add(intent);
                 persist();
                 WriteAtomic(path, merged, encoding);
                 steps.Remove(intent);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
+            }
+            else if (request is { Kind: ActionKind.Mark, Mark.IsEmpty: true })
+            {
+                return null; // kaldırılacak yıldız / renk zaten yok (sidecar silinmiş): boş dosya oluşturulmaz
             }
             else
             {
@@ -368,7 +370,7 @@ public sealed class FileActionService(
                     && step.SourceSha256 is not null && Fingerprint(step.Source) == step.SourceSha256,
                 JournalStepKind.Trashed => File.Exists(step.Source) && step.SourceSha256 is not null
                     && Fingerprint(step.Source) == step.SourceSha256,
-                JournalStepKind.XmpUpdated => File.Exists(step.Source) && ReadSidecar(step.Source).Text == step.PreviousContent,
+                JournalStepKind.XmpUpdated => File.Exists(step.Source) && XmpSidecar.ReadFile(step.Source).Text == step.PreviousContent,
                 JournalStepKind.XmpCreated => !File.Exists(step.Source),
                 _ => false,
             };
@@ -400,11 +402,11 @@ public sealed class FileActionService(
                     return (step with { Pending = false }, null);
                 case JournalStepKind.XmpCreated:
                     if (!File.Exists(step.Source)) return (null, null);
-                    if (ReadSidecar(step.Source).Text == step.WrittenContent) return (step with { Pending = false }, null);
+                    if (XmpSidecar.ReadFile(step.Source).Text == step.WrittenContent) return (step with { Pending = false }, null);
                     break;
                 case JournalStepKind.XmpUpdated:
                     if (!File.Exists(step.Source)) break;
-                    var text = ReadSidecar(step.Source).Text;
+                    var text = XmpSidecar.ReadFile(step.Source).Text;
                     if (text == step.PreviousContent) return (null, null);
                     if (text == step.WrittenContent) return (step with { Pending = false }, null);
                     break;
@@ -495,7 +497,7 @@ public sealed class FileActionService(
                         return L.T("XMP işlemden sonra değişmiş; üzerine yazılmadı.", "The XMP changed after the action; not overwritten.");
                     }
 
-                    var current = ReadSidecar(step.Source);
+                    var current = XmpSidecar.ReadFile(step.Source);
                     if (current.Text != step.WrittenContent)
                     {
                         return L.T("XMP işlemden sonra değişmiş; üzerine yazılmadı.", "The XMP changed after the action; not overwritten.");
@@ -563,22 +565,12 @@ public sealed class FileActionService(
         return files;
     }
 
-    /// <summary>
-    /// <c>ad.xmp</c> kimin? Lightroom onu aynı adlı RAW'a bağlar. Öğede (DNG dışı) RAW varsa sidecar onundur; RAW
-    /// yoksa yalnız klasörde aynı adlı başka fotoğraf dosyası yoksa (örn. <c>IMG_2.NEF</c> yanında ayrı öğe
-    /// <c>IMG_2.HEIC</c>) bu öğenindir. Böylece başka bir fotoğrafın düzenlemeleri taşınmaz ya da "elendi" etiketlenmez.
-    /// Aynı adlı ikinci bir RAW da varsa (iki gövde: <c>DSC_1.NEF</c> + <c>DSC_1.ARW</c>) kimin olduğu bilinemez: hiçbirinin
-    /// sayılmaz, yerinde kalır (Aşama 35). Diğeri taşınınca son kalanın olur.
-    /// </summary>
+    /// <summary>Kural <see cref="XmpSidecar.Owns"/>; klasöre o anda bakılır (işlem sürerken diğer dosya taşınmış olabilir).</summary>
     private static bool OwnsSidecar(PhotoItem item)
     {
-        static bool IsCameraRaw(string file) => SupportedFormats.IsRaw(file) && !file.EndsWith(".dng", StringComparison.OrdinalIgnoreCase);
-
-        var own = new HashSet<string>(item.Files, StringComparer.OrdinalIgnoreCase);
-        var others = Directory.EnumerateFiles(item.DirectoryPath, Path.GetFileNameWithoutExtension(item.PrimaryPath) + ".*")
-            .Where(f => SupportedFormats.IsSupported(f) && !own.Contains(f)
-                && string.Equals(Path.GetFileNameWithoutExtension(f), Path.GetFileNameWithoutExtension(item.PrimaryPath), StringComparison.OrdinalIgnoreCase));
-        return item.Files.Any(IsCameraRaw) ? !others.Any(IsCameraRaw) : !others.Any();
+        var name = Path.GetFileNameWithoutExtension(item.PrimaryPath);
+        return XmpSidecar.Owns(item, Directory.EnumerateFiles(item.DirectoryPath, name + ".*")
+            .Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>Hedef adlar; çakışmada tüm dosyalar aynı soneki alır (<c>ad_1.ext</c>), çift adları birlikte kalır.</summary>
@@ -596,24 +588,6 @@ public sealed class FileActionService(
                 return targets;
             }
         }
-    }
-
-    /// <summary>
-    /// Sidecar'ı kodlamasıyla okur (Aşama 18): yazarken aynı kodlama ve BOM kullanılır; UTF-16 sidecar UTF-8'e dönmez.
-    /// BOM yoksa UTF-8 (BOM'suz) kabul edilir.
-    /// </summary>
-    private static (string Text, Encoding Encoding) ReadSidecar(string path)
-    {
-        var bytes = File.ReadAllBytes(path);
-        Encoding encoding = bytes switch
-        {
-            [0xEF, 0xBB, 0xBF, ..] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
-            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
-            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
-            _ => StrictUtf8NoBom, // geçersiz bayt (Latin-1 sidecar) → DecoderFallbackException: dosyaya dokunulmaz
-        };
-        var preamble = encoding.GetPreamble().Length;
-        return (encoding.GetString(bytes, preamble, bytes.Length - preamble), encoding);
     }
 
     /// <summary>

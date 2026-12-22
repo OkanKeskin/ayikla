@@ -26,6 +26,8 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IFileDiscoveryService _discovery;
     private readonly IThumbnailService _thumbnails;
     private readonly AnalysisSession _analysis;
+    private readonly IMarkReader? _markReader;
+    private readonly IAppLog _log;
     private CancellationTokenSource? _scanCts;
     private Dictionary<string, PhotoTileViewModel> _tilesByPath = new(StringComparer.OrdinalIgnoreCase);
     private string _discoverySummary = string.Empty;
@@ -43,8 +45,11 @@ public partial class MainWindowViewModel : ObservableObject
         ISettingsStore? settings = null,
         TimeSpan? saveDelay = null,
         IPreviewLoader? previews = null,
-        ICacheMaintenance? cacheMaintenance = null)
+        ICacheMaintenance? cacheMaintenance = null,
+        IMarkReader? marks = null)
     {
+        _markReader = marks;
+        _log = log;
         _discovery = discovery;
         _thumbnails = thumbnails;
         _drives = drives;
@@ -137,6 +142,7 @@ public partial class MainWindowViewModel : ObservableObject
         // Uygula (Ctrl+Enter): özet onay → işlem. Taşıma / çöpte dosyalar klasörden çıktığı için klasör yeniden taranır;
         // analiz önbellekten gelir. Geri almada da aynı.
         Review.ApplyHandler = () => Actions.ApplyAsync(Review.BuildRequests(), Review.ActionMode);
+        Actions.MarksWritten += Review.MarksWritten;
         Actions.Applied += mode => AfterFileOperation(mode);
         Actions.Undone += mode => AfterFileOperation(mode);
         Review.Compare.PropertyChanged += (_, e) =>
@@ -353,6 +359,44 @@ public partial class MainWindowViewModel : ObservableObject
         if (mode != ActionMode.TagXmp && _loadedPaths.Count > 0)
         {
             _ = LoadPathsAsync(_loadedPaths);
+        }
+        else if (mode == ActionMode.TagXmp)
+        {
+            MarksTask = RefreshMarksAsync();
+        }
+    }
+
+    /// <summary>Son yıldız / renk okuması (Aşama 36; testler bekler).</summary>
+    public Task MarksTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>XMP modunda klasör yeniden taranmaz: uygulama / geri alma sonrası dosyalardaki işaretler yeniden okunur.</summary>
+    private async Task RefreshMarksAsync()
+    {
+        var tiles = Tiles;
+        if (_markReader is not null
+            && await ReadMarksAsync(tiles.Select(t => t.Item).ToList(), CancellationToken.None) is { } marks
+            && ReferenceEquals(tiles, Tiles))
+        {
+            Review.SetFileMarks(marks);
+        }
+    }
+
+    /// <summary>Dosyalardaki yıldız ve renkler; okuyucu yoksa ya da beklenmeyen hatada null (klasör yine açılır).</summary>
+    private async Task<IReadOnlyDictionary<string, PhotoMark>?> ReadMarksAsync(IReadOnlyList<PhotoItem> items, CancellationToken ct)
+    {
+        if (_markReader is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await Task.Run(() => _markReader.Read(items, ct), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Warn("Dosyalardaki yıldız ve renkler okunamadı.", ex);
+            return null;
         }
     }
 
@@ -641,6 +685,11 @@ public partial class MainWindowViewModel : ObservableObject
                 Review.SelectFilterAt(key - Key.NumPad1);
                 return true;
 
+            // Shift+1–5: en az N yıldız, Shift+0: yıldız filtresi kapalı (Aşama 36).
+            case KeyModifiers.Shift when !Review.Compare.IsOpen && key is >= Key.D0 and <= Key.D5:
+                Review.MinRating = key - Key.D0;
+                return true;
+
             case KeyModifiers.None:
                 break;
 
@@ -779,6 +828,12 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
+            var fileMarks = await ReadMarksAsync(result.Items, cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
             StatusText = DiscoverySummary.Format(result);
 
             // İlk açılan klasör yarım taşıma yüzünden boş olabilir. Onu da hatırla ki kurtarılan
@@ -801,7 +856,7 @@ public partial class MainWindowViewModel : ObservableObject
                     _peopleOffered = false;
                 }
 
-                Review.Load(Tiles, sameFolder: sameFolder);
+                Review.Load(Tiles, sameFolder: sameFolder, fileMarks);
                 foreach (var tile in previous)
                 {
                     tile.ReleaseAll(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
