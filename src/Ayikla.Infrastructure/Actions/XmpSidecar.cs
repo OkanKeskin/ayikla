@@ -33,16 +33,19 @@ public static class XmpSidecar
     /// <param name="onFile"><see cref="ActionKind.Mark"/> için dosyadan okunmuş işaret: kaldırılan yıldız / renk silinir (Aşama 36).</param>
     /// <param name="embedded">JPEG'in içindeki işaret: kaldırılan alan onda yazılıysa silinmez, açıkça 0 / boş yazılır (Aşama 37).</param>
     /// <param name="embedded">JPEG'in içindeki işaret (Aşama 37): yalnız ondan farklı alan yazılır, kaldırılan açıkça 0 / boş olur.</param>
-    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? embedded = null)
+    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? onFile = null, PhotoMark? embedded = null)
     {
-        Check(kind, mark, embedded);
-        var photo = embedded ?? PhotoMark.None;
+        if (!recommended)
+        {
+            Check(kind, mark, onFile ?? embedded);
+        }
+
+        var (rating, label) = NewFields(mark, onFile, embedded);
         var description = new XElement(
             Rdf + "Description",
             new XAttribute(Rdf + "about", string.Empty),
             new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
-        Apply(description, kind, mark?.Rating != photo.Rating ? mark?.Rating : null, mark?.Label != photo.Label ? mark?.Label : null,
-            TakesAutomaticGreen(kind, mark, recommended));
+        Apply(description, kind, rating, label, TakesAutomaticGreen(kind, mark, recommended, embedded));
         var rdf = new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", Rdf.NamespaceName), description);
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: false, recommended);
 
@@ -86,7 +89,7 @@ public static class XmpSidecar
         // Otomatik yeşil yalnız boş etikete yazılır: başka renk ya da tanınmayan ad (özel etiket kümesi) korunur.
         var labels = Values(rdf, Xmp + "Label").Where(l => l.Length > 0).ToList();
         var free = rejectRed || labels.All(l => l == "Green") || (labelChanged && mark!.Label == ColorLabel.None);
-        var green = free && TakesAutomaticGreen(kind, mark, recommended);
+        var green = free && TakesAutomaticGreen(kind, mark, recommended, embedded);
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
@@ -314,8 +317,22 @@ public static class XmpSidecar
     }
 
     /// <summary>Önerilen kare yeşil etiket alır; yıldız isteğinde kullanıcı renk vermediyse.</summary>
-    private static bool TakesAutomaticGreen(ActionKind kind, PhotoMark? mark, bool recommended) =>
-        kind == ActionKind.Recommend || (kind == ActionKind.Mark && recommended && mark!.Label == ColorLabel.None);
+    private static bool TakesAutomaticGreen(ActionKind kind, PhotoMark? mark, bool recommended, PhotoMark? embedded) =>
+        (kind == ActionKind.Recommend || (kind == ActionKind.Mark && recommended && mark!.Label == ColorLabel.None))
+        && (embedded is null || embedded.Label is ColorLabel.None or ColorLabel.Green); // fotoğrafın içindeki renk gizlenmez (Aşama 37)
+
+    /// <summary>
+    /// Yeni sidecar'a yazılacak alanlar: kullanıcının değiştirdikleri (<paramref name="onFile"/>'dan farklı) ve fotoğrafın içinde
+    /// zaten yazılı olmayanlar (Aşama 37). Yazılmayacak alan null.
+    /// </summary>
+    internal static (int? Rating, ColorLabel? Label) NewFields(PhotoMark? mark, PhotoMark? onFile, PhotoMark? embedded)
+    {
+        var known = onFile ?? PhotoMark.None;
+        var photo = embedded ?? PhotoMark.None;
+        return mark is null ? default : (
+            mark.Rating != known.Rating && mark.Rating != photo.Rating ? mark.Rating : null,
+            mark.Label != known.Label && mark.Label != photo.Label ? mark.Label : null);
+    }
 
     /// <param name="rating">Yazılacak puan (0: açıkça puansız); null ise yazılmaz.</param>
     /// <param name="label">Yazılacak renk (<see cref="ColorLabel.None"/>: açıkça boş); null ise yazılmaz.</param>

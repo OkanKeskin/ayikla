@@ -20,3 +20,16 @@ buraya yazar. Bunlar da ızgarada görünsün ve süzülebilsin.
 
 - Ayıkla'da değiştirilen alan sidecar'dadır ve önceliklidir: aynı alan sonra Lightroom'da değişirse burada eski değer görünür.
 - HEIC / PNG / DNG içindeki puan okunmaz. Lightroom JPEG için sidecar okumaz (ayarlarda yazılı).
+
+## İnceleme
+
+Bağımsız inceleme 4 bulgu verdi, hepsi önce kırmızı testle düzeltildi:
+- Arka plan okuması bitmeden verilen yıldız, JPEG'in içindeki rengi (ve tersi) silme sayıyordu → değişiklikler alan alan taşınır.
+- Yeni sidecar'a dokunulmayan eski alan yazılabiliyordu → yalnız kullanıcının değiştirdiği alan yazılır.
+- Otomatik yeşil, henüz okunmamış JPEG rengini gizleyebiliyordu → yazarken fotoğrafın içine bakılır.
+- Sidecar'ı silinmiş önerilen karede yıldız kaldırmak "beklenmeyen hata" veriyordu.
+
+Lightroom'un kendi kaydettiği JPEG ile denenmedi (yerel setlerde yıldızlı JPEG yok); ExifTool ile yıldız yazılmış gerçek
+fotoğraf kopyalarında doğrulandı.
+
+Açık konu: `ÇOK KARANLIK NET3` (karanlık ama net) Yüksek hassasiyette ayrıca "bulanık" işaretleniyor.

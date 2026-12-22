@@ -120,4 +120,51 @@ public class EmbeddedMarkTests : ActionTestBase
         Assert.Empty(result.Failures);
         Assert.False(File.Exists(In("b.xmp"))); // fotoğrafta zaten yazılı
     }
+
+    [Fact]
+    public async Task Untouched_field_is_not_written_when_the_photo_changed_or_was_not_read_yet()
+    {
+        var item = Photo("a"); // Lightroom'da 4 / mavi olmuş
+        async Task<PhotoMark> Apply(PhotoMark mark, PhotoMark? onFile)
+        {
+            var result = await Service().ApplyAsync([new ActionRequest(item, ActionKind.Mark, [], mark, OnFile: onFile)], ActionMode.TagXmp, None);
+            Assert.Empty(result.Failures);
+            var shown = Read(item);
+            await Service().UndoAsync(result.Journal, None);
+            return shown;
+        }
+
+        Assert.Equal(new PhotoMark(4, ColorLabel.Red), await Apply(new PhotoMark(2, ColorLabel.Red), new PhotoMark(2, ColorLabel.None)));
+        Assert.Equal(new PhotoMark(4, ColorLabel.Red), await Apply(new PhotoMark(0, ColorLabel.Red), null));
+        Assert.Equal(new PhotoMark(3, ColorLabel.Blue), await Apply(new PhotoMark(3, ColorLabel.None), null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Automatic_green_does_not_hide_the_label_inside_the_photo(bool withSidecar)
+    {
+        var item = Photo("a");
+        if (withSidecar)
+        {
+            File.WriteAllText(In("a.xmp"), Packet("xmp:Rating=\"4\"").TrimEnd('\0'));
+        }
+
+        await Service().ApplyAsync([Recommend(item)], ActionMode.TagXmp, None);
+
+        Assert.Equal(FourBlue, Read(item));
+        Assert.Contains("Ayıkla: Önerilen", File.ReadAllText(In("a.xmp")));
+    }
+
+    [Fact]
+    public async Task Clearing_a_recommended_frame_whose_sidecar_is_gone_is_not_an_error()
+    {
+        Write("a.NEF");
+        var request = new ActionRequest(new PhotoItem(In("a.NEF"), null), ActionKind.Mark, [], PhotoMark.None, Recommended: true, OnFile: new PhotoMark(4, ColorLabel.None));
+
+        var result = await Service().ApplyAsync([request], ActionMode.TagXmp, None);
+
+        Assert.Empty(result.Failures);
+        Assert.Contains("xmp:Label=\"Green\"", File.ReadAllText(In("a.xmp")));
+    }
 }

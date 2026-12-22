@@ -265,7 +265,7 @@ public sealed class FileActionService(
         try
         {
             // Fotoğrafın içindeki yıldız / renk (Aşama 37): kaldırılan alan sidecar'a açıkça yazılmalı, yoksa geri görünür.
-            var embedded = request.Kind == ActionKind.Mark ? XmpMarkReader.Embedded(request.Item) : PhotoMark.None;
+            var embedded = request.Kind == ActionKind.Reject ? PhotoMark.None : XmpMarkReader.Embedded(request.Item);
             if (File.Exists(path))
             {
                 var (previous, encoding) = XmpSidecar.ReadFile(path);
@@ -277,13 +277,13 @@ public sealed class FileActionService(
                 steps.Remove(intent);
                 steps.Add(new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow));
             }
-            else if (request is { Kind: ActionKind.Mark, Recommended: false } && request.Mark == embedded)
+            else if (request is { Kind: ActionKind.Mark, Recommended: false } && XmpSidecar.NewFields(request.Mark, request.OnFile, embedded) == default)
             {
                 return null; // yazılacak fark yok (sidecar silinmiş ya da fotoğrafta zaten yazılı): dosya oluşturulmaz
             }
             else
             {
-                var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons, request.Recommended, embedded);
+                var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons, request.Recommended, request.OnFile, embedded);
                 var intent = new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow, Pending: true);
                 steps.Add(intent);
                 persist();

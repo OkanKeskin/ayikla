@@ -509,7 +509,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool sameFolder = false, IReadOnlyDictionary<string, PhotoMark>? fileMarks = null)
     {
         var marks = sameFolder ? _session.PendingMarks.ToList() : [];
-        fileMarks ??= sameFolder ? _session.FileMarks : null;
+        var previousFileMarks = sameFolder ? _session.FileMarks : null;
         if (!sameFolder)
         {
             _clockOffsets.Clear();
@@ -526,14 +526,19 @@ public sealed partial class ReviewViewModel : ObservableObject
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         Compare.Close();
         _session = NewSession();
-        if (fileMarks is not null)
+        if (previousFileMarks is not null)
         {
-            _session.SetFileMarks(fileMarks);
+            _session.SetFileMarks(previousFileMarks); // değişiklikler verildikleri değere göre taşınır
         }
 
         foreach (var (path, mark) in marks.Where(m => _tilesByPath.ContainsKey(m.Key)))
         {
             _session.SetMark(path, mark);
+        }
+
+        if (fileMarks is not null)
+        {
+            _session.SetFileMarks(fileMarks);
         }
 
         _dismissedSuggestions.Clear();
