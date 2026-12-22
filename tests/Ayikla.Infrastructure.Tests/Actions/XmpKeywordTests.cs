@@ -188,4 +188,27 @@ public class XmpKeywordTests : ActionTestBase
         await service.UndoAsync(result.Journal, None);
         Assert.Equal(before, await File.ReadAllBytesAsync(sidecar));
     }
+
+    [Fact]
+    public void Starred_recommended_frame_keeps_the_recommended_keyword()
+    {
+        // Aşama 35: önerilen kareye yıldız verilince yeşil etiket yazılıyor ama "Önerilen" kelimesi yazılmıyordu.
+        var mark = new PhotoMark(5, ColorLabel.Green);
+
+        Assert.Equal(["Ayıkla: Önerilen"], Keywords(XmpSidecar.Create(ActionKind.Mark, mark, recommended: true)));
+        var merged = XmpSidecar.Merge(WithKeywords, ActionKind.Mark, mark, recommended: true);
+        Assert.Equal(["düğün", "R&D <özel>", "Ayıkla: Önerilen"], Keywords(merged));
+        Assert.Equal(Keywords(merged), Keywords(XmpSidecar.Merge(merged, ActionKind.Mark, mark, recommended: true)));
+    }
+
+    [Fact]
+    public void Attribute_form_keyword_is_trimmed()
+    {
+        const string attribute = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:subject=" Ayıkla: Elendi " /></rdf:RDF></x:xmpmeta>
+            """;
+
+        Assert.Equal(["Ayıkla: Elendi", "Ayıkla: Bulanık"], Keywords(XmpSidecar.Merge(attribute, ActionKind.Reject, reasons: [CullReason.Blurry])));
+    }
 }

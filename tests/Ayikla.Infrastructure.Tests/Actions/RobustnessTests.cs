@@ -126,4 +126,48 @@ public class RobustnessTests : ActionTestBase
         Assert.Equal(["IMG_0001.CR2", "IMG_0001.xmp"], Directory.GetFiles(Shoot).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(original, File.ReadAllText(In("IMG_0001.xmp")));
     }
+
+    [Theory]
+    [InlineData(ActionMode.MoveToRejectFolder)]
+    [InlineData(ActionMode.MoveToTrash)]
+    public async Task Sidecar_shared_by_two_raws_stays_with_the_kept_photo(ActionMode mode)
+    {
+        // Aşama 35: iki gövde aynı adı üretmiş (DSC_0001.NEF + DSC_0001.ARW). Elenen ARW, tutulan NEF'in yıldız ve
+        // geliştirme ayarlarını yanında götürüyordu.
+        Write("DSC_0001.NEF");
+        Write("DSC_0001.ARW");
+        File.WriteAllText(In("DSC_0001.xmp"), "<x/>");
+
+        var result = await Service().ApplyAsync([Reject(new PhotoItem(In("DSC_0001.ARW"), null))], mode, None);
+
+        Assert.Empty(result.Failures);
+        Assert.False(File.Exists(In("DSC_0001.ARW")));
+        Assert.True(File.Exists(In("DSC_0001.xmp")));
+    }
+
+    [Fact]
+    public async Task Sidecar_shared_by_two_raws_follows_the_last_one()
+    {
+        Write("DSC_0001.NEF");
+        Write("DSC_0001.ARW");
+        File.WriteAllText(In("DSC_0001.xmp"), "<x/>");
+
+        await Service().ApplyAsync(
+            [Reject(new PhotoItem(In("DSC_0001.ARW"), null)), Reject(new PhotoItem(In("DSC_0001.NEF"), null))], ActionMode.MoveToRejectFolder, None);
+
+        Assert.True(File.Exists(In(AppConstants.RejectFolderName, "DSC_0001.xmp")));
+        Assert.False(File.Exists(In("DSC_0001.xmp")));
+    }
+
+    [Fact]
+    public async Task Sidecar_shared_by_two_raws_is_not_tagged()
+    {
+        Write("DSC_0001.NEF");
+        Write("DSC_0001.ARW");
+
+        var result = await Service().ApplyAsync([Reject(new PhotoItem(In("DSC_0001.ARW"), null))], ActionMode.TagXmp, None);
+
+        Assert.Contains("DSC_0001.xmp", Assert.Single(result.Failures).Message);
+        Assert.False(File.Exists(In("DSC_0001.xmp")));
+    }
 }

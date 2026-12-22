@@ -209,4 +209,21 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Empty(log.Warnings);
         Assert.InRange(store.Load().TileSize, 200, 239);
     }
+
+    [Theory]
+    [InlineData("\"German\"", "Turkish")]
+    [InlineData("2", "Turkish")]
+    [InlineData("null", "Turkish")]
+    [InlineData("\"English\"", "English")]
+    [InlineData("1", "English")]
+    public void Unknown_language_falls_back_without_losing_the_other_settings(string language, string expected)
+    {
+        File.WriteAllText(File_, $$"""{"Version":1,"Mode":"TagXmp","TileSize":222,"Language":{{language}}}""");
+
+        var loaded = new SettingsStore(File_, NullAppLog.Instance).Load();
+
+        Assert.Equal(expected, loaded.Language.ToString());
+        Assert.Equal(222, loaded.TileSize);
+        Assert.Equal(ActionMode.TagXmp, loaded.Mode);
+    }
 }

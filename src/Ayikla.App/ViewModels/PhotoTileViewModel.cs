@@ -250,7 +250,7 @@ public sealed partial class PhotoTileViewModel : ObservableObject
         {
             if (version == _version)
             {
-                Error = L.T("Önizleme alınamadı", "Preview unavailable");
+                Error = L.T("Önizleme alınamadı", "Preview could not be read");
             }
         }
         finally

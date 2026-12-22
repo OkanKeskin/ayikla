@@ -259,7 +259,7 @@ public sealed class FileActionService(
         var path = XmpSidecar.SidecarPath(request.Item);
         if (!OwnsSidecar(request.Item))
         {
-            return L.T($"{Path.GetFileName(path)} aynı adlı başka bir fotoğrafa (RAW) ait; o fotoğrafın etiketi değişmesin diye etiketlenmedi.", $"{Path.GetFileName(path)} belongs to another photo with the same name (RAW); not tagged so that photo's label stays unchanged.");
+            return L.T($"{Path.GetFileName(path)} aynı adlı başka bir fotoğrafa (RAW) da ait olabilir; o fotoğrafın etiketi değişmesin diye etiketlenmedi.", $"{Path.GetFileName(path)} may belong to another photo with the same name (RAW); not tagged so that photo's label stays unchanged.");
         }
 
         try
@@ -267,7 +267,7 @@ public sealed class FileActionService(
             if (File.Exists(path))
             {
                 var (previous, encoding) = ReadSidecar(path);
-                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons);
+                var merged = XmpSidecar.Merge(previous, request.Kind, request.Mark, request.Reasons, request.Recommended);
                 var intent = new JournalStep(JournalStepKind.XmpUpdated, path, null, previous, merged, DateTime.UtcNow, Pending: true);
                 steps.Add(intent);
                 persist();
@@ -277,7 +277,7 @@ public sealed class FileActionService(
             }
             else
             {
-                var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons);
+                var created = XmpSidecar.Create(request.Kind, request.Mark, request.Reasons, request.Recommended);
                 var intent = new JournalStep(JournalStepKind.XmpCreated, path, null, null, created, DateTime.UtcNow, Pending: true);
                 steps.Add(intent);
                 persist();
@@ -566,18 +566,18 @@ public sealed class FileActionService(
     /// <c>ad.xmp</c> kimin? Lightroom onu aynı adlı RAW'a bağlar. Öğede (DNG dışı) RAW varsa sidecar onundur; RAW
     /// yoksa yalnız klasörde aynı adlı başka fotoğraf dosyası yoksa (örn. <c>IMG_2.NEF</c> yanında ayrı öğe
     /// <c>IMG_2.HEIC</c>) bu öğenindir. Böylece başka bir fotoğrafın düzenlemeleri taşınmaz ya da "elendi" etiketlenmez.
+    /// Aynı adlı ikinci bir RAW da varsa (iki gövde: <c>DSC_1.NEF</c> + <c>DSC_1.ARW</c>) kimin olduğu bilinemez: hiçbirinin
+    /// sayılmaz, yerinde kalır (Aşama 35). Diğeri taşınınca son kalanın olur.
     /// </summary>
     private static bool OwnsSidecar(PhotoItem item)
     {
-        if (item.Files.Any(f => SupportedFormats.IsRaw(f) && !f.EndsWith(".dng", StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
+        static bool IsCameraRaw(string file) => SupportedFormats.IsRaw(file) && !file.EndsWith(".dng", StringComparison.OrdinalIgnoreCase);
 
         var own = new HashSet<string>(item.Files, StringComparer.OrdinalIgnoreCase);
-        return !Directory.EnumerateFiles(item.DirectoryPath, Path.GetFileNameWithoutExtension(item.PrimaryPath) + ".*")
-            .Any(f => SupportedFormats.IsSupported(f) && !own.Contains(f)
+        var others = Directory.EnumerateFiles(item.DirectoryPath, Path.GetFileNameWithoutExtension(item.PrimaryPath) + ".*")
+            .Where(f => SupportedFormats.IsSupported(f) && !own.Contains(f)
                 && string.Equals(Path.GetFileNameWithoutExtension(f), Path.GetFileNameWithoutExtension(item.PrimaryPath), StringComparison.OrdinalIgnoreCase));
+        return item.Files.Any(IsCameraRaw) ? !others.Any(IsCameraRaw) : !others.Any();
     }
 
     /// <summary>Hedef adlar; çakışmada tüm dosyalar aynı soneki alır (<c>ad_1.ext</c>), çift adları birlikte kalır.</summary>

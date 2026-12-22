@@ -26,7 +26,7 @@ public sealed record SensitivitySuggestion(CullReason Category, Sensitivity From
                 $"Karar verdiğiniz {Decided} {name} öneriden {TurkishText.PossessiveAccusative(Kept)} tuttunuz. "
                 + $"{title} hassasiyeti {Level(To)} alınsın mı? Ayar kaydedilir, sonraki çekimlerde de geçerli olur.",
                 $"Of the {Decided} {name} suggestions you decided on, you kept {Kept}. "
-                + $"Lower {title} sensitivity to {Level(To)}? The setting is saved and applies to future shoots too.");
+                + $"Lower {name} sensitivity to {Level(To)}? The setting is saved and applies to future shoots too.");
         }
     }
 

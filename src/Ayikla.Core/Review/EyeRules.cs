@@ -205,7 +205,7 @@ internal static class EyeRules
         }
 
         var rank = faces.Count(f => f.CenterX < face.CenterX) + 1;
-        return L.T($" · soldan {rank}. kişi", $" · person {rank} from left");
+        return L.T($" · soldan {rank}. kişi", $" · person {rank} from the left");
     }
 
     private sealed record SingleRule(double Absolute, double PersonRatio, IReadOnlyDictionary<FaceAppearance, double>? Baselines);

@@ -100,6 +100,7 @@ public class ReviewBurstTests
 
         Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(0, ColorLabel.Blue)), (labelled.Kind, labelled.Mark));
         Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(3, ColorLabel.Green)), (rated.Kind, rated.Mark));
+        Assert.True(rated.Recommended); // Aşama 35: "Önerilen" kelimesi yıldız verilince de yazılır
     }
 
     [Fact]

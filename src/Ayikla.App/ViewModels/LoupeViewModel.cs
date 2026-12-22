@@ -251,7 +251,7 @@ public sealed partial class LoupeViewModel : ObservableObject
         }
         catch (Exception)
         {
-            error = L.T("Önizleme alınamadı", "Preview unavailable");
+            error = L.T("Önizleme alınamadı", "Preview could not be read");
         }
 
         if (version != _version)
