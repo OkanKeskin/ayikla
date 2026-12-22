@@ -20,3 +20,15 @@
 ## Kapsam dışı
 
 - JPEG / HEIC / DNG'nin içine gömülü XMP puanı (Lightroom bu biçimlerde sidecar kullanmaz).
+
+## İnceleme
+
+Bağımsız inceleme 5 bulgu verdi, hepsi önce kırmızı testle düzeltildi:
+- Yazma sürerken yeniden puanlanan karenin yeni puanı kayboluyordu → beklemede kalır.
+- Değiştirilmeyen alan da yazılıyor, arada Lightroom'da yapılan değişikliği eziyordu → yalnız değişen alan yazılır.
+- Otomatik yeşil tanınmayan etiket adını ("Rot") eziyordu → yalnız boş etikete yazılır.
+- Önerilen karede elle kaldırılan yeşil geri yazılıyordu → bu klasör açıkken geri gelmez.
+- Büyük önizlemede Shift+rakam açık kareyi gizleyip kısayollarını kilitliyordu → orada çalışmaz.
+
+Ertelenen: Alt+rakam filtreleri büyük önizlemede aynı kilidi hâlâ yapabilir (önceden de vardı); durum çubuğu `.xmp`
+dosyalarını "desteklenmeyen dosya" diye sayar.

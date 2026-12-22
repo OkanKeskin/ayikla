@@ -85,11 +85,12 @@ public sealed class ReviewSession
         }
     }
 
-    /// <summary>İşaret dosyaya yazıldı: artık bekleyen değişiklik değildir.</summary>
-    public void MarkWritten(string path, PhotoMark mark)
+    /// <summary>İşaret dosyaya yazıldı: artık bekleyen değişiklik değildir. Yazma sürerken yeniden değiştirilen beklemede kalır.</summary>
+    public void MarkWritten(string path, PhotoMark written)
     {
-        _fileMarks[path] = mark;
-        _marks.Remove(path);
+        var current = GetMark(path);
+        _fileMarks[path] = written;
+        SetMark(path, current);
     }
 
     /// <summary>0–5 yıldız; 0 puanı kaldırır (Lightroom kısayolu).</summary>

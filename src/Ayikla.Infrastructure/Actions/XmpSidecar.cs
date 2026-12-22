@@ -38,7 +38,7 @@ public static class XmpSidecar
             Rdf + "Description",
             new XAttribute(Rdf + "about", string.Empty),
             new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
-        Apply(description, kind, mark);
+        Apply(description, kind, mark, TakesAutomaticGreen(kind, mark, recommended));
         var rdf = new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", Rdf.NamespaceName), description);
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: false, recommended);
 
@@ -75,12 +75,20 @@ public static class XmpSidecar
         // Aşama 33 incelemesi: önceki oturumda elenen kare bu kez önerilense −1 puan da kalkar (yoksa "Önerilen" ile çelişir).
         var rejected = kind is ActionKind.Mark or ActionKind.Recommend && Values(rdf, Xmp + "Rating").Contains("-1");
         var rejectRed = rejected && Values(rdf, Xmp + "Label").Contains("Red");
+        // Aşama 36: yalnız dosyadan okunduğundan beri değiştirilen alan yazılır; arada Lightroom'da değişen diğer alan ezilmez.
+        var known = onFile ?? PhotoMark.None;
+        var ratingChanged = kind == ActionKind.Mark && (rejected || mark!.Rating != known.Rating);
+        var labelChanged = kind == ActionKind.Mark && (rejectRed || mark!.Label != known.Label);
+        // Otomatik yeşil yalnız boş etikete yazılır: başka renk ya da tanınmayan ad (özel etiket kümesi) korunur.
+        var labels = Values(rdf, Xmp + "Label").Where(l => l.Length > 0).ToList();
+        var free = rejectRed || labels.All(l => l == "Green") || (labelChanged && mark!.Label == ColorLabel.None);
+        var green = free && TakesAutomaticGreen(kind, mark, recommended);
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
-            ActionKind.Mark => [.. (mark!.Rating > 0 || rejected || onFile?.Rating > 0 ? [Xmp + "Rating"] : Array.Empty<XName>()),
-                .. (mark.Label != ColorLabel.None || rejectRed || onFile is { Label: not ColorLabel.None } ? [Xmp + "Label"] : Array.Empty<XName>())],
-            _ => [Xmp + "Label", .. (rejected ? [Xmp + "Rating"] : Array.Empty<XName>())],
+            ActionKind.Mark => [.. (ratingChanged ? [Xmp + "Rating"] : Array.Empty<XName>()),
+                .. (labelChanged || green ? [Xmp + "Label"] : Array.Empty<XName>())],
+            _ => [.. (green ? [Xmp + "Label"] : Array.Empty<XName>()), .. (rejected ? [Xmp + "Rating"] : Array.Empty<XName>())],
         };
         foreach (var node in rdf.Elements(Rdf + "Description"))
         {
@@ -100,7 +108,7 @@ public static class XmpSidecar
             description.Add(new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
         }
 
-        Apply(description, kind, mark);
+        Apply(description, kind, mark is null ? null : new PhotoMark(ratingChanged ? mark.Rating : 0, labelChanged ? mark.Label : ColorLabel.None), green);
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: rejected, recommended);
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
@@ -285,7 +293,11 @@ public static class XmpSidecar
         }
     }
 
-    private static void Apply(XElement description, ActionKind kind, PhotoMark? mark)
+    /// <summary>Önerilen kare yeşil etiket alır; yıldız isteğinde kullanıcı renk vermediyse.</summary>
+    private static bool TakesAutomaticGreen(ActionKind kind, PhotoMark? mark, bool recommended) =>
+        kind == ActionKind.Recommend || (kind == ActionKind.Mark && recommended && mark!.Label == ColorLabel.None);
+
+    private static void Apply(XElement description, ActionKind kind, PhotoMark? mark, bool green)
     {
         switch (kind)
         {
@@ -305,9 +317,11 @@ public static class XmpSidecar
                 }
 
                 break;
-            default:
-                description.SetAttributeValue(Xmp + "Label", "Green");
-                break;
+        }
+
+        if (green)
+        {
+            description.SetAttributeValue(Xmp + "Label", "Green");
         }
     }
 }

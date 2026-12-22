@@ -326,7 +326,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         foreach (var tile in _tiles)
         {
             var path = tile.Item.PrimaryPath;
-            var recommended = ActionMode == ActionMode.TagXmp && tile.IsRecommended;
+            var recommended = ActionMode == ActionMode.TagXmp && tile.IsRecommended && !_greenDeclined.Contains(path);
             var mark = _session.GetMark(path);
             if (tile.Decision == ReviewDecision.Reject)
             {
@@ -335,8 +335,8 @@ public sealed partial class ReviewViewModel : ObservableObject
             }
             else if (_session.HasPendingMark(path))
             {
-                var label = mark.Label == ColorLabel.None && recommended ? ColorLabel.Green : mark.Label;
-                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark with { Label = label }, recommended, _session.GetFileMark(path)));
+                // Rengi yoksa otomatik yeşili XmpSidecar ekler (dosyada başka etiket yoksa).
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark, recommended, _session.GetFileMark(path)));
             }
             else if (recommended && TakesGreen(mark))
             {
@@ -352,7 +352,10 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private bool CanApply() =>
         _session.RejectedCount > 0 || _session.PendingMarkCount > 0
-        || (ActionMode == ActionMode.TagXmp && _tiles.Any(t => t.IsRecommended && TakesGreen(t.Mark)));
+        || (ActionMode == ActionMode.TagXmp && _tiles.Any(t => t.IsRecommended && TakesGreen(t.Mark) && !_greenDeclined.Contains(t.Item.PrimaryPath)));
+
+    /// <summary>Dosyadaki rengi bu klasörde elle kaldırılan kareler: otomatik yeşil geri yazılmaz (Aşama 36).</summary>
+    private readonly HashSet<string> _greenDeclined = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Otomatik yeşil, dosyada ya da kullanıcıda başka renk varsa yazılmaz (Aşama 36: Lightroom etiketi ezilmez).</summary>
     private static bool TakesGreen(PhotoMark mark) => mark.Label is ColorLabel.None or ColorLabel.Green;
@@ -512,6 +515,7 @@ public sealed partial class ReviewViewModel : ObservableObject
             _clockOffsets.Clear();
             _clockReferences.Clear();
             _dismissedClocks.Clear();
+            _greenDeclined.Clear();
         }
 
         _clockMetrics = [];
@@ -662,7 +666,17 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         if (VisibleSelection is { } tile)
         {
-            _session.ToggleLabel(tile.Item.PrimaryPath, label);
+            var path = tile.Item.PrimaryPath;
+            _session.ToggleLabel(path, label);
+            if (_session.GetMark(path).Label != ColorLabel.None)
+            {
+                _greenDeclined.Remove(path);
+            }
+            else if (_session.GetFileMark(path).Label != ColorLabel.None)
+            {
+                _greenDeclined.Add(path);
+            }
+
             ShowMark(tile);
         }
     }

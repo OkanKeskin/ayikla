@@ -685,8 +685,8 @@ public partial class MainWindowViewModel : ObservableObject
                 Review.SelectFilterAt(key - Key.NumPad1);
                 return true;
 
-            // Shift+1–5: en az N yıldız, Shift+0: yıldız filtresi kapalı (Aşama 36).
-            case KeyModifiers.Shift when !Review.Compare.IsOpen && key is >= Key.D0 and <= Key.D5:
+            // Shift+1–5: en az N yıldız, Shift+0: yıldız filtresi kapalı (Aşama 36). Büyük önizlemede çalışmaz: açık kareyi gizlerdi.
+            case KeyModifiers.Shift when !Review.Compare.IsOpen && !Loupe.IsOpen && key is >= Key.D0 and <= Key.D5:
                 Review.MinRating = key - Key.D0;
                 return true;
 

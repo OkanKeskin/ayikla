@@ -113,4 +113,35 @@ public class XmpMarkReaderTests : ActionTestBase
         Assert.Contains("Exposure2012", File.ReadAllText(In("A.xmp")));
         Assert.False(File.Exists(In("B.xmp"))); // sidecar arada kaybolmuş: boş dosya oluşturulmaz
     }
+
+    private static PhotoMark Merged(string attributes, PhotoMark mark, PhotoMark onFile) =>
+        XmpSidecar.ReadMark(XmpSidecar.Merge(Xmp(attributes), ActionKind.Mark, mark, onFile: onFile));
+
+    [Fact]
+    public void Only_the_changed_field_is_written_over_a_newer_edit()
+    {
+        // İnceleme: klasör açıldıktan sonra Lightroom'da 3 → 5 yıldız; Ayıkla'da yalnız renk değişti.
+        Assert.Equal(new PhotoMark(5, ColorLabel.Red),
+            Merged("xmp:Rating=\"5\"", new PhotoMark(3, ColorLabel.Red), new PhotoMark(3, ColorLabel.None)));
+        Assert.Equal(new PhotoMark(4, ColorLabel.Blue),
+            Merged("xmp:Rating=\"3\" xmp:Label=\"Blue\"", new PhotoMark(4, ColorLabel.Yellow), new PhotoMark(3, ColorLabel.Yellow)));
+    }
+
+    [Theory]
+    [InlineData("xmp:Label=\"Rot\"", "Rot")]
+    [InlineData("xmp:Label=\"Blue\"", "Blue")]
+    [InlineData("xmp:Label=\"\"", "Green")]
+    [InlineData("", "Green")]
+    [InlineData("xmp:Rating=\"-1\" xmp:Label=\"Red\"", "Green")]
+    public void Automatic_green_only_fills_a_free_label(string attributes, string expected)
+    {
+        Assert.Contains($"xmp:Label=\"{expected}\"", XmpSidecar.Merge(Xmp(attributes), ActionKind.Recommend));
+        Assert.Contains($"xmp:Label=\"{expected}\"", XmpSidecar.Merge(Xmp(attributes), ActionKind.Mark, new PhotoMark(3, ColorLabel.None), recommended: true));
+    }
+
+    [Fact]
+    public void Explicit_green_replaces_an_unknown_label()
+    {
+        Assert.Contains("xmp:Label=\"Green\"", XmpSidecar.Merge(Xmp("xmp:Label=\"Rot\""), ActionKind.Mark, new PhotoMark(0, ColorLabel.Green), recommended: true));
+    }
 }

@@ -204,4 +204,20 @@ public sealed class FolderReloadTests : IDisposable
         Assert.Equal(5, main.Tiles[0].Mark.Rating);
         Assert.True(main.Review.ApplyCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task Star_filter_does_not_hide_the_photo_open_in_the_loupe()
+    {
+        var shoot = Folder("çekim");
+        Star(Photo(shoot, "a"), 2);
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.Reveal(main.Tiles[0]);
+        main.HandleKey(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None, false);
+        Assert.True(main.Loupe.IsOpen);
+
+        main.HandleKey(Avalonia.Input.Key.D3, Avalonia.Input.KeyModifiers.Shift, false);
+
+        Assert.Equal(0, main.Review.MinRating);
+    }
 }
