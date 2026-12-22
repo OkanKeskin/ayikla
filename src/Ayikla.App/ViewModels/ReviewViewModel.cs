@@ -316,8 +316,8 @@ public sealed partial class ReviewViewModel : ObservableObject
     public Func<Task>? ApplyHandler { get; set; }
 
     /// <summary>
-    /// Uygulanacak istekler: "Ele" denmiş kareler (sebepleriyle); yıldız / renk verilmiş elenmemiş kareler (her modda XMP,
-    /// Aşama 29); XMP modunda ayrıca elenmemiş önerilen kareler (yeşil etiket; kullanıcının rengi önce gelir). Kararı olmayan
+    /// Uygulanacak istekler: "Ele" denmiş kareler (sebepleriyle); yıldız / rengi dosyadakinden farklı elenmemiş kareler (her
+    /// modda XMP, Aşama 29, 36); XMP modunda ayrıca elenmemiş önerilen kareler (yeşil etiket; kullanıcının rengi önce gelir). Kararı olmayan
     /// aday işlenmez — kullanıcı onayı şart (Bölüm 2.5).
     /// </summary>
     public IReadOnlyList<ActionRequest> BuildRequests()
@@ -325,19 +325,20 @@ public sealed partial class ReviewViewModel : ObservableObject
         var requests = new List<ActionRequest>();
         foreach (var tile in _tiles)
         {
-            var green = ActionMode == ActionMode.TagXmp && tile.IsRecommended;
-            var mark = _session.GetMark(tile.Item.PrimaryPath);
+            var path = tile.Item.PrimaryPath;
+            var recommended = ActionMode == ActionMode.TagXmp && tile.IsRecommended && !_greenDeclined.Contains(path);
+            var mark = _session.GetMark(path);
             if (tile.Decision == ReviewDecision.Reject)
             {
                 var reasons = tile.Verdict?.Findings.Select(f => f.Reason).Distinct().ToList() ?? [];
                 requests.Add(new ActionRequest(tile.Item, ActionKind.Reject, reasons));
             }
-            else if (!mark.IsEmpty)
+            else if (_session.HasPendingMark(path))
             {
-                var label = mark.Label == ColorLabel.None && green ? ColorLabel.Green : mark.Label;
-                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark with { Label = label }, Recommended: green));
+                // Rengi yoksa otomatik yeşili XmpSidecar ekler (dosyada başka etiket yoksa).
+                requests.Add(new ActionRequest(tile.Item, ActionKind.Mark, [], mark, recommended, _session.GetFileMark(path)));
             }
-            else if (green)
+            else if (recommended && TakesGreen(mark))
             {
                 requests.Add(new ActionRequest(tile.Item, ActionKind.Recommend, []));
             }
@@ -350,7 +351,43 @@ public sealed partial class ReviewViewModel : ObservableObject
     private Task Apply() => ApplyHandler?.Invoke() ?? Task.CompletedTask;
 
     private bool CanApply() =>
-        _session.RejectedCount > 0 || _session.MarkedCount > 0 || (ActionMode == ActionMode.TagXmp && _session.RecommendedCount > 0);
+        _session.RejectedCount > 0 || _session.PendingMarkCount > 0
+        || (ActionMode == ActionMode.TagXmp && _tiles.Any(t => t.IsRecommended && TakesGreen(t.Mark) && !_greenDeclined.Contains(t.Item.PrimaryPath)));
+
+    /// <summary>Dosyadaki rengi bu klasörde elle kaldırılan kareler: otomatik yeşil geri yazılmaz (Aşama 36).</summary>
+    private readonly HashSet<string> _greenDeclined = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Otomatik yeşil, dosyada ya da kullanıcıda başka renk varsa yazılmaz (Aşama 36: Lightroom etiketi ezilmez).</summary>
+    private static bool TakesGreen(PhotoMark mark) => mark.Label is ColorLabel.None or ColorLabel.Green;
+
+    /// <summary>Dosyalardaki yıldız ve renkler yeniden okundu; yazılmamış değişiklikler korunur.</summary>
+    public void SetFileMarks(IReadOnlyDictionary<string, PhotoMark> marks)
+    {
+        _session.SetFileMarks(marks);
+        ShowMarks();
+    }
+
+    /// <summary>Bu isteklerin işaretleri dosyaya yazıldı: bekleyen değişiklik olmaktan çıkar.</summary>
+    public void MarksWritten(IReadOnlyList<ActionRequest> written)
+    {
+        foreach (var request in written)
+        {
+            _session.MarkWritten(request.Item.PrimaryPath, request.Mark ?? PhotoMark.None);
+        }
+
+        ShowMarks();
+    }
+
+    private void ShowMarks()
+    {
+        foreach (var tile in _tiles)
+        {
+            tile.Mark = _session.GetMark(tile.Item.PrimaryPath);
+        }
+
+        RebuildVisibleTiles();
+        ApplyCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>
     /// Göreceli eşiğin bilinen sınırı (Bölüm 6, Aşama 11): bulanık grubunda ve ayarlarda gösterilir. Kullanıcının düğün setinde
@@ -407,6 +444,27 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     public IReadOnlyList<FilterOptionViewModel> Filters { get; }
 
+    /// <summary>Yıldız filtresi (Aşama 36): seçili filtreyle birlikte "en az N yıldız"; 0 kapalı.</summary>
+    [ObservableProperty]
+    private int _minRating;
+
+    /// <summary>Sol paneldeki beş yıldız düğmesi.</summary>
+    public IReadOnlyList<StarFilterViewModel> StarFilters { get; } = Enumerable.Range(1, 5).Select(n => new StarFilterViewModel(n)).ToList();
+
+    /// <summary>Yıldıza tıklama: en az o kadar yıldız; etkin olana yeniden tıklamak filtreyi kapatır.</summary>
+    [RelayCommand]
+    private void SetMinRating(int rating) => MinRating = MinRating == rating ? 0 : rating;
+
+    partial void OnMinRatingChanged(int value)
+    {
+        foreach (var star in StarFilters)
+        {
+            star.IsActive = star.Rating <= value;
+        }
+
+        RebuildVisibleTiles();
+    }
+
     /// <summary>Seri karşılaştırma görünümü.</summary>
     public CompareViewModel Compare { get; } = new();
 
@@ -445,16 +503,19 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// <summary>Yeni klasör: önceki kararlar ve sonuçlar bırakılır, ayarlar korunur.</summary>
     /// <param name="sameFolder">
     /// Aynı klasör yeniden yüklendi (Uygula / Geri al sonrası tarama): yıldız ve renkler yerinde kalan karelere taşınır
-    /// (Aşama 29 incelemesi; sidecar okunmadığı için yeni oturumda kaybolurdu), saat düzeltmeleri (Aşama 30) kalır.
+    /// (Aşama 29 incelemesi: yazılmamış değişiklikler kaybolmasın), saat düzeltmeleri (Aşama 30) kalır.
     /// </param>
-    public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool sameFolder = false)
+    /// <param name="fileMarks">Dosyalarda yazılı yıldız ve renkler (Aşama 36); okunamadıysa null.</param>
+    public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool sameFolder = false, IReadOnlyDictionary<string, PhotoMark>? fileMarks = null)
     {
-        var marks = sameFolder ? _session.Marks.ToList() : [];
+        var marks = sameFolder ? _session.PendingMarks.ToList() : [];
+        fileMarks ??= sameFolder ? _session.FileMarks : null;
         if (!sameFolder)
         {
             _clockOffsets.Clear();
             _clockReferences.Clear();
             _dismissedClocks.Clear();
+            _greenDeclined.Clear();
         }
 
         _clockMetrics = [];
@@ -465,6 +526,11 @@ public sealed partial class ReviewViewModel : ObservableObject
         _tilesByPath = tiles.ToDictionary(t => t.Item.PrimaryPath, StringComparer.OrdinalIgnoreCase);
         Compare.Close();
         _session = NewSession();
+        if (fileMarks is not null)
+        {
+            _session.SetFileMarks(fileMarks);
+        }
+
         foreach (var (path, mark) in marks.Where(m => _tilesByPath.ContainsKey(m.Key)))
         {
             _session.SetMark(path, mark);
@@ -479,6 +545,7 @@ public sealed partial class ReviewViewModel : ObservableObject
 
         // Yeni klasörde sebep sayıları analiz bitene kadar yok; sebep filtresi açık kalırsa ızgara boş görünür.
         SelectedFilter = Filters[0];
+        MinRating = 0;
         Refresh();
     }
 
@@ -599,7 +666,17 @@ public sealed partial class ReviewViewModel : ObservableObject
     {
         if (VisibleSelection is { } tile)
         {
-            _session.ToggleLabel(tile.Item.PrimaryPath, label);
+            var path = tile.Item.PrimaryPath;
+            _session.ToggleLabel(path, label);
+            if (_session.GetMark(path).Label != ColorLabel.None)
+            {
+                _greenDeclined.Remove(path);
+            }
+            else if (_session.GetFileMark(path).Label != ColorLabel.None)
+            {
+                _greenDeclined.Add(path);
+            }
+
             ShowMark(tile);
         }
     }
@@ -643,6 +720,7 @@ public sealed partial class ReviewViewModel : ObservableObject
         if (!VisibleTiles.Contains(tile))
         {
             SelectedFilter = Filters[0];
+            MinRating = 0;
         }
 
         BringIntoViewRequested?.Invoke(tile);
@@ -1063,16 +1141,18 @@ public sealed partial class ReviewViewModel : ObservableObject
 
     private void RebuildVisibleTiles()
     {
-        if (SelectedFilter.IsAll)
+        if (SelectedFilter.IsAll && MinRating == 0)
         {
             VisibleTiles = _tiles;
             return;
         }
 
-        var visible = SelectedFilter.IsRecommendedFilter ? _tiles.Where(t => t.IsRecommended).ToList()
-            : SelectedFilter.IsSceneFilter ? _tiles.Where(t => _session.IsSceneBest(t.Item.PrimaryPath)).ToList()
-            : SelectedFilter.IsPeopleFilter ? _tiles.Where(ShowsImportantPerson).ToList()
-            : _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == SelectedFilter.Reason) == true).ToList();
+        var matching = SelectedFilter.IsAll ? _tiles
+            : SelectedFilter.IsRecommendedFilter ? _tiles.Where(t => t.IsRecommended)
+            : SelectedFilter.IsSceneFilter ? _tiles.Where(t => _session.IsSceneBest(t.Item.PrimaryPath))
+            : SelectedFilter.IsPeopleFilter ? _tiles.Where(ShowsImportantPerson)
+            : _tiles.Where(t => t.Verdict?.Findings.Any(f => f.Reason == SelectedFilter.Reason) == true);
+        var visible = matching.Where(t => t.Mark.Rating >= MinRating).ToList();
         if (!visible.SequenceEqual(VisibleTiles))
         {
             VisibleTiles = visible; // aynı içerikte yeniden atama ızgarayı baştan kurar, kaydırma konumu kaybolur

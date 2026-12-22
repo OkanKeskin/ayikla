@@ -235,6 +235,19 @@
     <Setter Property="FontSize" Value="12" />
   </Style>
 
+  <!-- Yıldız filtresi -->
+  <Style Selector="Button.star">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,6" />
+  </Style>
+  <Style Selector="Button.star c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+  </Style>
+  <Style Selector="Button.star.active c|LucideIcon">
+    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+  </Style>
+
   <!-- Sağ inceleme paneli -->
   <Style Selector="ListBox.review">
     <Setter Property="Background" Value="Transparent" />

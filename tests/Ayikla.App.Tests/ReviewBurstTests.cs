@@ -84,7 +84,7 @@ public class ReviewBurstTests
     [Fact]
     public void Users_label_on_a_recommended_frame_replaces_green_in_xmp_mode()
     {
-        // Aşama 29: önerilen kareye kullanıcı renk verdiyse o yazılır; yalnız yıldız verdiyse yeşil korunur.
+        // Aşama 29: önerilen kareye kullanıcı renk verdiyse o yazılır; yalnız yıldız verdiyse otomatik yeşili yazan taraf ekler (Recommended).
         var tiles = Tiles();
         var review = Evaluated(tiles);
         review.IsModeXmp = true;
@@ -99,7 +99,7 @@ public class ReviewBurstTests
         var rated = Assert.Single(review.BuildRequests());
 
         Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(0, ColorLabel.Blue)), (labelled.Kind, labelled.Mark));
-        Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(3, ColorLabel.Green)), (rated.Kind, rated.Mark));
+        Assert.Equal((Core.Actions.ActionKind.Mark, new PhotoMark(3, ColorLabel.None)), (rated.Kind, rated.Mark));
         Assert.True(rated.Recommended); // Aşama 35: "Önerilen" kelimesi yıldız verilince de yazılır
     }
 
@@ -114,5 +114,61 @@ public class ReviewBurstTests
         review.ApproveAllCommand.Execute(null);
 
         Assert.Equal(ReviewDecision.None, closed.Decision);
+    }
+
+    [Fact]
+    public void Recommended_green_does_not_replace_a_label_already_on_file()
+    {
+        // Aşama 36: Lightroom'da mavi verilmiş önerilen kare otomatik yeşile dönmez; işareti yazılınca bekleyen kalmaz.
+        var tiles = Tiles();
+        var review = Evaluated(tiles);
+        review.IsModeXmp = true;
+        var best = tiles.Single(t => t.Item.BaseName == "s0");
+        review.SetFileMarks(new Dictionary<string, PhotoMark> { [best.Item.PrimaryPath] = new(0, ColorLabel.Blue) });
+
+        Assert.Empty(review.BuildRequests());
+        Assert.False(review.ApplyCommand.CanExecute(null));
+
+        review.SetFileMarks(new Dictionary<string, PhotoMark>());
+        review.Reveal(best);
+        review.RateSelected(3);
+        review.MarksWritten(review.BuildRequests());
+        Assert.Equal(3, best.Mark.Rating);
+        Assert.Equal(Core.Actions.ActionKind.Recommend, Assert.Single(review.BuildRequests()).Kind);
+    }
+
+    [Fact]
+    public void Removed_green_of_a_recommended_frame_is_not_added_back()
+    {
+        var tiles = Tiles();
+        var review = Evaluated(tiles);
+        review.IsModeXmp = true;
+        var best = tiles.Single(t => t.Item.BaseName == "s0");
+        review.SetFileMarks(new Dictionary<string, PhotoMark> { [best.Item.PrimaryPath] = new(0, ColorLabel.Green) });
+        review.Reveal(best);
+
+        review.ToggleSelectedLabel(ColorLabel.Green);
+        var request = Assert.Single(review.BuildRequests());
+        Assert.Equal((PhotoMark.None, false), (request.Mark, request.Recommended));
+
+        review.MarksWritten([request]);
+        Assert.Empty(review.BuildRequests()); // sonraki Uygula da yeşili geri getirmez
+        Assert.False(review.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void Rating_changed_while_applying_stays_pending()
+    {
+        var tiles = Tiles();
+        var review = Evaluated(tiles);
+        review.Reveal(tiles[0]);
+        review.RateSelected(3);
+        var requests = review.BuildRequests();
+
+        review.RateSelected(5); // işlem sürerken
+        review.MarksWritten(requests);
+
+        Assert.Equal(5, tiles[0].Mark.Rating);
+        Assert.Equal(new PhotoMark(3, ColorLabel.None), Assert.Single(review.BuildRequests()).OnFile);
     }
 }

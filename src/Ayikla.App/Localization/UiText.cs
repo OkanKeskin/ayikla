@@ -30,6 +30,7 @@ public static class UiText
         ["Cancel"] = ("Vazgeç", "Cancel"),
         ["ConfirmContinue"] = ("Devam et", "Continue"),
         ["FilterTitle"] = ("Filtre", "Filter"),
+        ["FilterStars"] = ("Yıldız", "Stars"),
         ["ImportDescription"] = ("Kart üzerinde analiz yapılmaz ve karta hiçbir şey yazılmaz. Fotoğraflar seçtiğiniz klasöre çekim tarihine göre kopyalanır, her kopya XxHash64 ile doğrulanır; hedefte zaten olanlar atlanır.", "The card is not analyzed and nothing is written to it. Photos are copied to the folder you choose, organized by capture date, and each copy is verified with XxHash64; files already at the destination are skipped."),
         ["ImportTarget"] = ("Hedef", "Destination"),
         ["ImportChooseTarget"] = ("Hedef seç…", "Choose destination…"),

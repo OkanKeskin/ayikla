@@ -74,7 +74,7 @@ public partial class App : Application
             var maintenance = new CacheMaintenance(
                 paths.ThumbnailDirectory, store, cache, TrashServiceFactory.Create(), log, TrashServiceFactory.CreateRoomCheck());
             var viewModel = new MainWindowViewModel(new FileDiscoveryService(), thumbnails, analysis, new ThresholdEngine(), actions, importer, new DriveInfoProvider(), log, settings,
-                previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()), cacheMaintenance: maintenance);
+                previews: new PreviewLoader(extractor, metadata, new ThumbnailRenderer()), cacheMaintenance: maintenance, marks: new XmpMarkReader(log));
             viewModel.CreateDiagnosticReport = log.CreateReport;
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.Exit += (_, _) =>
