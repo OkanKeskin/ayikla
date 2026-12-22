@@ -22,7 +22,7 @@ Ayıkla, fotoğraflarını **bilgisayarında analiz eder**, bulguları gerekçel
 | **Önemli kişilere odaklanma** | Örneğin gelin ve damadı seçerek göz kontrolünü bu kişilerin olası eşleşmeleriyle sınırlar. |
 | **Seri ve sahne gruplama** | Benzer kareleri karşılaştırır, seri içinden öneriler sunar; “Her andan en iyisi” görünümüyle sahneleri gözden geçirmeyi kolaylaştırır. |
 | **Ayrıntılı inceleme** | Büyük önizleme, %100 yakınlaştırma, histogram, odak haritası ve seri karşılaştırması sunar. |
-| **Yıldız, renk ve XMP** | Fotoğraflara yıldız ve renk etiketi verir; yandaki `.xmp` dosyalarında yazılı olanları gösterir, yıldıza göre süzer; eleme nedenlerini XMP anahtar kelimelerine yazabilir. |
+| **Yıldız, renk ve XMP** | Fotoğraflara yıldız ve renk etiketi verir; yandaki `.xmp` dosyalarında ve JPEG'lerin içinde yazılı olanları gösterir, yıldıza göre süzer; eleme nedenlerini XMP anahtar kelimelerine yazabilir. |
 | **Birden fazla kamera** | Kamera saat farklarını gruplama hesabında düzeltmeye yardımcı olur. |
 | **Eğik ufuk bilgisi** | Uygun karelerde ufuk eğimini inceleme notu olarak gösterir. |
 | **SD karttan içe aktarma** | Dosyaları bilgisayara kopyalar ve içerik doğrulaması yapar; kaynak karta yazmaz. |

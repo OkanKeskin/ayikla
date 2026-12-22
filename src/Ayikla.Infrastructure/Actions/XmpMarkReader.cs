@@ -8,14 +8,14 @@ using Ayikla.Core.Review;
 namespace Ayikla.Infrastructure.Actions;
 
 /// <summary>
-/// Klasördeki sidecar'lardan yıldız ve renk okur (Aşama 36). Her klasör bir kez listelenir (binlerce karede kare başına
+/// Klasördeki sidecar'lardan (Aşama 36) ve istenirse JPEG'lerin içinden (Aşama 37) yıldız ve renk okur. Her klasör bir kez listelenir (binlerce karede kare başına
 /// arama yapılmaz). Okunamayan sidecar atlanır, sayısı günlüğe yazılır; hiçbir dosyaya yazılmaz.
 /// </summary>
 public sealed class XmpMarkReader(IAppLog log) : IMarkReader
 {
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
-    public IReadOnlyDictionary<string, PhotoMark> Read(IReadOnlyList<PhotoItem> items, CancellationToken ct)
+    public IReadOnlyDictionary<string, PhotoMark> Read(IReadOnlyList<PhotoItem> items, bool embedded, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(items);
         var marks = new ConcurrentDictionary<string, PhotoMark>(Names);
@@ -38,22 +38,25 @@ public sealed class XmpMarkReader(IAppLog log) : IMarkReader
             {
                 var sameName = files[item.BaseName];
                 var path = XmpSidecar.SidecarPath(item);
-                if (!sameName.Contains(path, Names) || !XmpSidecar.Owns(item, sameName))
+                (int? Rating, ColorLabel? Label) sidecar = default;
+                if (sameName.Contains(path, Names) && XmpSidecar.Owns(item, sameName))
                 {
-                    return;
-                }
-
-                try
-                {
-                    var mark = XmpSidecar.ReadMark(XmpSidecar.ReadFile(path).Text);
-                    if (!mark.IsEmpty)
+                    try
                     {
-                        marks[item.PrimaryPath] = mark;
+                        sidecar = XmpSidecar.ReadFields(XmpSidecar.ReadFile(path).Text);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmpFormatException or DecoderFallbackException)
+                    {
+                        Interlocked.Increment(ref failed);
                     }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmpFormatException or DecoderFallbackException)
+
+                // Alan alan: sidecar'da yazılı olan (0 / boş etiket dahil) kazanır.
+                var photo = embedded && (sidecar.Rating is null || sidecar.Label is null) ? Embedded(item) : PhotoMark.None;
+                var mark = new PhotoMark(sidecar.Rating ?? photo.Rating, sidecar.Label ?? photo.Label);
+                if (!mark.IsEmpty)
                 {
-                    Interlocked.Increment(ref failed);
+                    marks[item.PrimaryPath] = mark;
                 }
             });
         }
@@ -64,5 +67,23 @@ public sealed class XmpMarkReader(IAppLog log) : IMarkReader
         }
 
         return marks;
+    }
+
+    /// <summary>Öğenin JPEG'inin içindeki işaret; JPEG yoksa, okunamıyorsa ya da işaret yoksa <see cref="PhotoMark.None"/>.</summary>
+    internal static PhotoMark Embedded(PhotoItem item)
+    {
+        if (item.JpegPath is not { } path || !SupportedFormats.IsJpeg(path))
+        {
+            return PhotoMark.None;
+        }
+
+        try
+        {
+            return EmbeddedXmp.Read(path) is { } xmp ? XmpSidecar.ReadMark(xmp) : PhotoMark.None;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmpFormatException)
+        {
+            return PhotoMark.None; // bozuk paket: analiz dosyayı ayrıca raporlar
+        }
     }
 }

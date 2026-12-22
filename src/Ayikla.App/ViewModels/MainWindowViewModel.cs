@@ -369,20 +369,37 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>Son yıldız / renk okuması (Aşama 36; testler bekler).</summary>
     public Task MarksTask { get; private set; } = Task.CompletedTask;
 
-    /// <summary>XMP modunda klasör yeniden taranmaz: uygulama / geri alma sonrası dosyalardaki işaretler yeniden okunur.</summary>
+    private CancellationTokenSource? _marksCts;
+
+    /// <summary>
+    /// Sidecar'ları ve JPEG'lerin içini okur: klasör açıldıktan sonra arka planda (Aşama 37) ve klasörün yeniden taranmadığı XMP
+    /// modunda uygulama / geri alma sonrası. Yeni okuma ya da yeni klasör süreni iptal eder; eski sonuç yenisini ezmez.
+    /// </summary>
     private async Task RefreshMarksAsync()
     {
-        var tiles = Tiles;
-        if (_markReader is not null
-            && await ReadMarksAsync(tiles.Select(t => t.Item).ToList(), CancellationToken.None) is { } marks
-            && ReferenceEquals(tiles, Tiles))
+        _marksCts?.Cancel();
+        if (_markReader is null)
         {
-            Review.SetFileMarks(marks);
+            return;
+        }
+
+        var cts = _marksCts = new CancellationTokenSource();
+        try
+        {
+            var marks = await ReadMarksAsync(Tiles.Select(t => t.Item).ToList(), embedded: true, cts.Token);
+            if (marks is not null && !cts.IsCancellationRequested)
+            {
+                Review.SetFileMarks(marks);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Yerini yeni bir okuma ya da klasör aldı.
         }
     }
 
     /// <summary>Dosyalardaki yıldız ve renkler; okuyucu yoksa ya da beklenmeyen hatada null (klasör yine açılır).</summary>
-    private async Task<IReadOnlyDictionary<string, PhotoMark>?> ReadMarksAsync(IReadOnlyList<PhotoItem> items, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, PhotoMark>?> ReadMarksAsync(IReadOnlyList<PhotoItem> items, bool embedded, CancellationToken ct)
     {
         if (_markReader is null)
         {
@@ -391,7 +408,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            return await Task.Run(() => _markReader.Read(items, ct), ct);
+            return await Task.Run(() => _markReader.Read(items, embedded, ct), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -828,7 +845,9 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
-            var fileMarks = await ReadMarksAsync(result.Items, cts.Token);
+            // Yeni klasör JPEG'lerin içini beklemez (aşağıda arka planda); yeniden yüklemede beklenir ki içteki yıldızın bekleyen
+            // kaldırması kaybolmasın.
+            var fileMarks = await ReadMarksAsync(result.Items, embedded: sameFolder, cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
@@ -856,7 +875,13 @@ public partial class MainWindowViewModel : ObservableObject
                     _peopleOffered = false;
                 }
 
+                _marksCts?.Cancel();
                 Review.Load(Tiles, sameFolder: sameFolder, fileMarks);
+                if (!sameFolder)
+                {
+                    MarksTask = RefreshMarksAsync();
+                }
+
                 foreach (var tile in previous)
                 {
                     tile.ReleaseAll(); // eski listenin bekleyen istekleri ve bitmap'leri bırakılır
