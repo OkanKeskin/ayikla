@@ -31,14 +31,21 @@ public static class XmpSidecar
     /// <param name="reasons"><see cref="ActionKind.Reject"/> için eleme sebepleri (anahtar kelime olur).</param>
     /// <param name="recommended"><see cref="ActionKind.Mark"/> için: kare önerilen karedir, "Önerilen" kelimesi de yazılır (Aşama 35).</param>
     /// <param name="onFile"><see cref="ActionKind.Mark"/> için dosyadan okunmuş işaret: kaldırılan yıldız / renk silinir (Aşama 36).</param>
-    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false)
+    /// <param name="embedded">JPEG'in içindeki işaret: kaldırılan alan onda yazılıysa silinmez, açıkça 0 / boş yazılır (Aşama 37).</param>
+    /// <param name="embedded">JPEG'in içindeki işaret (Aşama 37): yalnız ondan farklı alan yazılır, kaldırılan açıkça 0 / boş olur.</param>
+    public static string Create(ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? onFile = null, PhotoMark? embedded = null)
     {
-        Check(kind, mark);
+        if (!recommended)
+        {
+            Check(kind, mark, onFile ?? embedded);
+        }
+
+        var (rating, label) = NewFields(mark, onFile, embedded);
         var description = new XElement(
             Rdf + "Description",
             new XAttribute(Rdf + "about", string.Empty),
             new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
-        Apply(description, kind, mark, TakesAutomaticGreen(kind, mark, recommended));
+        Apply(description, kind, rating, label, TakesAutomaticGreen(kind, mark, recommended, embedded));
         var rdf = new XElement(Rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", Rdf.NamespaceName), description);
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: false, recommended);
 
@@ -52,7 +59,7 @@ public static class XmpSidecar
     }
 
     /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil; dosyaya dokunulmamalı.</exception>
-    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? onFile = null)
+    public static string Merge(string existing, ActionKind kind, PhotoMark? mark = null, IReadOnlyList<CullReason>? reasons = null, bool recommended = false, PhotoMark? onFile = null, PhotoMark? embedded = null)
     {
         Check(kind, mark, onFile);
         XDocument document;
@@ -82,7 +89,7 @@ public static class XmpSidecar
         // Otomatik yeşil yalnız boş etikete yazılır: başka renk ya da tanınmayan ad (özel etiket kümesi) korunur.
         var labels = Values(rdf, Xmp + "Label").Where(l => l.Length > 0).ToList();
         var free = rejectRed || labels.All(l => l == "Green") || (labelChanged && mark!.Label == ColorLabel.None);
-        var green = free && TakesAutomaticGreen(kind, mark, recommended);
+        var green = free && TakesAutomaticGreen(kind, mark, recommended, embedded);
         XName[] replaced = kind switch
         {
             ActionKind.Reject => [Xmp + "Rating", Xmp + "Label"],
@@ -108,7 +115,12 @@ public static class XmpSidecar
             description.Add(new XAttribute(XNamespace.Xmlns + "xmp", Xmp.NamespaceName));
         }
 
-        Apply(description, kind, mark is null ? null : new PhotoMark(ratingChanged ? mark.Rating : 0, labelChanged ? mark.Label : ColorLabel.None), green);
+        Apply(
+            description,
+            kind,
+            ratingChanged && (mark!.Rating > 0 || (embedded?.Rating > 0 && !rejected)) ? mark.Rating : null,
+            labelChanged && (mark!.Label != ColorLabel.None || (embedded is { Label: not ColorLabel.None } && !rejectRed)) ? mark.Label : null,
+            green);
         ApplyKeywords(rdf, description, kind, reasons ?? [], clearsReject: rejected, recommended);
         var body = document.ToString(SaveOptions.DisableFormatting);
         return document.Declaration is { } declaration ? $"{declaration}{body}" : body;
@@ -120,6 +132,13 @@ public static class XmpSidecar
     /// </summary>
     /// <exception cref="XmpFormatException">İçerik geçerli bir XMP değil.</exception>
     public static PhotoMark ReadMark(string xmp)
+    {
+        var (rating, label) = ReadFields(xmp);
+        return new PhotoMark(rating ?? 0, label ?? ColorLabel.None);
+    }
+
+    /// <summary><see cref="ReadMark"/> gibi, ama yazılı olmayan alan null: o alan fotoğrafın içinden okunabilir (Aşama 37).</summary>
+    internal static (int? Rating, ColorLabel? Label) ReadFields(string xmp)
     {
         XDocument document;
         try
@@ -133,15 +152,19 @@ public static class XmpSidecar
 
         if (document.Descendants(Rdf + "RDF").FirstOrDefault() is not { } rdf)
         {
-            return PhotoMark.None;
+            return default;
         }
 
         var ratings = Values(rdf, Xmp + "Rating");
-        var rating = double.TryParse(ratings.FirstOrDefault(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
+        int? rating = ratings.Count == 0 ? null : double.TryParse(ratings.FirstOrDefault(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
             && value is >= 1 and <= 5 ? (int)value : 0;
-        var name = Values(rdf, Xmp + "Label").FirstOrDefault();
+        if (Values(rdf, Xmp + "Label").FirstOrDefault() is not { } name)
+        {
+            return (rating, null);
+        }
+
         var label = Enum.GetValues<ColorLabel>().FirstOrDefault(l => string.Equals(l.ToString(), name, StringComparison.OrdinalIgnoreCase));
-        return new PhotoMark(rating, label == ColorLabel.Red && ratings.Contains("-1") ? ColorLabel.None : label);
+        return (rating, label == ColorLabel.Red && ratings.Contains("-1") ? ColorLabel.None : label);
     }
 
     /// <summary>
@@ -294,10 +317,26 @@ public static class XmpSidecar
     }
 
     /// <summary>Önerilen kare yeşil etiket alır; yıldız isteğinde kullanıcı renk vermediyse.</summary>
-    private static bool TakesAutomaticGreen(ActionKind kind, PhotoMark? mark, bool recommended) =>
-        kind == ActionKind.Recommend || (kind == ActionKind.Mark && recommended && mark!.Label == ColorLabel.None);
+    private static bool TakesAutomaticGreen(ActionKind kind, PhotoMark? mark, bool recommended, PhotoMark? embedded) =>
+        (kind == ActionKind.Recommend || (kind == ActionKind.Mark && recommended && mark!.Label == ColorLabel.None))
+        && (embedded is null || embedded.Label is ColorLabel.None or ColorLabel.Green); // fotoğrafın içindeki renk gizlenmez (Aşama 37)
 
-    private static void Apply(XElement description, ActionKind kind, PhotoMark? mark, bool green)
+    /// <summary>
+    /// Yeni sidecar'a yazılacak alanlar: kullanıcının değiştirdikleri (<paramref name="onFile"/>'dan farklı) ve fotoğrafın içinde
+    /// zaten yazılı olmayanlar (Aşama 37). Yazılmayacak alan null.
+    /// </summary>
+    internal static (int? Rating, ColorLabel? Label) NewFields(PhotoMark? mark, PhotoMark? onFile, PhotoMark? embedded)
+    {
+        var known = onFile ?? PhotoMark.None;
+        var photo = embedded ?? PhotoMark.None;
+        return mark is null ? default : (
+            mark.Rating != known.Rating && mark.Rating != photo.Rating ? mark.Rating : null,
+            mark.Label != known.Label && mark.Label != photo.Label ? mark.Label : null);
+    }
+
+    /// <param name="rating">Yazılacak puan (0: açıkça puansız); null ise yazılmaz.</param>
+    /// <param name="label">Yazılacak renk (<see cref="ColorLabel.None"/>: açıkça boş); null ise yazılmaz.</param>
+    private static void Apply(XElement description, ActionKind kind, int? rating, ColorLabel? label, bool green)
     {
         switch (kind)
         {
@@ -306,14 +345,14 @@ public static class XmpSidecar
                 description.SetAttributeValue(Xmp + "Label", "Red");
                 break;
             case ActionKind.Mark:
-                if (mark!.Rating > 0)
+                if (rating is { } stars)
                 {
-                    description.SetAttributeValue(Xmp + "Rating", mark.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    description.SetAttributeValue(Xmp + "Rating", stars.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
 
-                if (mark.Label != ColorLabel.None)
+                if (label is { } color)
                 {
-                    description.SetAttributeValue(Xmp + "Label", mark.Label.ToString()); // Lightroom varsayılan adları
+                    description.SetAttributeValue(Xmp + "Label", color == ColorLabel.None ? string.Empty : color.ToString()); // Lightroom varsayılan adları
                 }
 
                 break;

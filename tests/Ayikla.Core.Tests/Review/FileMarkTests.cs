@@ -64,4 +64,18 @@ public class FileMarkTests
 
         Assert.Equal("1 fotoğrafa yıldız / renk etiketi yazılacak; 1 fotoğrafın yıldız / renk etiketi kaldırılacak. Dosyalara dokunulmaz. Devam edilsin mi?", text);
     }
+
+    [Fact]
+    public void Late_file_marks_do_not_turn_untouched_fields_into_removals()
+    {
+        // Aşama 37 incelemesi: JPEG'in içi arka planda okunur; o bitmeden verilen yıldız rengi, renk de yıldızı silmemeli.
+        var session = new ReviewSession(new ThresholdEngine());
+        session.SetRating("a", 3);
+        session.ToggleLabel("b", ColorLabel.Red);
+
+        session.SetFileMarks(new Dictionary<string, PhotoMark> { ["a"] = Four, ["b"] = Four });
+
+        Assert.Equal(new PhotoMark(3, ColorLabel.Blue), session.GetMark("a"));
+        Assert.Equal(new PhotoMark(4, ColorLabel.Red), session.GetMark("b"));
+    }
 }

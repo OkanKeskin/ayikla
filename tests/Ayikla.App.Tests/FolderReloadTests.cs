@@ -220,4 +220,37 @@ public sealed class FolderReloadTests : IDisposable
 
         Assert.Equal(0, main.Review.MinRating);
     }
+
+    [Fact]
+    public async Task Stars_inside_jpegs_appear_after_opening_and_can_be_removed()
+    {
+        var shoot = Folder("çekim");
+        var path = Path.Combine(shoot, "a.jpg");
+        byte[] xmp = [.. "http://ns.adobe.com/xap/1.0/\0"u8, .. System.Text.Encoding.UTF8.GetBytes(XmpSidecar.Create(ActionKind.Mark, new PhotoMark(4, ColorLabel.None)))];
+        File.WriteAllBytes(path, [0xFF, 0xD8, 0xFF, 0xE1, (byte)((xmp.Length + 2) >> 8), (byte)(xmp.Length + 2), .. xmp, 0xFF, 0xD9]);
+        Photo(shoot, "b");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        await main.MarksTask;
+        PhotoTileViewModel Tile(string name) => main.Tiles.Single(t => t.Item.BaseName == name);
+        Assert.Equal(4, Tile("a").Mark.Rating);
+        Assert.False(main.Review.ApplyCommand.CanExecute(null));
+
+        // Bekleyen kaldırma, başka bir karenin taşınması sonrası yeniden yüklemede kaybolmaz.
+        main.Review.Reveal(Tile("a"));
+        main.Review.RateSelected(0);
+        await main.LoadPathsAsync([shoot]);
+        await main.MarksTask;
+        Assert.Equal(0, Tile("a").Mark.Rating);
+        Assert.True(main.Review.ApplyCommand.CanExecute(null));
+
+        main.Review.IsModeXmp = true;
+        await Apply(main);
+        Assert.Equal(0, Tile("a").Mark.Rating);
+        Assert.False(main.Review.ApplyCommand.CanExecute(null));
+
+        await main.Actions.UndoCommand.ExecuteAsync(null);
+        await main.MarksTask;
+        Assert.Equal(4, Tile("a").Mark.Rating);
+    }
 }

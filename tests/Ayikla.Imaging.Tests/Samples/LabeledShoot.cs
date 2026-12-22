@@ -164,7 +164,7 @@ public static partial class LabeledShoot
         ["YÜZÜ BELLİ OLAN NET2"] = new(543, 181),
         ["ÇOK KARANLIK NET1"] = new(321, 299),
         ["ÇOK KARANLIK NET2"] = new(344, 326),
-        ["ÇOK KARANLIK NET3"] = new(293, 300), // Aşama 26: çok karanlık karede yüz var; yerel model buluyor (önceki etiket yüzsüzdü)
+        ["ÇOK KARANLIK NET3"] = new(293, 300), // Aşama 26: çok karanlık karede yüz var; yerel model buluyor (önceki etiket yüzsüzdü). Kullanıcı 2026-12-23: karanlık ama net, Dark işaretlenmeli
         ["ÇOK PARLAK NET1"] = new(326, 331),
         ["ÇOK PARLAK NET2"] = new(281, 316),
         ["ÇOK PARLAK NET3"] = new(331, 321),

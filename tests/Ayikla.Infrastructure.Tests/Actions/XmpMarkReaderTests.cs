@@ -15,7 +15,7 @@ public class XmpMarkReaderTests : ActionTestBase
         <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+0.35" {attributes}>{body}</rdf:Description></rdf:RDF></x:xmpmeta>
         """;
 
-    private IReadOnlyDictionary<string, PhotoMark> Read(params PhotoItem[] items) => new XmpMarkReader(NullAppLogForTests).Read(items, None);
+    private IReadOnlyDictionary<string, PhotoMark> Read(params PhotoItem[] items) => new XmpMarkReader(NullAppLogForTests).Read(items, embedded: true, None);
 
     private static Ayikla.Core.IAppLog NullAppLogForTests => Ayikla.Core.NullAppLog.Instance;
 

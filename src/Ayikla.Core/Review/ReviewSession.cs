@@ -75,13 +75,17 @@ public sealed class ReviewSession
     public PhotoMark GetFileMark(string path) => _fileMarks.GetValueOrDefault(path) ?? PhotoMark.None;
 
     /// <summary>Dosyalardaki işaretler (yeniden) okundu: yazılmamış değişiklikler kalır, dosyadakiyle aynı olanlar düşer.</summary>
+    /// <remarks>Alan alan: kullanıcının dokunmadığı alan yeni okunan değeri alır, silme sayılmaz (Aşama 37: geç gelen okuma).</remarks>
     public void SetFileMarks(IReadOnlyDictionary<string, PhotoMark> marks)
     {
         ArgumentNullException.ThrowIfNull(marks);
+        var before = _fileMarks;
         _fileMarks = new Dictionary<string, PhotoMark>(marks, PathComparer);
         foreach (var (path, mark) in _marks.ToList())
         {
-            SetMark(path, mark);
+            var old = before.GetValueOrDefault(path) ?? PhotoMark.None;
+            var read = GetFileMark(path);
+            SetMark(path, new PhotoMark(mark.Rating != old.Rating ? mark.Rating : read.Rating, mark.Label != old.Label ? mark.Label : read.Label));
         }
     }
 
