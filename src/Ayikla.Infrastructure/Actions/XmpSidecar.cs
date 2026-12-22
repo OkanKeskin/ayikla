@@ -163,6 +163,11 @@ public static class XmpSidecar
 
         foreach (var other in subjects.Skip(1))
         {
+            if (!other.HasElements && other.Value.Trim() is { Length: > 0 } text)
+            {
+                loose.Add(text); // düz metin biçimi: kullanıcının kelimesi kaybolmasın
+            }
+
             var items = other.Descendants(Rdf + "li").ToList();
             items.Remove();
             list!.Add(items);

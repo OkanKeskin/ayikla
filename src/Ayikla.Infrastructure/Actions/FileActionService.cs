@@ -74,7 +74,8 @@ public sealed class FileActionService(
 
         try
         {
-            foreach (var request in approved)
+            // Elenenler önce (Aşama 35): aynı adlı iki RAW'dan biri taşınınca ortak sidecar kalanın olur, yıldızı yazılabilir.
+            foreach (var request in approved.OrderBy(r => r.Kind == ActionKind.Reject ? 0 : 1))
             {
                 if (ct.IsCancellationRequested)
                 {

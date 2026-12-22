@@ -1,6 +1,7 @@
 using Ayikla.Core;
 using Ayikla.Core.Actions;
 using Ayikla.Core.Files;
+using Ayikla.Core.Review;
 using Ayikla.Infrastructure.Actions;
 
 namespace Ayikla.Infrastructure.Tests.Actions;
@@ -157,6 +158,20 @@ public class RobustnessTests : ActionTestBase
 
         Assert.True(File.Exists(In(AppConstants.RejectFolderName, "DSC_0001.xmp")));
         Assert.False(File.Exists(In("DSC_0001.xmp")));
+    }
+
+    [Fact]
+    public async Task Star_on_one_raw_is_written_when_its_same_name_twin_is_rejected()
+    {
+        // Aşama 35 incelemesi: yıldız önce işlenince diğer RAW hâlâ klasördeydi ve yıldız hata veriyordu.
+        Write("DSC_0001.ARW");
+        Write("DSC_0001.NEF");
+        var star = new ActionRequest(new PhotoItem(In("DSC_0001.ARW"), null), ActionKind.Mark, [], new PhotoMark(4, ColorLabel.None));
+
+        var result = await Service().ApplyAsync([star, Reject(new PhotoItem(In("DSC_0001.NEF"), null))], ActionMode.MoveToRejectFolder, None);
+
+        Assert.Empty(result.Failures);
+        Assert.Contains("Rating=\"4\"", File.ReadAllText(In("DSC_0001.xmp")));
     }
 
     [Fact]

@@ -202,6 +202,18 @@ public class XmpKeywordTests : ActionTestBase
     }
 
     [Fact]
+    public void Plain_text_subject_in_a_second_description_is_kept()
+    {
+        const string split = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:subject><rdf:Bag><rdf:li>nikah</rdf:li></rdf:Bag></dc:subject></rdf:Description>
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:subject>gelin</dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+            """;
+
+        Assert.Equal(["nikah", "gelin", "Ayıkla: Önerilen"], Keywords(XmpSidecar.Merge(split, ActionKind.Recommend)));
+    }
+
+    [Fact]
     public void Attribute_form_keyword_is_trimmed()
     {
         const string attribute = """
