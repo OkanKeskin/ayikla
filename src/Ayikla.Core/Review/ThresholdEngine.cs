@@ -57,6 +57,13 @@ public sealed class ThresholdEngine : IThresholdEngine
         _ => throw new ArgumentOutOfRangeException(nameof(sensitivity)),
     };
 
+    /// <summary>
+    /// Kare keskinliğinin karanlık telafisi (Aşama 38): Laplacian varyansı kontrastla, o da parlaklıkla küçülür. Etiketli
+    /// çekimin net kareleri 1–4 durak karartılınca skor parlaklık oranının ~1,5 kuvvetiyle düştü (ortanca 1,37–1,55). Tam 2
+    /// (yüz keskinliğindeki gibi) gürültüyle birlikte karanlık ve gerçekten bulanık kareleri gizliyordu.
+    /// </summary>
+    public const double DarkSharpnessExponent = 1.5;
+
     /// <summary>|z| bu değerden büyükse güven Yüksek (Düşük hassasiyetin k'sı).</summary>
     public const double HighConfidenceZ = 3.5;
 
@@ -187,12 +194,23 @@ public sealed class ThresholdEngine : IThresholdEngine
             var m = batch[indices[i]];
             var findings = new List<Finding>(3);
 
+            var lumaZ = RobustStats.ZScore(luma[i], lumaStats.Median, lumaStats.Mad, LumaFloor);
+            var evBelow = EvGap(lumaStats.Median, luma[i]);
+
             if (s.Blurry.Enabled)
             {
-                var z = RobustStats.ZScore(logSharpness[i], sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
+                // Segmentten belirgin karanlık (dağınık ışıklı sette z küçük kalır: ya da mutlak sınırın altında) karenin skoru
+                // segment parlaklığına taşınır. Ölçüt "karanlık" kategorisinin ayarından bağımsızdır: o kaydırıcı bulanıklık
+                // sonucunu değiştirmez.
+                var muchDarker = evBelow >= RelativeEvGap(Sensitivity.High)
+                    && (lumaZ < -Sensitivity.High.K() || m.AbsoluteExposure == ExposureFlag.Underexposed);
+                var log = muchDarker
+                    ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow))
+                    : logSharpness[i];
+                var z = RobustStats.ZScore(log, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
                 if (relative && z < -s.Blurry.Sensitivity.K())
                 {
-                    var severity = sharpStats.ShareAbove(logSharpness[i]);
+                    var severity = sharpStats.ShareAbove(log);
                     findings.Add(new Finding(
                         CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
                         L.T($"Keskinlik bu segmentin {Percent(severity)} düşük", $"Sharpness is lower than {Percent(severity)} of this segment")));
@@ -207,11 +225,8 @@ public sealed class ThresholdEngine : IThresholdEngine
                 }
             }
 
-            var lumaZ = RobustStats.ZScore(luma[i], lumaStats.Median, lumaStats.Mad, LumaFloor);
-
             if (s.Dark.Enabled)
             {
-                var evBelow = EvGap(lumaStats.Median, luma[i]);
                 var byRatio = m.DarkRatio > RelativeDarkMin;
                 var darker = relative && lumaZ < -s.Dark.Sensitivity.K() && (byRatio || evBelow >= RelativeEvGap(s.Dark.Sensitivity));
                 var absolute = m.AbsoluteExposure == ExposureFlag.Underexposed && !lowKey;

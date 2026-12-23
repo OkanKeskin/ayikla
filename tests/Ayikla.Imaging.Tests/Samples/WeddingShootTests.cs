@@ -121,4 +121,17 @@ public class WeddingShootTests
 
         Assert.True(ordered >= 0.75, $"doğru sıralanan çift oranı {ordered:P0} ({blurry.Count} bulanık, {sharp.Count} net)");
     }
+
+    [WeddingShootFact]
+    public void Dark_but_sharp_frames_are_not_flagged_blurry()
+    {
+        // Aşama 38: üçü de gözle net (aydınlatılmış kesitte takı, dantel seçiliyor); düşük skor karanlıktan geliyordu.
+        var findings = WeddingShoot.Findings(LabeledShoot.High);
+
+        Assert.All(new[] { "DSC02950.JPG", "DSC02971.JPG", "DSC03380.JPG" }, f =>
+        {
+            Assert.DoesNotContain(CullReason.Blurry, findings[f]);
+            Assert.Contains(CullReason.Dark, findings[f]);
+        });
+    }
 }

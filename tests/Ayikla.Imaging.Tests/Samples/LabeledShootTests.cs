@@ -84,6 +84,11 @@ public class LabeledShootTests
 
         Assert.True(report.Hits(CullReason.Blurry) >= 4, $"bulanık isabet {report.Hits(CullReason.Blurry)} / 5");
         Assert.DoesNotContain(report.MustNotViolations(), v => v.EndsWith("Blurry", StringComparison.Ordinal));
+
+        // Aşama 38: Yüksek'te de net kare (karanlık NET3 dahil) bulanık sayılmaz, bulanıklar kaçmaz.
+        var high = LabeledShoot.Evaluate(LabeledShoot.High);
+        Assert.Equal(5, high.Hits(CullReason.Blurry));
+        Assert.Equal(0, high.FalsePositives(CullReason.Blurry));
     }
 
     [LabeledShootFact]
