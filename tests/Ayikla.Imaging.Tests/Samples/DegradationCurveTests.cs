@@ -160,4 +160,22 @@ public class DegradationCurveTests
         File.WriteAllText(path, DegradationCurves.ToMarkdown(AllVariants()));
         Assert.True(new FileInfo(path).Length > 0);
     }
+
+    /// <summary>
+    /// Aşama 38: karartılan net kare (yüzü bulunamayacak kadar karanlık: −3, −4 EV) hiçbir hassasiyette bulanık sayılmaz; aynı
+    /// karartma belirgin bulanık (σ 2) kareyi gizlemez.
+    /// </summary>
+    [LabeledShootFact]
+    public void Darkening_neither_fakes_nor_hides_blur()
+    {
+        foreach (var ev in new[] { -3.0, -4 })
+        {
+            var sharp = DegradationCurves.Measure(new Variant(Variant.Exposure, ev));
+            var wrong = sharp.Where(p => DegradationCurves.Sensitivities.Any(s => p.Flagged(s, CullReason.Blurry))).ToList();
+            Assert.True(wrong.Count == 0, $"{ev} EV net kare bulanık sayıldı: {Names(wrong)}");
+
+            var missed = DegradationCurves.Measure(new Variant(Variant.BlurThenDarken, ev)).Where(p => !p.Flagged(Sensitivity.Medium, CullReason.Blurry)).ToList();
+            Assert.True(missed.Count == 0, $"{ev} EV bulanık kare kaçtı: {Names(missed)}");
+        }
+    }
 }

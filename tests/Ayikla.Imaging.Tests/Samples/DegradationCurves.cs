@@ -21,10 +21,13 @@ public sealed record Variant(string Kind, double Level, double Angle = 0)
     public const string NoiseThenBlur = "gürültü+gauss2";
     public const string Recompress = "jpeg";
 
+    /// <summary>σ 2 bulanıklık, ardından <see cref="Level"/> EV karartma (Aşama 38).</summary>
+    public const string BlurThenDarken = "gauss2+pozlama";
+
     /// <summary>Bu bozmanın beklenen sebebi (yoksa null: hiçbir bulgu beklenmez).</summary>
     public CullReason? Expected => Kind switch
     {
-        Gaussian or Motion or NoiseThenBlur => CullReason.Blurry,
+        Gaussian or Motion or NoiseThenBlur or BlurThenDarken => CullReason.Blurry,
         Exposure => Level < 0 ? CullReason.Dark : CullReason.Bright,
         _ => null,
     };
@@ -150,6 +153,12 @@ public static class DegradationCurves
                 using (var blurred = Degradation.Gaussian(image, 2))
                 {
                     return Degradation.Noise(blurred, v.Level, seed);
+                }
+
+            case Variant.BlurThenDarken:
+                using (var blurred = Degradation.Gaussian(image, 2))
+                {
+                    return Degradation.Exposure(blurred, v.Level);
                 }
 
             case Variant.Recompress:
