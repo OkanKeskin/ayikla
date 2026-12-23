@@ -36,7 +36,8 @@ public class CullSettingsTests
 
         var metrics = PhotoMetrics.From(@"C:\a\b.NEF", frame, time);
 
-        Assert.Equal(new PhotoMetrics(@"C:\a\b.NEF", time, 321, BlurKind.Motion, 88, 0.09, 0.02, ExposureFlag.Overexposed, 42, metrics.Faces), metrics);
+        Assert.Equal(new PhotoMetrics(@"C:\a\b.NEF", time, 321, BlurKind.Motion, 88, 0.09, 0.02, ExposureFlag.Overexposed, 42, metrics.Faces, OverallSharpness: metrics.OverallSharpness), metrics);
+        Assert.Equal(322, metrics.OverallSharpness!.Value, 6);
         Assert.Empty(metrics.Faces!);
     }
 }

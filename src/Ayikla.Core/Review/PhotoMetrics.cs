@@ -30,6 +30,7 @@ public sealed record FaceMetrics(
 /// konuya değil rastgele içeriğe düşebiliyor) null.
 /// </param>
 /// <param name="Camera">Kamera kimliği (model + gövde seri no; Aşama 30: saat farkı); bilinmiyorsa null.</param>
+/// <param name="OverallSharpness">Karenin genelindeki netlik (Aşama 41, <see cref="Overall"/>); karanlık seride önerilen kare için.</param>
 public sealed record PhotoMetrics(
     string Path,
     DateTime? CaptureTime,
@@ -43,8 +44,19 @@ public sealed record PhotoMetrics(
     IReadOnlyList<FaceMetrics>? Faces = null,
     double? FaceSharpness = null,
     double? FocusSharpness = null,
-    string? Camera = null)
+    string? Camera = null,
+    double? OverallSharpness = null)
 {
+    /// <summary>
+    /// Odak haritası hücrelerinin geometrik ortalaması (+1: düz hücre sıfırlamasın). Birkaç hücredeki ışık izi az
+    /// etkiler; karenin geneli bulanıksa düşer.
+    /// </summary>
+    public static double? Overall(IReadOnlyList<double> cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        return cells.Count == 0 ? null : Math.Exp(cells.Average(c => Math.Log(c + 1)));
+    }
+
     public static PhotoMetrics From(string path, FrameAnalysis frame, DateTime? captureTime, string? camera = null)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -81,6 +93,7 @@ public sealed record PhotoMetrics(
             faces,
             frame.Sharpness.FaceScore,
             frame.Focus is { Approximate: false } focus ? focus.Score : null,
-            camera);
+            camera,
+            Overall(cells));
     }
 }

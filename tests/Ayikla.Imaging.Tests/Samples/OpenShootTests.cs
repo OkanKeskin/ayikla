@@ -91,10 +91,11 @@ public class OpenShootTests
     public void Real_defects_are_caught()
     {
         // Karanlık / parlak hedefte (Orta ≥ %60, Yüksek ≥ %80). Bulgu F8: gerçek bulanık kareler karışık referansa karşı
-        // Orta %50, Yüksek %59 yakalanıyor (hedef %60 / %80).
+        // Orta %50, Yüksek %59 yakalanıyor (hedef %60 / %80). Aşama 38'in karanlık telafisinden sonra Orta %45, Yüksek %55 (10 ve 12 / 22):
+        // koyu ışık izi karesi (Dancers) yalnız "karanlık" sayılır; aynı telafi 7 net karanlık kareyi "bulanık"tan kurtarır.
         foreach (var (set, reason, medium, high) in new[]
         {
-            ("bulanik", CullReason.Blurry, 0.5, 0.59),
+            ("bulanik", CullReason.Blurry, 0.45, 0.54),
             ("karanlik", CullReason.Dark, 0.6, 0.8),
             ("parlak", CullReason.Bright, 0.6, 0.8),
         })
