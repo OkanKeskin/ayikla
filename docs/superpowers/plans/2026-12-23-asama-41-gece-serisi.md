@@ -44,3 +44,24 @@ hiçbir öneri değişmedi (düğün setinde 2, Nikon'da 6 karanlık seri var).
 
 **Sınırlar:** 64 ve 1,3 eşikleri aynı sette seçildi, bağımsız bir sette doğrulanmadı. Karanlıkta konusu net, fonu yumuşak ve
 yüzü bulunamayan kare, odağı fona kaçmış kareye yenilebilir.
+
+## Atlanan testler: açık fotoğraf seti eksikti
+
+`tests/samples/acik` setinin 286 fotoğrafından 161'i diskte yoktu; bu yüzden 13 doğruluk testi sessizce atlanıyordu ve Aşama
+38–40 onlar çalışmadan birleştirildi. Eksikler manifestteki adreslerden indirildi, hepsinin SHA-1'i tuttu. Biri Commons'ta
+yeniden adlandırılmıştı; `open-photos.json` güncellendi.
+
+12'si geçti, biri Aşama 38'in etkisini gösterdi: gerçek bulanık karelerin Orta'da yakalanması %50'den %45'e (11 → 10 / 22), Yüksek'te %59'dan %55'e
+inmiş. Kaybolan kare soyut, koyu bir ışık izi karesi; "karanlık" sebebiyle incelemede kalıyor. Aynı telafi Orta'da "bulanık"
+olmaması gereken 7 net karanlık kareyi düzeltiyor. Kural değişmedi, test alt sınırı ölçülen değere çekildi.
+
+## Sonraki aday
+
+Kontrasttan bağımsız ayrıntı oranı RealBlur'da çok daha iyi ayırıyor (AUC 0,97; şimdiki 0,83) ama fonu bilerek yumuşak
+fotoğraflar içeren açık sette daha kötü (0,78; şimdiki 0,85). Logaritmik tonda ölçülen keskinlik ikisinde de daha iyi
+(0,93 ve 0,89). Python denemesi; uygulanırsa analiz sürümü artar ve tüm çekimler yeniden analiz edilir.
+
+## İnceleme
+
+Bağımsız inceleme beş sorun buldu, hepsi önce başarısız testle gösterilip düzeltildi: net karenin önce "bulanık" diye elenmesi,
+5.000 karelik gece serisinde 510 ms, yüzü ölçülen karenin elenmesi, kayan kadraj, sahne önerisinin kural dışında kalması.
