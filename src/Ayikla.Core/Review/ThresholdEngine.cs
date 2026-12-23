@@ -196,15 +196,16 @@ public sealed class ThresholdEngine : IThresholdEngine
 
             var lumaZ = RobustStats.ZScore(luma[i], lumaStats.Median, lumaStats.Mad, LumaFloor);
             var evBelow = EvGap(lumaStats.Median, luma[i]);
+            var manyDarkPixels = m.DarkRatio > RelativeDarkMin;
+            var absoluteDark = s.Dark.Enabled && m.AbsoluteExposure == ExposureFlag.Underexposed && !lowKey;
+            var dark = absoluteDark || (s.Dark.Enabled && relative && lumaZ < -s.Dark.Sensitivity.K()
+                && (manyDarkPixels || evBelow >= RelativeEvGap(s.Dark.Sensitivity)));
 
             if (s.Blurry.Enabled)
             {
-                // Segmentten belirgin karanlık (dağınık ışıklı sette z küçük kalır: ya da mutlak sınırın altında) karenin skoru
-                // segment parlaklığına taşınır. Ölçüt "karanlık" kategorisinin ayarından bağımsızdır: o kaydırıcı bulanıklık
-                // sonucunu değiştirmez.
-                var muchDarker = evBelow >= RelativeEvGap(Sensitivity.High)
-                    && (lumaZ < -Sensitivity.High.K() || m.AbsoluteExposure == ExposureFlag.Underexposed);
-                var log = muchDarker
+                // Karanlık karenin skoru segment parlaklığına taşınır; yalnız kare "karanlık" işaretlendiyse. Yoksa gerçekten
+                // bulanık bir kare hiçbir sebep almadan incelemeden kaybolabilirdi (Aşama 38 incelemesi).
+                var log = dark && evBelow > 0
                     ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow))
                     : logSharpness[i];
                 var z = RobustStats.ZScore(log, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
@@ -225,28 +226,22 @@ public sealed class ThresholdEngine : IThresholdEngine
                 }
             }
 
-            if (s.Dark.Enabled)
+            if (dark)
             {
-                var byRatio = m.DarkRatio > RelativeDarkMin;
-                var darker = relative && lumaZ < -s.Dark.Sensitivity.K() && (byRatio || evBelow >= RelativeEvGap(s.Dark.Sensitivity));
-                var absolute = m.AbsoluteExposure == ExposureFlag.Underexposed && !lowKey;
-                if (darker || absolute)
-                {
-                    var severity = lumaStats.ShareAbove(luma[i]);
-                    var explanation = absolute
-                        ? m.MeanLuma >= ExposureLimits.UnderexposedMeanLuma
-                            ? L.T(
-                                $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})",
-                                $"Dark pixel ratio {Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)}% (limit {Round(ExposureLimits.UnderexposedDarkRatio * 100)}%)")
-                            : L.T(
-                                $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})",
-                                $"Mean brightness {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (limit {Round(ExposureLimits.UnderexposedMeanLuma)})")
-                        : byRatio
-                            ? L.T($"Parlaklık bu segmentin {Percent(severity)} düşük", $"Brightness is lower than {Percent(severity)} of this segment")
-                            : L.T($"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük", $"Brightness is {LumaPercent(luma[i], lumaStats.Median)}% below the segment median");
-                    findings.Add(new Finding(
-                        CullReason.Dark, m.MeanLuma, lumaZ, severity, absolute ? Confidence.High : RelativeConfidence(lumaZ), absolute, null, explanation));
-                }
+                var severity = lumaStats.ShareAbove(luma[i]);
+                var explanation = absoluteDark
+                    ? m.MeanLuma >= ExposureLimits.UnderexposedMeanLuma
+                        ? L.T(
+                            $"Karanlık piksel oranı %{Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)} (sınır %{Round(ExposureLimits.UnderexposedDarkRatio * 100)})",
+                            $"Dark pixel ratio {Versus(m.DarkRatio * 100, ExposureLimits.UnderexposedDarkRatio * 100, above: true)}% (limit {Round(ExposureLimits.UnderexposedDarkRatio * 100)}%)")
+                        : L.T(
+                            $"Ortalama parlaklık {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (sınır {Round(ExposureLimits.UnderexposedMeanLuma)})",
+                            $"Mean brightness {Versus(m.MeanLuma, ExposureLimits.UnderexposedMeanLuma, above: false)} (limit {Round(ExposureLimits.UnderexposedMeanLuma)})")
+                    : manyDarkPixels
+                        ? L.T($"Parlaklık bu segmentin {Percent(severity)} düşük", $"Brightness is lower than {Percent(severity)} of this segment")
+                        : L.T($"Parlaklık segment ortancasından %{LumaPercent(luma[i], lumaStats.Median)} düşük", $"Brightness is {LumaPercent(luma[i], lumaStats.Median)}% below the segment median");
+                findings.Add(new Finding(
+                    CullReason.Dark, m.MeanLuma, lumaZ, severity, absoluteDark ? Confidence.High : RelativeConfidence(lumaZ), absoluteDark, null, explanation));
             }
 
             if (s.Bright.Enabled)

@@ -42,10 +42,24 @@ public class DarkSharpnessTests
     }
 
     [Fact]
-    public void Result_does_not_depend_on_the_dark_category_being_on()
+    public void Low_score_is_never_dropped_without_a_dark_finding()
     {
-        Assert.Empty(FindingsOf(13, 34, dark: false));
-        Assert.Equal([CullReason.Blurry], FindingsOf(1.5, 34, dark: false).Select(f => f.Reason));
+        // "Karanlık" kapalı: düşük skorun başka açıklaması yok, kare incelemeden kaybolmaz.
+        Assert.Equal([CullReason.Blurry], FindingsOf(13, 34, dark: false).Select(f => f.Reason));
+
+        // Dağınık ışık (75–165): parlaklığı 36 olan bulanık kare Orta'da "karanlık" değil (z −1,8 ile −2,5 arası).
+        var mixed = Enumerable.Range(0, 40).Select(i => Frame(i, 120, 75 + (i % 10 * 10))).Append(Frame(999, 15, 36)).ToList();
+        // Low-key bölüm: mutlak "karanlık" bilerek söylenmez.
+        var lowKey = Enumerable.Range(0, 40).Select(i => Frame(i, 60, 15 + (i % 11)) with { AbsoluteExposure = ExposureFlag.Underexposed })
+            .Append(Frame(999, 10, 9) with { AbsoluteExposure = ExposureFlag.Underexposed }).ToList();
+        foreach (var set in new[] { mixed, lowKey })
+        {
+            foreach (var s in new[] { Sensitivity.Low, Sensitivity.Medium, Sensitivity.High })
+            {
+                var verdict = new ThresholdEngine().Evaluate(set, CullSettings.Default with { Blurry = new CategorySettings(true, s) }).SingleOrDefault(v => v.Path == "f999.JPG");
+                Assert.Equal([CullReason.Blurry], verdict?.Findings.Select(f => f.Reason) ?? []);
+            }
+        }
     }
 
     [Fact]
@@ -60,10 +74,7 @@ public class DarkSharpnessTests
         Assert.Equal([CullReason.Dark], findings.Select(f => f.Reason));
     }
 
-    [Theory]
-    [InlineData(150)]
-    [InlineData(140)]
-    [InlineData(220)]
-    public void Frame_with_ordinary_or_high_brightness_is_not_compensated(double luma) =>
-        Assert.Contains(FindingsOf(30, luma), f => f.Reason == CullReason.Blurry);
+    [Fact]
+    public void Bright_frame_is_not_penalized() => // ters yönde telafi 100'ü ~56'ya indirir ve bulanık sayardı
+        Assert.DoesNotContain(FindingsOf(100, 220), f => f.Reason == CullReason.Blurry);
 }
