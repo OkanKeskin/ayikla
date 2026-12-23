@@ -98,9 +98,9 @@ Fotoğraf inceleme ekranında:
 | `P` / `X` / `U` | Tut / ele / kararı kaldır |
 | `0`–`5` | Yıldız puanı ver; `0` ile kaldır |
 | `6` / `7` / `8` / `9` | Kırmızı / sarı / yeşil / mavi renk etiketini değiştir |
-| `Shift` + `1`–`5` | En az o kadar yıldızlı kareleri göster; `Shift` + `0` ile kapat |
+| `Shift` + `1`–`5` | En az o kadar yıldızlı kareleri göster; `Shift` + `0` ile kapat (yalnızca ızgarada) |
 | `C` | Seçili karenin serisini karşılaştır |
-| `Alt` + `1`–`9` | Filtre seç |
+| `Alt` + `1`–`9` | Filtre seç (yalnızca ızgarada) |
 | `Ctrl` + `Enter` | İşlem özetini aç |
 | `Ctrl` + `Z` | Son dosya işlemini geri al |
 | `Ctrl` + `,` | Ayarları aç |

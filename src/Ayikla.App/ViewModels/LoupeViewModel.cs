@@ -113,6 +113,11 @@ public sealed partial class LoupeViewModel : ObservableObject
         IsOpen = false;
         IsZoomed = false;
         IsLoading = false;
+        if (Tile is { } shown)
+        {
+            _review.RefreshIfHidden(shown);
+        }
+
         Tile = null;
         LoadedTile = null;
         _imageSize = null;
@@ -130,30 +135,13 @@ public sealed partial class LoupeViewModel : ObservableObject
 
     private void Step(int delta)
     {
-        if (Tile is not { } current)
+        if (Tile is { } current && _review.Neighbor(current, delta) is { } target)
         {
-            return;
+            Show(target);
         }
-
-        var tiles = _review.VisibleTiles;
-        var index = -1;
-        for (var i = 0; i < tiles.Count; i++)
-        {
-            if (ReferenceEquals(tiles[i], current))
-            {
-                index = i;
-                break;
-            }
-        }
-
-        var target = index < 0 ? 0 : index + delta;
-        if (target < 0 || target >= tiles.Count || ReferenceEquals(tiles[target], current))
-        {
-            return; // kenarda durur
-        }
-
-        Show(tiles[target]);
     }
+
+    partial void OnTileChanged(PhotoTileViewModel? value) => _review.LoupeTile = value;
 
     private void Show(PhotoTileViewModel tile)
     {

@@ -692,9 +692,48 @@ public sealed partial class ReviewViewModel : ObservableObject
         ApplyCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Seçili kare ızgarada görünüyorsa o; filtre onu gizlediyse null (görünmeyen kareye karar verilmez).</summary>
+    /// <summary>
+    /// Büyük önizlemede açık kare: liste arkada yenilenip onu gizlese de ekranda durur, tuşlar ona çalışır (Aşama 40).
+    /// </summary>
+    public PhotoTileViewModel? LoupeTile { get; set; }
+
+    /// <summary>
+    /// Seçili kare ızgarada ya da büyük önizlemede görünüyorsa o; filtre onu gizlediyse null (görünmeyen kareye karar verilmez).
+    /// </summary>
     private PhotoTileViewModel? VisibleSelection =>
-        _selected is { } tile && IndexOf(VisibleTiles, tile) >= 0 ? tile : null;
+        _selected is { } tile && (ReferenceEquals(tile, LoupeTile) || IndexOf(VisibleTiles, tile) >= 0) ? tile : null;
+
+    /// <summary>Büyük önizleme kapanıyor: listeden düşmüş kare orada yeniden puanlanıp filtreye uymuş olabilir.</summary>
+    public void RefreshIfHidden(PhotoTileViewModel tile)
+    {
+        if (IndexOf(VisibleTiles, tile) < 0)
+        {
+            RebuildVisibleTiles();
+        }
+    }
+
+    /// <summary>
+    /// Görünen karelerde bir sonraki (+1) / önceki (−1); kenarda null. Kare listeden düştüyse çekimdeki yerinden devam eder.
+    /// </summary>
+    public PhotoTileViewModel? Neighbor(PhotoTileViewModel tile, int delta)
+    {
+        var index = IndexOf(VisibleTiles, tile);
+        if (index >= 0)
+        {
+            return VisibleTiles.ElementAtOrDefault(index + delta);
+        }
+
+        var visible = VisibleTiles.ToHashSet();
+        for (var i = IndexOf(_tiles, tile) + delta; i >= 0 && i < _tiles.Count; i += delta)
+        {
+            if (visible.Contains(_tiles[i]))
+            {
+                return _tiles[i];
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Alt+1–9: sol paneldeki filtre (sırasıyla; 8 = Önemli kişiler, 9 = Her andan en iyisi).</summary>
     public void SelectFilterAt(int index)
