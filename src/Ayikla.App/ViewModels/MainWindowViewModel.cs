@@ -224,8 +224,13 @@ public partial class MainWindowViewModel : ObservableObject
                 Loupe.ToggleFocusMap();
                 return true;
             case Key.C:
+                var shown = Loupe.Tile; // listeden düşmüş olabilir (Aşama 40)
                 Loupe.Close();
-                Review.OpenCompareForSelection();
+                if (shown is not null)
+                {
+                    Review.OpenCompare(shown);
+                }
+
                 return true;
             default:
                 return false;

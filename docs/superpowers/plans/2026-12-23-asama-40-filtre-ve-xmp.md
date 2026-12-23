@@ -11,3 +11,11 @@ düşünce ekranda kalıyor ama tuşlar çalışmıyordu. İki yolu vardı: Alt+
 - Açık kare listeden düştüyse ok tuşları listenin başına atlamaz, çekimdeki yerinden sürer.
 - Alt+rakam büyük önizlemede çalışmaz (Shift+rakam gibi, Aşama 36); filtre ızgarada değiştirilir.
 - `.xmp` dosyaları "desteklenmeyen dosya atlandı" sayısına girmez (fotoğrafı yanında olmayanlar da).
+
+## İnceleme
+
+Bağımsız inceleme üç bulgu verdi, üçü de düzeltildi (ilk ikisi kırmızı testle):
+
+- `C`, listeden düşen karede karşılaştırmayı açmıyordu.
+- Listeden düştükten sonra yeniden puanlanıp filtreye uyan kare, önizleme kapanınca ızgarada görünmüyordu.
+- README, Alt+rakam ve Shift+rakamın yalnızca ızgarada çalıştığını söylemiyordu.

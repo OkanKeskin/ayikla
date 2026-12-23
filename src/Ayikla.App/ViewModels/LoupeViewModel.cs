@@ -113,6 +113,11 @@ public sealed partial class LoupeViewModel : ObservableObject
         IsOpen = false;
         IsZoomed = false;
         IsLoading = false;
+        if (Tile is { } shown)
+        {
+            _review.RefreshIfHidden(shown);
+        }
+
         Tile = null;
         LoadedTile = null;
         _imageSize = null;

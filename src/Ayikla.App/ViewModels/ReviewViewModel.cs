@@ -703,6 +703,15 @@ public sealed partial class ReviewViewModel : ObservableObject
     private PhotoTileViewModel? VisibleSelection =>
         _selected is { } tile && (ReferenceEquals(tile, LoupeTile) || IndexOf(VisibleTiles, tile) >= 0) ? tile : null;
 
+    /// <summary>Büyük önizleme kapanıyor: listeden düşmüş kare orada yeniden puanlanıp filtreye uymuş olabilir.</summary>
+    public void RefreshIfHidden(PhotoTileViewModel tile)
+    {
+        if (IndexOf(VisibleTiles, tile) < 0)
+        {
+            RebuildVisibleTiles();
+        }
+    }
+
     /// <summary>
     /// Görünen karelerde bir sonraki (+1) / önceki (−1); kenarda null. Kare listeden düştüyse çekimdeki yerinden devam eder.
     /// </summary>

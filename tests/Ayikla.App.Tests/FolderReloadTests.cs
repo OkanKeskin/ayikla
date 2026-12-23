@@ -1,6 +1,7 @@
 using Ayikla.App.ViewModels;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
@@ -270,6 +271,57 @@ public sealed class FolderReloadTests : IDisposable
         Press(Avalonia.Input.Key.Escape);
         Press(Avalonia.Input.Key.P);
         Assert.Equal(ReviewDecision.Reject, tile.Decision);
+    }
+
+    /// <summary>"En az 3 yıldız" açıkken büyük önizlemede yıldızı düşürülen ve listeden düşen kare (iki karelik seri).</summary>
+    private async Task<(MainWindowViewModel Main, PhotoTileViewModel Tile)> HiddenInLoupeAsync()
+    {
+        var shoot = Folder("çekim");
+        Star(Photo(shoot, "a"), 4);
+        Star(Photo(shoot, "b"), 4);
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        foreach (var (t, i) in main.Tiles.Select((t, i) => (t, i)))
+        {
+            var frame = new FrameAnalysis(
+                new SharpnessResult(500, Enumerable.Repeat(500.0, 36).ToArray(), 6, null, 0, 0, BlurKind.Defocus),
+                new ExposureResult(120, 0, 0, 0, 0, 0, new int[256], ExposureFlag.None), 0, 1024, 683, []);
+            t.ApplyAnalysis(
+                new PhotoAnalysis(new FileStamp(t.Item.PrimaryPath, 1, 1), frame),
+                PhotoMetadata.Empty with { CaptureTime = new DateTime(2026, 12, 23, 14, 0, i) },
+                null);
+        }
+
+        main.Review.MinRating = 3;
+        var tile = main.Review.VisibleTiles[0];
+        main.OpenLoupe(tile);
+        main.HandleKey(Avalonia.Input.Key.D1, Avalonia.Input.KeyModifiers.None, false);
+        main.Review.Evaluate();
+        Assert.DoesNotContain(tile, main.Review.VisibleTiles);
+        return (main, tile);
+    }
+
+    [Fact]
+    public async Task Compare_key_works_on_the_open_photo_after_it_left_the_list()
+    {
+        var (main, tile) = await HiddenInLoupeAsync();
+
+        main.HandleKey(Avalonia.Input.Key.C, Avalonia.Input.KeyModifiers.None, false);
+
+        Assert.False(main.Loupe.IsOpen);
+        Assert.True(main.Review.Compare.IsOpen);
+        Assert.Same(tile, main.Review.SelectedTile);
+    }
+
+    [Fact]
+    public async Task Photo_that_matches_the_filter_again_is_in_the_grid_when_the_loupe_closes()
+    {
+        var (main, tile) = await HiddenInLoupeAsync();
+        main.HandleKey(Avalonia.Input.Key.D5, Avalonia.Input.KeyModifiers.None, false);
+
+        main.HandleKey(Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None, false);
+
+        Assert.Contains(tile, main.Review.VisibleTiles);
     }
 
     [Theory]
