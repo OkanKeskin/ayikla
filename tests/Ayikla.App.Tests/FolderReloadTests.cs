@@ -189,6 +189,48 @@ public sealed class FolderReloadTests : IDisposable
     }
 
     [Fact]
+    public async Task Star_filter_survives_apply_only()
+    {
+        var shoot = Folder("çekim");
+        foreach (var (name, rating) in new[] { ("a", 5), ("b", 3), ("c", 1) })
+        {
+            Star(Photo(shoot, name), rating);
+        }
+
+        var other = Folder("başka");
+        Photo(other, "x");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        string Visible() => string.Concat(main.Review.VisibleTiles.Select(t => t.Item.BaseName));
+        main.Review.SetMinRatingCommand.Execute(3);
+
+        await main.Actions.ApplyAsync([new(main.Tiles.Single(t => t.Item.BaseName == "b").Item, ActionKind.Reject, [])], ActionMode.MoveToRejectFolder);
+        await main.ReloadTask;
+        Assert.Equal((3, "a"), (main.Review.MinRating, Visible()));
+
+        // Geri alınan kare süzgecin arkasında kalmasın: geri alma yapılmamış görünürdü.
+        await main.Actions.UndoCommand.ExecuteAsync(null);
+        await main.ReloadTask;
+        Assert.Equal((0, "abc"), (main.Review.MinRating, Visible()));
+
+        // Süzgece uyan kare kalmadıysa ızgara boş görünmesin.
+        main.Review.SetMinRatingCommand.Execute(5);
+        await main.Actions.ApplyAsync([new(main.Tiles.Single(t => t.Item.BaseName == "a").Item, ActionKind.Reject, [])], ActionMode.MoveToRejectFolder);
+        await main.ReloadTask;
+        Assert.Equal((0, "bc"), (main.Review.MinRating, Visible()));
+
+        // Aynı klasör yeniden açılınca (ör. ikinci kart aynı güne aktarıldı) yeni kareler gizlenmesin.
+        main.Review.SetMinRatingCommand.Execute(3);
+        Photo(shoot, "yeni");
+        await main.LoadPathsAsync([shoot]);
+        Assert.Equal((0, "bcyeni"), (main.Review.MinRating, Visible()));
+
+        main.Review.SetMinRatingCommand.Execute(3);
+        await main.LoadPathsAsync([other]);
+        Assert.Equal((0, "x"), (main.Review.MinRating, Visible()));
+    }
+
+    [Fact]
     public async Task Change_that_could_not_be_written_stays_pending()
     {
         var shoot = Folder("çekim");

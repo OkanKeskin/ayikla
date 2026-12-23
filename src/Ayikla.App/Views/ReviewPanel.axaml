@@ -82,8 +82,8 @@
                          FontSize="13"
                          VerticalAlignment="Center"
                          Margin="4,0,0,0" />
-              <Button Grid.Column="2" Classes="small" Content="{l:T ReviewRejectAll}" Command="{Binding RejectAllCommand}" Margin="0,0,4,0" />
-              <Button Grid.Column="3" Classes="small" Content="{l:T ReviewKeepAll}" Command="{Binding KeepAllCommand}" />
+              <Button Grid.Column="2" Classes="small" Content="{l:T ReviewRejectAll}" Command="{Binding RejectAllCommand}" AutomationProperties.Name="{Binding RejectAllName}" Margin="0,0,4,0" />
+              <Button Grid.Column="3" Classes="small" Content="{l:T ReviewKeepAll}" Command="{Binding KeepAllCommand}" AutomationProperties.Name="{Binding KeepAllName}" />
             </Grid>
           </DataTemplate>
 

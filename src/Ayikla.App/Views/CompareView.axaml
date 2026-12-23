@@ -12,7 +12,7 @@
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,8,4">
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
-          <TextBlock Classes="secondary" FontSize="12" Text="{l:T CompareHint}" />
+          <TextBlock Classes="secondary" FontSize="12" Text="{l:T CompareHint}" TextWrapping="Wrap" />
         </StackPanel>
         <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}" ToolTip.Tip="{l:T CloseEsc}" AutomationProperties.Name="{l:T CompareClose}">
           <c:LucideIcon Data="{StaticResource IconX}" Width="18" Height="18" />
@@ -43,13 +43,15 @@
                     <TextBlock Text="{Binding SharpnessText}" Classes="secondary" FontSize="12" />
                     <TextBlock Text="{Binding EyeText}" IsVisible="{Binding HasEyeText}" Classes="secondary" FontSize="12" />
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
-                      <Button Classes="decision keep" Classes.active="{Binding Tile.IsKept}" Command="{Binding KeepCommand}">
+                      <Button Classes="decision keep" Classes.active="{Binding Tile.IsKept}" Command="{Binding KeepCommand}"
+                              AutomationProperties.Name="{Binding KeepName}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <c:LucideIcon Data="{StaticResource IconCheck}" Width="12" Height="12" />
                           <TextBlock Text="{l:T ReviewKeep}" />
                         </StackPanel>
                       </Button>
-                      <Button Classes="decision reject" Classes.active="{Binding Tile.IsRejected}" Command="{Binding RejectCommand}">
+                      <Button Classes="decision reject" Classes.active="{Binding Tile.IsRejected}" Command="{Binding RejectCommand}"
+                              AutomationProperties.Name="{Binding RejectName}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <c:LucideIcon Data="{StaticResource IconX}" Width="12" Height="12" />
                           <TextBlock Text="{l:T ReviewReject}" />
