@@ -70,6 +70,38 @@ public class BlurryRecommendationTests
         Assert.Equal(["b.JPG"], Run(CullSettings.Default, Frame("a.JPG", 400, 20, 150), Frame("b.JPG", 401, 30, 150)).RecommendedPaths);
 
     [Fact]
+    public void Sharp_face_wins_over_a_sharp_background()
+    {
+        // Her adayda yüz var: yüzü net, fonu yumuşak kare (kare skoruyla "bulanık") odağı fona kaçmış kareye yenilmez.
+        var set = Enumerable.Range(0, 30).Select(i => Frame($"n{i:D2}.JPG", i * 10, 120 * Math.Exp(((i % 11) - 5) * 0.03), 150, ulong.MaxValue) with { FaceSharpness = 40 + (i % 5) - 2 })
+            .Append(Frame("face.JPG", 400, 70, 150) with { FaceSharpness = 40 })
+            .Append(Frame("background.JPG", 401, 120, 150) with { FaceSharpness = 24 }).ToList();
+
+        var result = new ThresholdEngine().Run(set, CullSettings.Default);
+
+        Assert.Equal(["face.JPG"], result.Verdicts.Where(v => v.Findings.Any(f => f.Reason == CullReason.Blurry)).Select(v => v.Path));
+        Assert.Equal(["face.JPG"], result.RecommendedPaths);
+    }
+
+    [Fact]
+    public void Darker_of_two_equally_sharp_frames_is_not_recommended()
+    {
+        // Dağınık ışık: 77 "karanlık" sayılmaz (ham skoru "bulanık" görünür), 40 sayılır; ikisi de aynı netlikte.
+        var set = Enumerable.Range(0, 40).Select(i => Frame($"n{i:D2}.JPG", i * 10, 120, 110 + (i % 9 * 10), ulong.MaxValue))
+            .Append(Frame("less-dark.JPG", 500, 45, 77)).Append(Frame("darker.JPG", 501, 17, 40)).ToList();
+
+        var result = new ThresholdEngine().Run(set, CullSettings.Default);
+
+        Assert.Equal([CullReason.Blurry], result.Verdicts.Single(v => v.Path == "less-dark.JPG").Findings.Select(f => f.Reason));
+        Assert.Equal([CullReason.Dark], result.Verdicts.Single(v => v.Path == "darker.JPG").Findings.Select(f => f.Reason));
+        Assert.Equal(["less-dark.JPG"], result.RecommendedPaths);
+    }
+
+    [Fact]
+    public void Dark_category_switched_off_does_not_change_the_recommendation() =>
+        Assert.Equal(["dark.JPG"], Run(CullSettings.Default with { Dark = new CategorySettings(false, Sensitivity.Medium) }, DarkSharp, BrightBlurry).RecommendedPaths);
+
+    [Fact]
     public void Open_eyes_come_before_sharpness()
     {
         // 0 gözü kapalı ama net, 1 gözü açık ama bulanık (Bölüm 5.6: önce göz durumu).

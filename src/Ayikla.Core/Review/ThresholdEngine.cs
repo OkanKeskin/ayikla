@@ -204,11 +204,16 @@ public sealed class ThresholdEngine : IThresholdEngine
 
             // Karanlık karenin skoru segment parlaklığına taşınır; yalnız kare "karanlık" işaretlendiyse. Yoksa gerçekten
             // bulanık bir kare hiçbir sebep almadan incelemeden kaybolabilirdi (Aşama 38 incelemesi).
-            Finding? blur = null;
-            var log = dark && evBelow > 0
-                ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow))
-                : logSharpness[i];
+            var compensated = evBelow > 0 ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow)) : logSharpness[i];
+            var log = dark ? compensated : logSharpness[i];
             var sharpZ = RobustStats.ZScore(log, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
+
+            // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
+            // yüz, yoksa ya da keskinse kameranın odak noktası (sahte yüz desenli fondan gelebilir).
+            var subject = SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, L.T("Yüz keskinliği bu segmentin {0} düşük", "Face sharpness is lower than {0} of this segment"))
+                ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, L.T("Kameranın odak noktası bu segmentin {0} bulanık", "Camera focus point is blurrier than {0} of this segment"));
+
+            Finding? blur = null;
             if (relative && sharpZ < -s.Blurry.Sensitivity.K())
             {
                 var severity = sharpStats.ShareAbove(log);
@@ -216,22 +221,22 @@ public sealed class ThresholdEngine : IThresholdEngine
                     CullReason.Blurry, m.Sharpness, sharpZ, severity, RelativeConfidence(sharpZ), false, m.BlurKind,
                     L.T($"Keskinlik bu segmentin {Percent(severity)} düşük", $"Sharpness is lower than {Percent(severity)} of this segment"));
             }
-            else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, L.T("Yüz keskinliği bu segmentin {0} düşük", "Face sharpness is lower than {0} of this segment"))
-                ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, L.T("Kameranın odak noktası bu segmentin {0} bulanık", "Camera focus point is blurrier than {0} of this segment")))
-                is { } subject)
+            else if (subject is not null)
             {
-                // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
-                // yüz, yoksa ya da keskinse kameranın odak noktası (sahte yüz desenli fondan gelebilir).
                 blur = subject with { Confidence = RelativeConfidence(subject.ZScore) };
             }
 
-            if (blur is not null)
+            // Önerilen kare seçimi için, kategoriler kapalı olsa da (Aşama 39). Burada telafi "karanlık" işaretine bağlı değil:
+            // yoksa işaret sınırının hemen altındaki kare bulanık, ondan çok daha karanlık olanı net sayılırdı.
+            if (subject is not null
+                || (relative && RobustStats.ZScore(compensated, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor) < -s.Blurry.Sensitivity.K()))
             {
-                blurry.Add(indices[i]); // önerilen kare seçimi için, kategori kapalı olsa da
-                if (s.Blurry.Enabled)
-                {
-                    findings.Add(blur);
-                }
+                blurry.Add(indices[i]);
+            }
+
+            if (blur is not null && s.Blurry.Enabled)
+            {
+                findings.Add(blur);
             }
 
             if (dark)

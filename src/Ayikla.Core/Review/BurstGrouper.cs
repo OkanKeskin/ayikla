@@ -64,9 +64,10 @@ public static class BurstGrouper
         var open = members.Where(m => !closedEyes.Contains(m)).ToList();
         var pool = open.Count > 0 ? open : members.ToList();
 
-        // Ham skor karanlıkta düşer: aydınlık ama bulanık kare, karanlık ama net olanı geçebilir (Aşama 39). Eşik motorunun
-        // kararı kullanılır; skoru burada telafi etmek pozlama serisinde karanlık kareyi öne çıkarabilirdi.
-        if (blurry is not null && pool.Any(m => !blurry.Contains(m)))
+        // Yüzler karşılaştırılamıyorsa kare skoru kullanılır; o da karanlıkta düşer: aydınlık ama bulanık kare, karanlık ama
+        // net olanı geçebilir (Aşama 39). Eşik motorunun kararı kullanılır; skoru burada telafi etmek pozlama serisinde
+        // karanlık kareyi öne çıkarabilirdi. Her adayda yüz varsa gerekmez: yüzü net, fonu yumuşak kare elenirdi.
+        if (blurry is not null && !pool.All(m => photos[m].FaceSharpness is not null) && pool.Any(m => !blurry.Contains(m)))
         {
             pool.RemoveAll(blurry.Contains);
         }

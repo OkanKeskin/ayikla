@@ -20,7 +20,7 @@ public static class UiText
         ["CacheClearEllipsis"] = ("Önbelleği temizle…", "Clear cache…"),
         ["CacheClear"] = ("Önbelleği temizle", "Clear cache"),
         ["CacheBusyNote"] = ("Analiz, içe aktarma ya da dosya işlemi sürerken temizlenemez.", "The cache can't be cleared while an analysis, import or file action is running."),
-        ["CompareHint"] = ("Önerilen kare: önce göz durumu, sonra keskinlik, sonra pozlama. Esc ile kapat.", "Recommended frame: eyes first, then sharpness, then exposure. Press Esc to close."),
+        ["CompareHint"] = ("Önerilen kare: önce göz durumu, sonra keskinlik (bulanık sayılmayan önce), sonra pozlama. Esc ile kapat.", "Recommended frame: eyes first, then sharpness (frames not found blurry first), then exposure. Press Esc to close."),
         ["CloseEsc"] = ("Kapat (Esc)", "Close (Esc)"),
         ["CompareClose"] = ("Karşılaştırmayı kapat", "Close comparison"),
         ["Recommended"] = ("Önerilen", "Recommended"),

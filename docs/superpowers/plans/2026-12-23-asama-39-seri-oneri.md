@@ -22,5 +22,18 @@ Etiketli set ve düğün setinde (üç hassasiyet) hiçbir seri / sahne önerisi
 ## Bilinen sınırlar
 
 - "Bulanık" işaretlenmeyecek kadar hafif bulanık aydınlık kare, karanlık net kareye tercih edilebilir (σ 1'in yarısı).
-- "Karanlık" kategorisi kapalıysa karanlık net kare de "bulanık" görünebilir; ikisi de işaretliyse ham skor belirler.
+- Doğru pozlanmış ama "bulanık" işaretlenen (hafif de olsa) kare, çok karanlık ama net kareye yenilir: istenen davranışın bedeli.
+- "Karanlık" işaretlenmeyen koyu net kare incelemede "bulanık" görünürken önerilen olabilir (öneri telafili skora bakar).
+- "Benzer" listesindeki şiddet ham skordan gelir; bu kuralla geri kalan kare listede sona düşer.
 - Gözü açık ama bulanık kare, gözü kapalı (olası) ama net kareye tercih edilir (Bölüm 5.6: önce göz durumu).
+
+## İnceleme
+
+Bağımsız inceleme iki gerçek sorun buldu; ikisi de kırmızı testle gösterilip düzeltildi:
+
+- Her adayda yüz varken de kare skoruyla "bulanık" sayılan eleniyordu: yüzü net, fonu yumuşak kare, odağı fona kaçmış kareye
+  yeniliyordu. Artık her adayda yüz varsa süzgeç uygulanmaz.
+- Telafi yalnız "karanlık" işaretlilere uygulandığı için eşit netlikte iki kareden daha karanlığı öneriliyordu. Seçimde telafi
+  artık işarete bağlı değil; gösterilen işaretler değişmedi. "Karanlık" kategorisi kapalıyken de doğru kare önerilir.
+
+Karşılaştırma ekranındaki açıklama yeni sıraya göre güncellendi.
