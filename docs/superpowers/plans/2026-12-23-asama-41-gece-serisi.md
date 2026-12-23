@@ -57,6 +57,8 @@ olmaması gereken 7 net karanlık kareyi düzeltiyor. Kural değişmedi, test al
 
 ## Sonraki aday
 
+> Aşama 42'de denendi ve **uygulanmadı**: bağımsız setlerde (düğün, GoPro) daha kötü.
+
 Kontrasttan bağımsız ayrıntı oranı RealBlur'da çok daha iyi ayırıyor (AUC 0,97; şimdiki 0,83) ama fonu bilerek yumuşak
 fotoğraflar içeren açık sette daha kötü (0,78; şimdiki 0,85). Logaritmik tonda ölçülen keskinlik ikisinde de daha iyi
 (0,93 ve 0,89). Python denemesi; uygulanırsa analiz sürümü artar ve tüm çekimler yeniden analiz edilir.
