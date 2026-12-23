@@ -20,6 +20,15 @@ public static class BurstGrouper
     /// <summary>En keskin karenin bu oranı içindeki kareler "eşit keskin" sayılır, aralarından pozlaması iyi olan seçilir.</summary>
     public const double SharpnessTieRatio = 0.90;
 
+    /// <summary>Ortanca parlaklığı bunun altındaki seri karanlıktır: ışık izleri en keskin hücreleri şişirebilir (Aşama 41).</summary>
+    public const double NightLuma = 64;
+
+    /// <summary>
+    /// Karanlık seride geneli bu kadar kat daha net başka kare varsa kare önerilmez. RealBlur-J'nin 980 gerçek net / sarsıntılı
+    /// çiftinde net karenin genel netliği ortanca 2,6 kat yüksek.
+    /// </summary>
+    public const double ClearlySharperRatio = 1.3;
+
     /// <param name="closedEyes">Gözü kapalı (olası) karelerin girdi dizinleri; önerilen seçilirken atlanır.</param>
     /// <param name="blurry">Bulanık sayılan karelerin girdi dizinleri; bulanık olmayan varsa önerilmez (Aşama 39).</param>
     public static IReadOnlyList<BurstGroup> Group(
@@ -64,6 +73,13 @@ public static class BurstGrouper
         var open = members.Where(m => !closedEyes.Contains(m)).ToList();
         var pool = open.Count > 0 ? open : members.ToList();
 
+        // Bulanık elemesinden önce: ışık izi, izli kareyi "bulanık" sayılmaktan da kurtarır.
+        var medianLuma = members.Select(m => photos[m].MeanLuma).Order().ElementAt(members.Count / 2);
+        if (medianLuma < NightLuma && !pool.All(m => photos[m].FaceSharpness is not null))
+        {
+            pool = WithoutLightTrails(photos, pool);
+        }
+
         // Yüzler karşılaştırılamıyorsa kare skoru kullanılır; o da karanlıkta düşer: aydınlık ama bulanık kare, karanlık ama
         // net olanı geçebilir (Aşama 39). Eşik motorunun kararı kullanılır; skoru burada telafi etmek pozlama serisinde
         // karanlık kareyi öne çıkarabilirdi. Her adayda yüz varsa gerekmez: yüzü net, fonu yumuşak kare elenirdi.
@@ -78,7 +94,6 @@ public static class BurstGrouper
         double Sharpness(int m) => byFace ? photos[m].FaceSharpness!.Value : photos[m].Sharpness;
 
         var sharpest = pool.Max(Sharpness);
-        var medianLuma = members.Select(m => photos[m].MeanLuma).Order().ElementAt(members.Count / 2);
 
         return pool
             .Where(m => Sharpness(m) >= SharpnessTieRatio * sharpest)
@@ -86,6 +101,52 @@ public static class BurstGrouper
             .ThenByDescending(Sharpness)
             .ThenBy(m => photos[m].CaptureTime)
             .First();
+    }
+
+    /// <summary>
+    /// Geneli belirgin daha net bir başka kare varken elenenler çıkarılır (Aşama 41): sarsıntıda uzayan ışık izleri en keskin
+    /// 3 hücreyi şişirir, karenin geri kalanı bulanıktır. Gündüz uygulanmaz: konusu net, fonu bilerek yumuşak kare elenirdi.
+    /// </summary>
+    private static List<int> WithoutLightTrails(IReadOnlyList<PhotoMetrics> photos, List<int> pool)
+    {
+        if (pool.Any(m => photos[m].OverallSharpness is null))
+        {
+            return pool;
+        }
+
+        // Genel netliğe göre azalan: yalnız yeterince net olanlara bakılır, benzer karelerden oluşan uzun seride hemen biter.
+        // Daha parlak kare yalnız kontrastı yüzünden net görünmesin diye parlaklığı telafi edilmiş oran da aranır.
+        var ranked = pool
+            .Select(m => (Photo: photos[m], Overall: photos[m].OverallSharpness!.Value))
+            .Select(x => (x.Photo, x.Overall, Compensated: x.Overall / Math.Pow(Math.Max(x.Photo.MeanLuma, 1), ThresholdEngine.DarkSharpnessExponent)))
+            .OrderByDescending(x => x.Overall)
+            .ToArray();
+
+        bool HasClearlySharper(PhotoMetrics photo)
+        {
+            var needed = ClearlySharperRatio * photo.OverallSharpness!.Value;
+            var neededCompensated = needed / Math.Pow(Math.Max(photo.MeanLuma, 1), ThresholdEngine.DarkSharpnessExponent);
+            foreach (var other in ranked)
+            {
+                if (other.Overall < needed)
+                {
+                    return false;
+                }
+
+                // Kadraj aynı olmalı (seri zinciri ve sahne kayabilir); yüzü ölçülen kare, yüzü olmayan için elenmez.
+                if (other.Compensated >= neededCompensated
+                    && (photo.FaceSharpness is null || other.Photo.FaceSharpness is not null)
+                    && DHash.Distance(other.Photo.DHash, photo.DHash) <= MaxHamming)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // En yüksek genel netlikteki kare hiç elenmez: havuz boşalamaz.
+        return pool.Where(m => !HasClearlySharper(photos[m])).ToList();
     }
 
     /// <summary>Kırpılmış + karanlık piksel oranı ve grubun ortanca parlaklığından uzaklık.</summary>
