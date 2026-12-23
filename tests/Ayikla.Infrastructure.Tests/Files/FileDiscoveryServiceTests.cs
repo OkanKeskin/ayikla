@@ -83,6 +83,20 @@ public sealed class FileDiscoveryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Xmp_sidecars_are_not_counted_as_unsupported()
+    {
+        Touch("IMG_1.CR2");
+        Touch("IMG_1.xmp");
+        Touch("IMG_2.XMP"); // fotoğrafı başka yerde
+        Touch("notes.txt");
+
+        var result = await Discover(_root);
+
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.SkippedFileCount);
+    }
+
+    [Fact]
     public async Task Skips_apple_double_files()
     {
         Touch("._IMG_0001.JPG");

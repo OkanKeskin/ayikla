@@ -221,6 +221,81 @@ public sealed class FolderReloadTests : IDisposable
         Assert.Equal(0, main.Review.MinRating);
     }
 
+    [Theory]
+    [InlineData(Avalonia.Input.Key.D2)]
+    [InlineData(Avalonia.Input.Key.NumPad2)]
+    public async Task Panel_filter_does_not_hide_the_photo_open_in_the_loupe(Avalonia.Input.Key key)
+    {
+        var shoot = Folder("çekim");
+        Photo(shoot, "a");
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.Reveal(main.Tiles[0]);
+        main.HandleKey(Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.None, false);
+
+        main.HandleKey(key, Avalonia.Input.KeyModifiers.Alt, false);
+        Assert.Same(main.Review.Filters[0], main.Review.SelectedFilter);
+
+        main.HandleKey(Avalonia.Input.Key.Escape, Avalonia.Input.KeyModifiers.None, false);
+        main.HandleKey(key, Avalonia.Input.KeyModifiers.Alt, false); // ızgarada çalışır
+        Assert.Same(main.Review.Filters[1], main.Review.SelectedFilter);
+    }
+
+    [Fact]
+    public async Task Keys_still_work_on_the_open_photo_after_the_list_is_refreshed_without_it()
+    {
+        // "En az 3 yıldız" süzgecinde açık karenin yıldızı düşürülür; sonra değerlendirme biter ve liste yenilenir.
+        var shoot = Folder("çekim");
+        Star(Photo(shoot, "a"), 4);
+        Star(Photo(shoot, "b"), 4);
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.MinRating = 3;
+        var tile = main.Review.VisibleTiles[0];
+        main.OpenLoupe(tile);
+        void Press(Avalonia.Input.Key key) => main.HandleKey(key, Avalonia.Input.KeyModifiers.None, false);
+
+        Press(Avalonia.Input.Key.D1);
+        main.Review.Evaluate();
+        Assert.DoesNotContain(tile, main.Review.VisibleTiles);
+        Assert.Same(tile, main.Loupe.Tile);
+
+        Press(Avalonia.Input.Key.D5);
+        Press(Avalonia.Input.Key.X);
+        Assert.Equal((5, ReviewDecision.Reject), (tile.Mark.Rating, tile.Decision));
+
+        // Kapanınca eski kural: ızgarada görünmeyen kareye karar verilmez.
+        Press(Avalonia.Input.Key.D1);
+        main.Review.Evaluate();
+        Press(Avalonia.Input.Key.Escape);
+        Press(Avalonia.Input.Key.P);
+        Assert.Equal(ReviewDecision.Reject, tile.Decision);
+    }
+
+    [Theory]
+    [InlineData(Avalonia.Input.Key.Right, "c")]
+    [InlineData(Avalonia.Input.Key.Left, "a")]
+    public async Task Arrows_continue_from_the_open_photo_after_it_left_the_list(Avalonia.Input.Key arrow, string expected)
+    {
+        var shoot = Folder("çekim");
+        foreach (var name in new[] { "0", "a", "b", "c", "d" })
+        {
+            Star(Photo(shoot, name), 4);
+        }
+
+        var main = Create();
+        await main.LoadPathsAsync([shoot]);
+        main.Review.MinRating = 3;
+        main.OpenLoupe(main.Review.VisibleTiles.Single(t => t.Item.BaseName == "b"));
+        main.HandleKey(Avalonia.Input.Key.D1, Avalonia.Input.KeyModifiers.None, false);
+        main.Review.Evaluate();
+
+        main.HandleKey(arrow, Avalonia.Input.KeyModifiers.None, false);
+
+        Assert.Equal(expected, main.Loupe.Tile?.Item.BaseName);
+        Assert.Equal(3, main.Review.MinRating);
+    }
+
     [Fact]
     public async Task Stars_inside_jpegs_appear_after_opening_and_can_be_removed()
     {

@@ -694,11 +694,12 @@ public partial class MainWindowViewModel : ObservableObject
                 return key == Key.A && Run(Review.ApproveAllCommand);
 
             // Alt+1–9: sol paneldeki filtre (Aşama 29: rakamlar yıldız / renk için; 9 = Her andan en iyisi, Aşama 31).
-            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.D1 and <= Key.D9:
+            // Büyük önizlemede çalışmaz: açık kareyi gizlerdi (Aşama 40).
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && !Loupe.IsOpen && key is >= Key.D1 and <= Key.D9:
                 Review.SelectFilterAt(key - Key.D1);
                 return true;
 
-            case KeyModifiers.Alt when !Review.Compare.IsOpen && key is >= Key.NumPad1 and <= Key.NumPad9:
+            case KeyModifiers.Alt when !Review.Compare.IsOpen && !Loupe.IsOpen && key is >= Key.NumPad1 and <= Key.NumPad9:
                 Review.SelectFilterAt(key - Key.NumPad1);
                 return true;
 

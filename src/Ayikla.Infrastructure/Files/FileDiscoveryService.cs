@@ -79,7 +79,7 @@ public sealed class FileDiscoveryService : IFileDiscoveryService
             {
                 Photos.Add(fullPath);
             }
-            else
+            else if (!string.Equals(Path.GetExtension(fullPath), ".xmp", StringComparison.OrdinalIgnoreCase)) // yıldız / renk dosyası, okunuyor
             {
                 SkippedFileCount++;
             }
