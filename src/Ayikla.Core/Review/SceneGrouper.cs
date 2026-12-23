@@ -24,7 +24,8 @@ public static class SceneGrouper
     private const int Recent = 5;
 
     /// <returns>Tüm sahneler (tek kareliler dahil); her kare tam bir sahnededir. Üyeler zaman sırasıyla.</returns>
-    public static IReadOnlyList<BurstGroup> Group(IReadOnlyList<PhotoMetrics> photos, IReadOnlySet<int> closedEyes, IReadOnlyList<BurstGroup> bursts)
+    public static IReadOnlyList<BurstGroup> Group(
+        IReadOnlyList<PhotoMetrics> photos, IReadOnlySet<int> closedEyes, IReadOnlyList<BurstGroup> bursts, IReadOnlySet<int>? blurry = null)
     {
         ArgumentNullException.ThrowIfNull(photos);
         ArgumentNullException.ThrowIfNull(closedEyes);
@@ -104,7 +105,7 @@ public static class SceneGrouper
             .Concat(untimed.Select(i => new List<int> { i }))
             .Select(members => new BurstGroup(
                 members,
-                members.Count == 1 ? members[0] : BurstGrouper.Recommend(photos, members.Where(m => candidate[m]).ToList(), closedEyes)))
+                members.Count == 1 ? members[0] : BurstGrouper.Recommend(photos, members.Where(m => candidate[m]).ToList(), closedEyes, blurry)))
             .ToList();
     }
 

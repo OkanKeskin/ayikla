@@ -74,7 +74,7 @@ public sealed class ThresholdEngine : IThresholdEngine
 
     /// <summary>
     /// Segment bazında keskinlik / pozlama; ardından seri grupları, göz kapalı (olası) ve benzer kare. Göz durumu,
-    /// kategori kapalı olsa bile önerilen kare seçiminde kullanılır (Bölüm 5.6: önce göz durumu).
+    /// kategori kapalı olsa bile önerilen kare seçiminde kullanılır (Bölüm 5.6: önce göz durumu); bulanıklık da (Aşama 39).
     /// </summary>
     public ThresholdResult Run(IReadOnlyList<PhotoMetrics> batch, CullSettings s)
     {
@@ -83,17 +83,18 @@ public sealed class ThresholdEngine : IThresholdEngine
 
         var findings = new List<Finding>?[batch.Count];
         var segmentOf = new int[batch.Count];
+        var blurry = new HashSet<int>();
         var segments = ShotSegmenter.Segment(batch.Select(m => m.CaptureTime).ToList(), s.SegmentGap);
         for (var segment = 0; segment < segments.Count; segment++)
         {
-            EvaluateSegment(batch, segments[segment], segment, s, findings, segmentOf);
+            EvaluateSegment(batch, segments[segment], segment, s, findings, segmentOf, blurry);
         }
 
         // Grup üyeliği gözden bağımsızdır; önerilen kare göz sonucuyla yeniden seçilir.
         // Önemli kişiler seçiliyse (Aşama 15) göz kuralları yalnız onlarla eşleşen yüzlere bakar.
         // Kişi tabanı (Aşama 28) odaktan önce, tüm çekimden: önemli kişi seçimi tabanı değiştirmez.
         var eyes = EyeRules.Find(People.Focused(batch, s.Focus), BurstGrouper.Group(batch, new HashSet<int>()), s.ClosedEyes.Sensitivity, PersonBaselines.For(batch));
-        var bursts = BurstGrouper.Group(batch, eyes.Keys.ToHashSet());
+        var bursts = BurstGrouper.Group(batch, eyes.Keys.ToHashSet(), blurry);
 
         if (s.ClosedEyes.Enabled)
         {
@@ -121,7 +122,7 @@ public sealed class ThresholdEngine : IThresholdEngine
         }
 
         var closed = eyes.Keys.ToHashSet();
-        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList(), SceneGrouper.Group(batch, closed, bursts));
+        return new ThresholdResult(verdicts, bursts, bursts.Select(b => batch[b.Recommended].Path).ToList(), SceneGrouper.Group(batch, closed, bursts, blurry));
     }
 
     private static void AddSimilar(IReadOnlyList<PhotoMetrics> batch, BurstGroup burst, List<Finding>?[] findings)
@@ -139,7 +140,7 @@ public sealed class ThresholdEngine : IThresholdEngine
     }
 
     private static void EvaluateSegment(
-        IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<int> indices, int segment, CullSettings s, List<Finding>?[] output, int[] segmentOf)
+        IReadOnlyList<PhotoMetrics> batch, IReadOnlyList<int> indices, int segment, CullSettings s, List<Finding>?[] output, int[] segmentOf, HashSet<int> blurry)
     {
         var n = indices.Count;
         var logSharpness = new double[n];
@@ -201,28 +202,35 @@ public sealed class ThresholdEngine : IThresholdEngine
             var dark = absoluteDark || (s.Dark.Enabled && relative && lumaZ < -s.Dark.Sensitivity.K()
                 && (manyDarkPixels || evBelow >= RelativeEvGap(s.Dark.Sensitivity)));
 
-            if (s.Blurry.Enabled)
+            // Karanlık karenin skoru segment parlaklığına taşınır; yalnız kare "karanlık" işaretlendiyse. Yoksa gerçekten
+            // bulanık bir kare hiçbir sebep almadan incelemeden kaybolabilirdi (Aşama 38 incelemesi).
+            Finding? blur = null;
+            var log = dark && evBelow > 0
+                ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow))
+                : logSharpness[i];
+            var sharpZ = RobustStats.ZScore(log, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
+            if (relative && sharpZ < -s.Blurry.Sensitivity.K())
             {
-                // Karanlık karenin skoru segment parlaklığına taşınır; yalnız kare "karanlık" işaretlendiyse. Yoksa gerçekten
-                // bulanık bir kare hiçbir sebep almadan incelemeden kaybolabilirdi (Aşama 38 incelemesi).
-                var log = dark && evBelow > 0
-                    ? LogSharpness(m.Sharpness * Math.Pow(2, DarkSharpnessExponent * evBelow))
-                    : logSharpness[i];
-                var z = RobustStats.ZScore(log, sharpStats.Median, sharpStats.Mad, SharpnessLogFloor);
-                if (relative && z < -s.Blurry.Sensitivity.K())
+                var severity = sharpStats.ShareAbove(log);
+                blur = new Finding(
+                    CullReason.Blurry, m.Sharpness, sharpZ, severity, RelativeConfidence(sharpZ), false, m.BlurKind,
+                    L.T($"Keskinlik bu segmentin {Percent(severity)} düşük", $"Sharpness is lower than {Percent(severity)} of this segment"));
+            }
+            else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, L.T("Yüz keskinliği bu segmentin {0} düşük", "Face sharpness is lower than {0} of this segment"))
+                ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, L.T("Kameranın odak noktası bu segmentin {0} bulanık", "Camera focus point is blurrier than {0} of this segment")))
+                is { } subject)
+            {
+                // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
+                // yüz, yoksa ya da keskinse kameranın odak noktası (sahte yüz desenli fondan gelebilir).
+                blur = subject with { Confidence = RelativeConfidence(subject.ZScore) };
+            }
+
+            if (blur is not null)
+            {
+                blurry.Add(indices[i]); // önerilen kare seçimi için, kategori kapalı olsa da
+                if (s.Blurry.Enabled)
                 {
-                    var severity = sharpStats.ShareAbove(log);
-                    findings.Add(new Finding(
-                        CullReason.Blurry, m.Sharpness, z, severity, RelativeConfidence(z), false, m.BlurKind,
-                        L.T($"Keskinlik bu segmentin {Percent(severity)} düşük", $"Sharpness is lower than {Percent(severity)} of this segment")));
-                }
-                else if ((SubjectBlur(faceStats, m.FaceSharpness, LogSharpness, FaceSharpnessLogFloor, s.Blurry.Sensitivity, L.T("Yüz keskinliği bu segmentin {0} düşük", "Face sharpness is lower than {0} of this segment"))
-                    ?? SubjectBlur(focusStats, m.FocusSharpness, LogDetail, FocusDetailLogFloor, s.Blurry.Sensitivity, L.T("Kameranın odak noktası bu segmentin {0} bulanık", "Camera focus point is blurrier than {0} of this segment")))
-                    is { } subject)
-                {
-                    // Özne yumuşak, karenin geri kalanı keskin: odak özneyi kaçırmış (yönlülük arka planı ölçer). Önce bulunan
-                    // yüz, yoksa ya da keskinse kameranın odak noktası (sahte yüz desenli fondan gelebilir).
-                    findings.Add(subject with { Confidence = RelativeConfidence(subject.ZScore) });
+                    findings.Add(blur);
                 }
             }
 

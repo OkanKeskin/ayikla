@@ -9,7 +9,7 @@ public sealed record BurstGroup(IReadOnlyList<int> Members, int Recommended);
 /// <summary>
 /// Seri çekim / benzer kare gruplama (Bölüm 5.6): iki kare dHash Hamming mesafesi ≤ 10 ve çekim zamanı farkı ≤ 3 sn
 /// ise aynı gruba girer; gruplar tek bağlantıyla (zincir) kurulur. Çekim zamanı olmayan kareler gruplanmaz.
-/// Önerilen kare: önce göz durumu, sonra keskinlik, sonra pozlama.
+/// Önerilen kare: önce göz durumu, sonra keskinlik (önce "bulanık" sayılmayanlar), sonra pozlama.
 /// </summary>
 public static class BurstGrouper
 {
@@ -21,7 +21,9 @@ public static class BurstGrouper
     public const double SharpnessTieRatio = 0.90;
 
     /// <param name="closedEyes">Gözü kapalı (olası) karelerin girdi dizinleri; önerilen seçilirken atlanır.</param>
-    public static IReadOnlyList<BurstGroup> Group(IReadOnlyList<PhotoMetrics> photos, IReadOnlySet<int> closedEyes)
+    /// <param name="blurry">Bulanık sayılan karelerin girdi dizinleri; bulanık olmayan varsa önerilmez (Aşama 39).</param>
+    public static IReadOnlyList<BurstGroup> Group(
+        IReadOnlyList<PhotoMetrics> photos, IReadOnlySet<int> closedEyes, IReadOnlySet<int>? blurry = null)
     {
         ArgumentNullException.ThrowIfNull(photos);
         ArgumentNullException.ThrowIfNull(closedEyes);
@@ -51,15 +53,23 @@ public static class BurstGrouper
             .Select(g => g.Order().ToList()) // zaman sırasındaki konumlar
             .OrderBy(positions => positions[0])
             .Select(positions => positions.Select(k => timed[k]).ToList())
-            .Select(members => new BurstGroup(members, Recommend(photos, members, closedEyes)))
+            .Select(members => new BurstGroup(members, Recommend(photos, members, closedEyes, blurry)))
             .ToList();
     }
 
     /// <summary>Grubun önerilen karesi: önce göz açık, sonra keskinlik, sonra pozlama (sahneler de kullanır, Aşama 31).</summary>
-    internal static int Recommend(IReadOnlyList<PhotoMetrics> photos, IReadOnlyList<int> members, IReadOnlySet<int> closedEyes)
+    internal static int Recommend(
+        IReadOnlyList<PhotoMetrics> photos, IReadOnlyList<int> members, IReadOnlySet<int> closedEyes, IReadOnlySet<int>? blurry)
     {
         var open = members.Where(m => !closedEyes.Contains(m)).ToList();
         var pool = open.Count > 0 ? open : members.ToList();
+
+        // Ham skor karanlıkta düşer: aydınlık ama bulanık kare, karanlık ama net olanı geçebilir (Aşama 39). Eşik motorunun
+        // kararı kullanılır; skoru burada telafi etmek pozlama serisinde karanlık kareyi öne çıkarabilirdi.
+        if (blurry is not null && pool.Any(m => !blurry.Contains(m)))
+        {
+            pool.RemoveAll(blurry.Contains);
+        }
 
         // Yüz her adayda bulunduysa odak kontrolü yüzden yapılır (Bölüm 5.2.4); aksi halde yüz skoru
         // karşılaştırılamaz (yüz bulunmayan kare avantajlı olurdu), kare keskinliği kullanılır.
