@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -10,6 +11,7 @@ using Ayikla.App.ViewModels;
 using Ayikla.App.Views;
 using Ayikla.Core;
 using Ayikla.Core.Actions;
+using Ayikla.Core.Analysis;
 using Ayikla.Core.Caching;
 using Ayikla.Core.Files;
 using Ayikla.Core.Imaging;
@@ -83,6 +85,31 @@ public sealed class WorkflowTests
         Capture(app.Window, "star-filter");
         Click(app.Window, stars[2]);
         Assert.Equal(2, app.Main.Review.VisibleTiles.Count);
+    }
+
+    /// <summary>Aşama 43: ekran okuyucu düğme ve satırlarda sınıf adı ("Avalonia.Controls.StackPanel") okuyordu.</summary>
+    [AvaloniaFact]
+    public async Task Screen_reader_names_are_never_class_names()
+    {
+        using var app = new Harness();
+        await app.Open();
+        Press(app.Window, Key.Right);
+        app.Main.Tiles[0].Analysis = new PhotoAnalysis(default, new FrameAnalysis(
+            new SharpnessResult(50, new double[36], 6, null, 0, 0, BlurKind.Defocus),
+            new ExposureResult(10, 0, 0.9, 0, 0, 0, new int[256], ExposureFlag.Underexposed), 0, 1024, 683, [])); // "Karanlık" başlığı ve satırı
+        app.Main.Review.Evaluate();
+        app.Main.Review.Compare.Show([new CompareItem(app.Main.Review, app.Main.Tiles[0], true)]);
+        Dispatcher.UIThread.RunJobs();
+        app.Window.UpdateLayout();
+
+        var controls = app.Window.GetVisualDescendants().Where(c => c is Button or ListBoxItem).Cast<Control>().ToList();
+        var names = controls.Select(c => ControlAutomationPeer.CreatePeerForElement(c).GetName()).ToList();
+
+        Assert.Equal(2, controls.OfType<ListBoxItem>().Count());
+        Assert.Contains("Karşılaştırmada tut sample", names);
+        Assert.Contains("Karanlık (1): tümünü ele", names);
+        Assert.Contains("sample: Karanlık", names);
+        Assert.Equal([], names.Where(n => n.Contains("Avalonia.", StringComparison.Ordinal) || n.Contains("Ayikla.App", StringComparison.Ordinal)));
     }
 
     [AvaloniaFact]

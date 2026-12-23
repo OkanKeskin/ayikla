@@ -143,8 +143,8 @@ public partial class MainWindowViewModel : ObservableObject
         // analiz önbellekten gelir. Geri almada da aynı.
         Review.ApplyHandler = () => Actions.ApplyAsync(Review.BuildRequests(), Review.ActionMode);
         Actions.MarksWritten += Review.MarksWritten;
-        Actions.Applied += mode => AfterFileOperation(mode);
-        Actions.Undone += mode => AfterFileOperation(mode);
+        Actions.Applied += mode => AfterFileOperation(mode, applied: true);
+        Actions.Undone += mode => AfterFileOperation(mode, applied: false);
         Review.Compare.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CompareViewModel.IsOpen))
@@ -359,17 +359,20 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private void AfterFileOperation(ActionMode mode)
+    private void AfterFileOperation(ActionMode mode, bool applied)
     {
         if (mode != ActionMode.TagXmp && _loadedPaths.Count > 0)
         {
-            _ = LoadPathsAsync(_loadedPaths);
+            ReloadTask = LoadAsync(_loadedPaths, keepStarFilter: applied); // geri alınan kare süzgecin arkasında kalmasın
         }
         else if (mode == ActionMode.TagXmp)
         {
             MarksTask = RefreshMarksAsync();
         }
     }
+
+    /// <summary>Son Uygula / Geri al sonrası yeniden tarama (testler bekler).</summary>
+    public Task ReloadTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>Son yıldız / renk okuması (Aşama 36; testler bekler).</summary>
     public Task MarksTask { get; private set; } = Task.CompletedTask;
@@ -816,7 +819,9 @@ public partial class MainWindowViewModel : ObservableObject
     /// Bırakılan yolları tarar ve listeyi yeniler, ardından analizi başlatır. Devam eden tarama ve analiz iptal edilir.
     /// Yeni klasörde hiç fotoğraf bulunamazsa mevcut liste korunur; açık klasörün boşalan listesi temizlenir.
     /// </summary>
-    public async Task LoadPathsAsync(IReadOnlyList<string> paths)
+    public Task LoadPathsAsync(IReadOnlyList<string> paths) => LoadAsync(paths, keepStarFilter: false);
+
+    private async Task LoadAsync(IReadOnlyList<string> paths, bool keepStarFilter)
     {
         if (paths.Count == 0)
         {
@@ -882,7 +887,7 @@ public partial class MainWindowViewModel : ObservableObject
                 }
 
                 _marksCts?.Cancel();
-                Review.Load(Tiles, sameFolder: sameFolder, fileMarks);
+                Review.Load(Tiles, sameFolder: sameFolder, fileMarks, keepStarFilter);
                 if (!sameFolder)
                 {
                     MarksTask = RefreshMarksAsync();

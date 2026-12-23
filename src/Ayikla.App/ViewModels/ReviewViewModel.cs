@@ -506,7 +506,8 @@ public sealed partial class ReviewViewModel : ObservableObject
     /// (Aşama 29 incelemesi: yazılmamış değişiklikler kaybolmasın), saat düzeltmeleri (Aşama 30) kalır.
     /// </param>
     /// <param name="fileMarks">Dosyalarda yazılı yıldız ve renkler (Aşama 36); okunamadıysa null.</param>
-    public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool sameFolder = false, IReadOnlyDictionary<string, PhotoMark>? fileMarks = null)
+    /// <param name="keepStarFilter">Uygula sonrası yıldız süzgeci açık kalır (Aşama 43); uyan kare kalmadıysa kapanır.</param>
+    public void Load(IReadOnlyList<PhotoTileViewModel> tiles, bool sameFolder = false, IReadOnlyDictionary<string, PhotoMark>? fileMarks = null, bool keepStarFilter = false)
     {
         var marks = sameFolder ? _session.PendingMarks.ToList() : [];
         var previousFileMarks = sameFolder ? _session.FileMarks : null;
@@ -550,7 +551,11 @@ public sealed partial class ReviewViewModel : ObservableObject
 
         // Yeni klasörde sebep sayıları analiz bitene kadar yok; sebep filtresi açık kalırsa ızgara boş görünür.
         SelectedFilter = Filters[0];
-        MinRating = 0;
+        if (!keepStarFilter || !tiles.Any(t => _session.GetMark(t.Item.PrimaryPath).Rating >= MinRating))
+        {
+            MinRating = 0;
+        }
+
         Refresh();
     }
 

@@ -62,15 +62,45 @@ public class ReviewViewModelTests
     }
 
     [Fact]
-    public async Task Background_evaluation_of_a_folder_that_was_replaced_is_dropped()
+    public void Background_evaluation_of_a_folder_that_was_replaced_is_dropped()
     {
         var review = new ReviewViewModel(new ThresholdEngine(), NullAppLog.Instance);
         review.Load(Tiles("a", 5));
 
-        var pending = review.EvaluateInBackgroundAsync();
-        review.Load(Tiles("b", 7));
-        await pending;
+        // Uygulamadaki gibi tek arayüz iş parçacığı: devam eden iş sıraya girer. Sırasız çalışınca devam, ikinci Load'un
+        // ortasına denk gelebiliyordu (Aşama 43'te görülen ara sıra kırılma).
+        var ui = new UiQueue();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            var pending = review.EvaluateInBackgroundAsync();
+            review.Load(Tiles("b", 7));
+            while (!pending.IsCompleted)
+            {
+                ui.RunNext();
+            }
+
+            Assert.True(pending.IsCompletedSuccessfully);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
 
         Assert.False(review.IsEvaluated);
+    }
+
+    private sealed class UiQueue : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _work = [];
+
+        public override void Post(SendOrPostCallback d, object? state) => _work.Add(() => d(state));
+
+        public void RunNext()
+        {
+            Assert.True(_work.TryTake(out var next, TimeSpan.FromSeconds(10)), "arka plan işi arayüz sırasına dönmedi");
+            next();
+        }
     }
 }

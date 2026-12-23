@@ -25,6 +25,13 @@ public sealed partial class ReviewHeaderRow : ReviewRow
 
     public ReviewGroupKind Kind { get; }
 
+    /// <summary>Liste satırının ekran okuyucu adı (Aşama 43).</summary>
+    public override string ToString() => Title;
+
+    public string RejectAllName => L.T($"{Title}: tümünü ele", $"{Title}: reject all");
+
+    public string KeepAllName => L.T($"{Title}: tümünü tut", $"{Title}: keep all");
+
     public int Count { get; }
 
     public bool IsExpanded { get; }
@@ -83,6 +90,9 @@ public sealed partial class ReviewItemRow : ReviewRow
     public Finding? Finding { get; }
 
     public string Name => Tile.Item.BaseName;
+
+    /// <summary>Liste satırının ekran okuyucu adı (Aşama 43).</summary>
+    public override string ToString() => $"{Name}: {Title}";
 
     /// <summary>Ekran okuyucu adları (Aşama 34 incelemesi: XAML StringFormat içinde Türkçe kalıyordu).</summary>
     public string KeepName => L.T($"Tut {Name}", $"Keep {Name}");

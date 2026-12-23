@@ -39,6 +39,7 @@
                        MinWidth="120"
                        IsIndeterminate="True"
                        IsVisible="{Binding IsScanning}"
+                       AutomationProperties.Name="{l:T MainScanning}"
                        VerticalAlignment="Center" />
           <!-- Analiz durumu (Bölüm 9.2): belirli ilerleme ve durdurma -->
           <ProgressBar Width="160"
@@ -47,12 +48,12 @@
                        Maximum="{Binding AnalysisTotal}"
                        Value="{Binding AnalysisCompleted}"
                        IsVisible="{Binding IsAnalyzing}"
-                       ToolTip.Tip="{l:T MainAnalysis}"
+                       ToolTip.Tip="{l:T MainAnalysis}" AutomationProperties.Name="{l:T MainAnalysis}"
                        VerticalAlignment="Center" />
           <Button Classes="icon"
                   Command="{Binding StopAnalysisCommand}"
                   IsVisible="{Binding IsAnalyzing}"
-                  ToolTip.Tip="{l:T MainStopAnalysis}">
+                  ToolTip.Tip="{l:T MainStopAnalysis}" AutomationProperties.Name="{l:T MainStopAnalysis}">
             <c:LucideIcon Data="{StaticResource IconStop}" Width="16" Height="16" />
           </Button>
         </StackPanel>
@@ -62,6 +63,7 @@
                   Minimum="{x:Static vm:MainWindowViewModel.MinTileSize}"
                   Maximum="{x:Static vm:MainWindowViewModel.MaxTileSize}"
                   Value="{Binding TileSize}"
+                  AutomationProperties.Name="{l:T MainThumbnailSize}"
                   IsVisible="{Binding HasItems}"
                   ToolTip.Tip="{l:T MainThumbnailSize}"
                   VerticalAlignment="Center"
@@ -85,7 +87,7 @@
               <TextBlock Text="{l:T Undo}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Command="{Binding ImportCommand}" ToolTip.Tip="{l:T MainChooseFolderTip}">
+          <Button Command="{Binding ImportCommand}" ToolTip.Tip="{l:T MainChooseFolderTip}" AutomationProperties.Name="{l:T Import}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:LucideIcon Data="{StaticResource IconImport}" />
               <TextBlock Text="{l:T Import}" VerticalAlignment="Center" />

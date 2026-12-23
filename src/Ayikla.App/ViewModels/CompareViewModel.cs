@@ -77,6 +77,11 @@ public sealed partial class CompareItem
 
     public bool IsRecommended { get; }
 
+    /// <summary>Ekran okuyucu adları (Aşama 43); inceleme panelindeki aynı karenin düğmelerinden ayırt edilir.</summary>
+    public string KeepName => L.T($"Karşılaştırmada tut {Tile.Item.BaseName}", $"Keep in comparison {Tile.Item.BaseName}");
+
+    public string RejectName => L.T($"Karşılaştırmada ele {Tile.Item.BaseName}", $"Reject in comparison {Tile.Item.BaseName}");
+
     public string SharpnessText { get; }
 
     /// <summary>En kapalı yüzün açıklığı; göz analizi yoksa null.</summary>

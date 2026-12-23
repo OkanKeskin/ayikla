@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ayikla.App.Tests" />
+    <InternalsVisibleTo Include="Ayikla.Ui.Tests" />
   </ItemGroup>
   <!-- Lisans metinleri yayın klasörüne -->
   <ItemGroup>
