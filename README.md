@@ -43,6 +43,14 @@ RAW dosyaları önizlemeleri üzerinden analiz edilir. Aynı adlı RAW ve eşlik
 
 ## Başlangıç
 
+### Kurulum paketi
+
+[Son sürümden](https://github.com/OkanKeskin/ayikla/releases/latest) `AyiklaApp-win-Setup.exe` dosyasını indirip çalıştır; ayrıca .NET kurman gerekmez. Kurmadan denemek için `AyiklaApp-win-Portable.zip` dosyasını bir klasöre açabilirsin.
+
+Paket dijital olarak imzalı değildir: Windows SmartScreen uyarı gösterebilir. Dosyanın SHA-256 değerini sürüm notundakiyle karşılaştırabilirsin.
+
+### Kaynak koddan
+
 Mevcut yerel kitaplıklar ve paketleme akışı **Windows x64** içindir. macOS/Linux bu sürümde doğrulanmış dağıtım hedefleri değildir.
 
 Kaynak koddan çalıştırmak için Git ve **.NET 10 SDK** gerekir. Komutları PowerShell'de çalıştır:
@@ -172,7 +180,7 @@ Etiketli veri üzerinde önce/sonra kalite raporları `tests/compare-quality.ps1
 ## Windows paketi oluşturma
 
 ```powershell
-powershell -File tools/publish.ps1 -Version 0.8.0
+powershell -File tools/publish.ps1 -Version 0.9.0
 ```
 
 Betik self-contained uygulamayı `artifacts/publish/`, Velopack kurulum paketlerini `artifacts/release/` altında üretir. Son kullanıcı makinesinde ayrıca .NET kurulması gerekmez. Betik bu iki çıktı klasörünü yeniden oluşturur; kurulum paketini çalıştırmaz.
